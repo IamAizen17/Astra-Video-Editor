@@ -12,6 +12,6 @@ xcuserdata/
 *.xcarchive/
 *.dSYM
 *.dSYM.zip
-AetherEditor.xcodeproj/
+AstraEditor.xcodeproj/
 *.xcworkspace/
 .swiftpm/
