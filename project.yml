@@ -1,4 +1,4 @@
-name: AetherEditor
+name: AstraEditor
 options:
   deploymentTarget:
     iOS: "16.0"
@@ -13,18 +13,18 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     SUPPORTS_MACCATALYST: "NO"
 targets:
-  AetherEditor:
+  AstraEditor:
     type: application
     platform: iOS
     sources:
-      - path: AetherEditor
-      - path: AetherEffects
+      - path: AstraEditor
+      - path: AstraEffects
         type: folder
         buildPhase: resources
     info:
-      path: build/AetherEditor-Info.plist
+      path: build/AstraEditor-Info.plist
       properties:
-        CFBundleDisplayName: "Aether Editor"
+        CFBundleDisplayName: "Astra Editor"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UIUserInterfaceStyle: Dark
@@ -38,30 +38,30 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSPhotoLibraryUsageDescription: "Aether uses your selected media to build editing projects."
-        NSPhotoLibraryAddUsageDescription: "Aether saves exported videos to your Photos library."
+        NSPhotoLibraryUsageDescription: "Astra uses your selected media to build editing projects."
+        NSPhotoLibraryAddUsageDescription: "Astra saves exported videos to your Photos library."
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.toxxic.aethereditor
+        PRODUCT_BUNDLE_IDENTIFIER: com.toxxic.astraeditor
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: "NO"
-  AetherEditorTests:
+  AstraEditorTests:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: AetherEditorTests
-      - path: AetherEffects
+      - path: AstraEditorTests
+      - path: AstraEffects
         type: folder
         buildPhase: resources
     dependencies:
-      - target: AetherEditor
+      - target: AstraEditor
 schemes:
-  AetherEditor:
+  AstraEditor:
     build:
       targets:
-        AetherEditor: all
-        AetherEditorTests: [test]
+        AstraEditor: all
+        AstraEditorTests: [test]
     test:
       config: Debug
       targets:
-        - AetherEditorTests
+        - AstraEditorTests

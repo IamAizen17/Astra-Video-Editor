@@ -1,4 +1,4 @@
-# Aether Agent Operating Contract
+# Astra Agent Operating Contract
 
 This file is mandatory for every human or AI agent working in this repository. Follow it regardless of model size, context window, tool availability, or requested task size.
 
@@ -101,7 +101,7 @@ Never write "continue later" without specifying the exact next action and the fi
 
 ## 6. UI and interaction standards
 
-Aether is a touch-first mobile editing application. Preserve the accepted design decisions:
+Astra is a touch-first mobile editing application. Preserve the accepted design decisions:
 
 - Bottom contextual dock.
 - Layer selection opens a contextual bottom sheet.
@@ -124,7 +124,7 @@ Use the user's supplied screenshots and written decisions as the design referenc
 - Preserve original sample files and record provenance, hashes, and parser version.
 - Keep raw bytes and unknown records available for diagnostics and future compatibility.
 - Separate byte-level parsing from semantic interpretation.
-- Separate source-format semantics from Aether's intermediate representation.
+- Separate source-format semantics from Astra's intermediate representation.
 - Separate conversion from effect evaluation and rendering.
 - Map only properties whose meaning and units are understood.
 - Preserve keyframe timing, values, interpolation metadata, and spatial data when supported.

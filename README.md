@@ -1,6 +1,6 @@
-# Aether Editor
+# Astra Editor
 
-Aether Editor is an original native iPhone and iPad video-editing application inspired by professional layer-based editors.
+Astra Editor is an original native iPhone and iPad video-editing application inspired by professional layer-based editors.
 
 ## Platform
 - Swift and SwiftUI
@@ -16,7 +16,7 @@ The app is organized by responsibility:
 - `Core/Media/`: importing, inspection and thumbnail services
 - `Core/Rendering/`: renderer contracts and rendering implementation
 - `Features/`: isolated editor, project and media workflows
-- `AetherEditorTests/`: model and service tests
+- `AstraEditorTests/`: model and service tests
 
 ## Xcode project generation
 The repository intentionally does not contain an `.xcodeproj` or `.xcworkspace`. `project.yml` is the XcodeGen specification. GitHub Actions installs XcodeGen and generates the project on its macOS runner.
@@ -26,7 +26,7 @@ For local development on macOS:
 ```bash
 brew install xcodegen
 xcodegen generate --spec project.yml
-open AetherEditor.xcodeproj
+open AstraEditor.xcodeproj
 ```
 
 ## GitHub Actions
@@ -37,4 +37,4 @@ open AetherEditor.xcodeproj
 Unsigned IPAs are not TestFlight-ready and require signing for installation.
 
 ## Product constraints
-Vanta Studio is a technical reference for media workflows and CI patterns only. Aether Editor does not import Vanta source code, compression UI or compression engine.
+Vanta Studio is a technical reference for media workflows and CI patterns only. Astra Editor does not import Vanta source code, compression UI or compression engine.

@@ -1,4 +1,4 @@
-# Aether Effect Package Format
+# Astra Effect Package Format
 
 The first package schema is a directory-based document package with the `.aethereffect` extension. It is deliberately kept independent from project manifests and timeline effect instances.
 
@@ -67,7 +67,7 @@ kernel void aether_main(
 - **Pixels:** coordinates are integer pixel coordinates with the top-left pixel at (0, 0). The host dispatches the output dimensions. Every kernel must bounds-check the output coordinates before reading or writing.
 - **Colour and alpha:** texture values are linear-sRGB, premultiplied-alpha RGBA values. Shaders must preserve that representation unless the effect's documented output semantics explicitly state otherwise.
 - **Parameters:** buffer 0 is exactly 32 contiguous IEEE-754 float32 values. Entries follow the manifest's `parameters` order; unused entries are zero. Parameter indices are stable only within a package version. Values must be finite and within each declared range.
-- **Failure behavior:** invalid ABI metadata or a mismatched function signature rejects only that package. Compilation failures are recorded as package diagnostics and do not block other packages from loading. If a render batch fails, Aether retries the stack one package at a time; a failing package instance is skipped and later packages continue. A failed kernel's partially written output is never used.
+- **Failure behavior:** invalid ABI metadata or a mismatched function signature rejects only that package. Compilation failures are recorded as package diagnostics and do not block other packages from loading. If a render batch fails, Astra retries the stack one package at a time; a failing package instance is skipped and later packages continue. A failed kernel's partially written output is never used.
 
 A package is not considered renderable merely because its metadata validates or its source compiles. The runtime converts Core Image frames to matching-size Metal textures using the preview or final format and normally batches each layer's package-effect stack into one command buffer. If that batch fails, it retries package instances independently so one invalid kernel cannot suppress the rest of the stack. Intermediate textures are recycled only after completion; the final output texture remains retained by its CIImage until the composition frame is materialized. Only the failed package instance is skipped; no partially written output from that instance is composited.
 
@@ -88,7 +88,7 @@ Packages are compiled before installation. Installation stages a copy and swaps 
 
 ## Build-time bundled effects
 
-Place each built-in package under `AetherEffects/<package-name>.aethereffect/`. The folder must contain `effects.json` and `shader.metal`, with optional `preview.png`. `project.yml` copies the entire `AetherEffects` directory into both the app and test bundles. At runtime, `EffectPackageService` discovers these folders, validates them, installs new or changed versions into the app-managed Effects directory, and compiles the Metal source. A package update is detected by its version and shader digest. No Swift catalogue entry or renderer switch is required to add a new package.
+Place each built-in package under `AstraEffects/<package-name>.aethereffect/`. The folder must contain `effects.json` and `shader.metal`, with optional `preview.png`. `project.yml` copies the entire `AstraEffects` directory into both the app and test bundles. At runtime, `EffectPackageService` discovers these folders, validates them, installs new or changed versions into the app-managed Effects directory, and compiles the Metal source. A package update is detected by its version and shader digest. No Swift catalogue entry or renderer switch is required to add a new package.
 
 Metal source is compiled at runtime on first package load, not by Xcode's default `.metal` compilation phase. This keeps each package's `aether_main` entry point isolated in its own `MTLLibrary` and avoids symbol collisions between independent effects.
 
@@ -96,7 +96,7 @@ Manifest parameters may include `animatable: false` for values that cannot chang
 
 ## Shader contract ABI v2
 
-ABI v2 is selected with `shaderContractVersion: 2`; ABI v1 remains supported unchanged. The v2 kernel receives input/output textures at slots 0/1, a constant `AetherEffectParameterBufferV2` at buffer 0, a device float2 path-point array at buffer 1, and the grid position.
+ABI v2 is selected with `shaderContractVersion: 2`; ABI v1 remains supported unchanged. The v2 kernel receives input/output textures at slots 0/1, a constant `AstraEffectParameterBufferV2` at buffer 0, a device float2 path-point array at buffer 1, and the grid position.
 
 The parameter buffer starts with a 16-byte header (magic `0x41455448`, version, record count, path-point count). Each record is 32 bytes and 16-byte aligned: FNV-1a key hash, type tag, flags, path payload offset and float4 payload. Type tags are float=1, integer=2, boolean=3, angle=4, color=5, point=6, point3D=7, enumeration=8, path=9 and layer=10. Groups and buttons are UI-only. Path values use the separate buffer.
 
@@ -123,8 +123,8 @@ kernel void aether_main(
     texture2d<half, access::write> outputTexture [[texture(1)]],
     array<texture2d<half, access::read>, 8> layerTextures [[texture(2)]],
     array<texture2d<half, access::read>, 33> temporalTextures [[texture(10)]],
-    constant AetherEffectRenderContextV2 *renderContext [[buffer(2)]],
-    constant AetherEffectParameterBufferV2 *parameters [[buffer(0)]],
+    constant AstraEffectRenderContextV2 *renderContext [[buffer(2)]],
+    constant AstraEffectParameterBufferV2 *parameters [[buffer(0)]],
     device const float2 *pathPoints [[buffer(1)]],
     uint2 position [[thread_position_in_grid]]
 )

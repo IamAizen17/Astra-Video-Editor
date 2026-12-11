@@ -2,7 +2,7 @@
 
 ## Current delivery state
 
-Aether Editor is a native SwiftUI iOS/iPadOS application with a minimum deployment target of iOS 16.0. XcodeGen uses `project.yml` as the project specification. Generated Xcode project/workspace files are not committed.
+Astra Editor is a native SwiftUI iOS/iPadOS application with a minimum deployment target of iOS 16.0. XcodeGen uses `project.yml` as the project specification. Generated Xcode project/workspace files are not committed.
 
 GitHub Actions currently provides:
 - **Test Run**: validates the repository and XcodeGen specification, generates the Xcode project, then builds and tests on an iOS Simulator with code signing disabled.
@@ -17,7 +17,7 @@ On macOS with a compatible Xcode installation:
 ```bash
 brew install xcodegen
 xcodegen generate --spec project.yml
-open AetherEditor.xcodeproj
+open AstraEditor.xcodeproj
 ```
 
 Before a release build:

@@ -271,3 +271,9 @@
 - Added optional layer-level time-remap keyframes and Nearest Frame / Frame Blend source sampling in the compositor.
 - Added optional audio gain keyframe tracks, root-timeline scheduling, AVAudioMix automation, and gain graph controls.
 - Added regression tests for Bezier easing migration, time-remap sampling, and audio gain scheduling. The combined Simulator workflow is pending; implementation must not be considered verified until it passes.
+
+
+## 0.2.0 (2026-12-11)
+- Rebranded the transferred repository from Aether Editor to Astra Video Editor across app identity, Swift symbols, resources, documentation and CI workflows.
+- Changed the bundle identifier to `com.toxxic.astraeditor` and renamed XcodeGen targets/scheme and source/resource directories.
+- Preserved legacy `.aetherpjf` import and stable effect package ABI identifiers for compatibility. The new app icon is intentionally deferred.

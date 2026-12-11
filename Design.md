@@ -1,12 +1,12 @@
-# Aether Editor Design
+# Astra Editor Design
 
-Aether is a mobile-first video and motion-graphics editor with a touch-optimized workflow and a professional compositing toolset.
+Astra is a mobile-first video and motion-graphics editor with a touch-optimized workflow and a professional compositing toolset.
 
 ## Design direction
 
 - Interaction inspiration: Alight Motion's mobile editing workflow and contextual layer controls.
 - Capability inspiration: desktop compositing and animation applications, including After Effects.
-- Visual identity: original Aether styling, AMOLED dark surfaces, restrained emerald accents, and precision blue interaction indicators where useful.
+- Visual identity: original Astra styling, AMOLED dark surfaces, restrained emerald accents, and precision blue interaction indicators where useful.
 - Primary design goal: expose advanced controls without turning the mobile editor into a crowded desktop interface.
 
 ## Approved interaction decisions
@@ -31,7 +31,7 @@ The full UI specification, interaction states, panel inventory, and acceptance c
 - The camera menu is reserved for Main Camera and a future 3D Camera. The 3D entry remains unavailable until camera/render support is implemented.
 - Custom width and height inputs are shown only for the Custom aspect preset.
 - Preview parameter controls use a custom ruler/tick interaction instead of the default system slider.
-- Appearance presets include Aether Default, White Theme, OLED-oriented Dark Theme, Eye Protection and Custom interface colours.
+- Appearance presets include Astra Default, White Theme, OLED-oriented Dark Theme, Eye Protection and Custom interface colours.
 - The timeline uses persisted frame-based clips and markers. Ruler ticks, marker guides and every clip lane share one frame-to-pixel transform, so all tracks move together under a fixed playhead. Marker controls toggle one marker per composition frame and show a lit state when the playhead is on a marker. Each marker stores its frame index; timecode and horizontal position are derived from frame rate and timeline scale.
 - Timeline clips have independent composition start frames, source in-frames, duration frames, track indices and playback rates. A layer can contain multiple segments. Frame-based move, trim, split and snapping primitives are in the engine. Imported video/audio clip durations are inspected asynchronously. Interactive clip gestures, image hold-duration controls, multi-track composition playback, decoded-frame cache prefetch and memory-pressure handling remain in progress.
 
@@ -124,15 +124,15 @@ Older frames outside the retained window are removed from the disk cache and mem
 The Effects panel keeps a single source image pinned above both the stack and an individual effect's controls, split vertically at 50%: the left half is Original and the right half is Effect. The source is project-configurable and persisted in Project Settings:
 - Current Frame uses the editor's current composited preview frame.
 - Project Thumbnail loads the project's media-derived thumbnail.
-- Aether Default uses the bundled generated studio still-life test image when no project image is desired.
+- Astra Default uses the bundled generated studio still-life test image when no project image is desired.
 
 Effect numeric controls use a custom tick ruler with a fixed center marker. Values snap to the manifest's declared step and publish to the effect instance during every drag-change event. Selection haptics fire only when the snapped step changes. Drag end is not the first point at which the preview updates.
 
-Boolean effect parameters and effect enablement use the shared Aether toggle. Colour parameters use a hue/saturation wheel. Color Balance exposes one wheel for each tonal range: Shadows, Midtones and Highlights, with the underlying red/green/blue values kept visible. ABI v2 path parameters use a draggable curve graph with Bezier and Pencil modes, Smooth/Reset, and add/remove point actions; the built-in Curves effect provides RGB, Red, Green and Blue channels.
+Boolean effect parameters and effect enablement use the shared Astra toggle. Colour parameters use a hue/saturation wheel. Color Balance exposes one wheel for each tonal range: Shadows, Midtones and Highlights, with the underlying red/green/blue values kept visible. ABI v2 path parameters use a draggable curve graph with Bezier and Pencil modes, Smooth/Reset, and add/remove point actions; the built-in Curves effect provides RGB, Red, Green and Blue channels.
 
 The effect stack uses flat dark rows, hairline separators and explicit ON/OFF state. A visible Reorder/Done action activates the native drag handles for both built-in and package effects. No card shadows are used. Package discovery and rendering must isolate failures per effect: a malformed manifest, Metal compilation failure, duplicate identifier, parameter-pack failure or command-buffer failure must not prevent later healthy effects from being loaded or attempted.
 
-Parity labels are evidence-based. Aether may preserve Adobe's exact public effect and parameter names, but must not claim pixel-exact behavior, undocumented defaults or undocumented ranges without reference captures and image-difference tests.
+Parity labels are evidence-based. Astra may preserve Adobe's exact public effect and parameter names, but must not claim pixel-exact behavior, undocumented defaults or undocumented ranges without reference captures and image-difference tests.
 
 ## Research references
 
@@ -147,7 +147,7 @@ Parity labels are evidence-based. Aether may preserve Adobe's exact public effec
 
 ## Approved shared property-panel interaction model
 
-The selected-layer property surface uses one full-bleed AetherPropertyPanel shell inside the editor's contextual property presentation. The shell has a fixed left utility rail, a central control surface, a right vertical mode rail, and a persistent top numeric readout strip. The right rail is reserved for mode navigation; the left rail is reserved for property keyframes, reset, anchor-point access, and panel utilities. These roles must not be mixed.
+The selected-layer property surface uses one full-bleed AstraPropertyPanel shell inside the editor's contextual property presentation. The shell has a fixed left utility rail, a central control surface, a right vertical mode rail, and a persistent top numeric readout strip. The right rail is reserved for mode navigation; the left rail is reserved for property keyframes, reset, anchor-point access, and panel utilities. These roles must not be mixed.
 
 Numeric rulers use a fixed center indicator while tick marks move beneath it. Ruler, trackpad, colour, and graph edits update their bound state during every drag change. A drag-end callback may insert or finalize a keyframe, but preview updates must not wait for release. Paired rulers expose an explicit link state.
 

@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: aether-ipa-${{ github.ref }}
+  group: astra-ipa-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -35,39 +35,39 @@ jobs:
           set -euo pipefail
           brew install xcodegen
           xcodegen generate --spec project.yml
-          test -d AetherEditor.xcodeproj
+          test -d AstraEditor.xcodeproj
       - name: Archive unsigned iOS app
         run: |
           set -euo pipefail
           xcodebuild archive \
-            -project AetherEditor.xcodeproj \
-            -scheme AetherEditor \
+            -project AstraEditor.xcodeproj \
+            -scheme AstraEditor \
             -configuration "$BUILD_CONFIGURATION" \
             -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/AetherEditor.xcarchive" \
+            -archivePath "$RUNNER_TEMP/AstraEditor.xcarchive" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             | tee "$RUNNER_TEMP/archive.log"
-          test -d "$RUNNER_TEMP/AetherEditor.xcarchive/Products/Applications"
+          test -d "$RUNNER_TEMP/AstraEditor.xcarchive/Products/Applications"
       - name: Package and verify IPA
         run: |
           set -euo pipefail
-          APP="$(find "$RUNNER_TEMP/AetherEditor.xcarchive/Products/Applications" -maxdepth 1 -type d -name '*.app' -print -quit)"
+          APP="$(find "$RUNNER_TEMP/AstraEditor.xcarchive/Products/Applications" -maxdepth 1 -type d -name '*.app' -print -quit)"
           test -n "$APP"
           EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
           test -x "$APP/$EXECUTABLE"
           mkdir -p "$RUNNER_TEMP/package/Payload"
           ditto "$APP" "$RUNNER_TEMP/package/Payload/$(basename "$APP")"
-          (cd "$RUNNER_TEMP/package" && zip -qry "$GITHUB_WORKSPACE/AetherEditor-unsigned.ipa" Payload)
-          unzip -t "$GITHUB_WORKSPACE/AetherEditor-unsigned.ipa"
-          shasum -a 256 "$GITHUB_WORKSPACE/AetherEditor-unsigned.ipa" > "$GITHUB_WORKSPACE/AetherEditor-unsigned.sha256"
+          (cd "$RUNNER_TEMP/package" && zip -qry "$GITHUB_WORKSPACE/AstraEditor-unsigned.ipa" Payload)
+          unzip -t "$GITHUB_WORKSPACE/AstraEditor-unsigned.ipa"
+          shasum -a 256 "$GITHUB_WORKSPACE/AstraEditor-unsigned.ipa" > "$GITHUB_WORKSPACE/AstraEditor-unsigned.sha256"
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: aether-editor-unsigned-ipa-${{ github.run_number }}
+          name: astra-editor-unsigned-ipa-${{ github.run_number }}
           path: |
-            AetherEditor-unsigned.ipa
-            AetherEditor-unsigned.sha256
+            AstraEditor-unsigned.ipa
+            AstraEditor-unsigned.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -75,7 +75,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aether-editor-archive-log-${{ github.run_number }}
+          name: astra-editor-archive-log-${{ github.run_number }}
           path: ${{ runner.temp }}/archive.log
           if-no-files-found: ignore
           retention-days: 7

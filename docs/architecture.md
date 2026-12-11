@@ -1,6 +1,6 @@
 # Architecture
 
-Aether uses a modular, feature-oriented architecture. The XcodeGen project target compiles the app sources while folder boundaries enforce responsibility boundaries; future subsystems may become local Swift packages when independent compilation and dependency isolation provide concrete value.
+Astra uses a modular, feature-oriented architecture. The XcodeGen project target compiles the app sources while folder boundaries enforce responsibility boundaries; future subsystems may become local Swift packages when independent compilation and dependency isolation provide concrete value.
 
 ## Layers
 
@@ -71,7 +71,7 @@ The layer action panel exposes volume (0–4×), mute, fade-in and fade-out cont
 
 
 ## Modular effect catalogue
-Built-in effects are directory packages stored under `AetherEffects`. XcodeGen copies this directory into the application bundle and test bundle. `EffectPackageService` discovers package folders, validates manifests and shader ABI, compares installed versions and shader digests, and installs changed packages atomically into Application Support. Metal source is compiled into an isolated `MTLLibrary` per effect when the package is loaded. The Effects panel uses the same manifest-backed catalogue for bundled and user-installed packages, including category filtering and parameter controls. Existing `TimelineEffectKind` values remain as a legacy project compatibility path while existing projects and saved effect stacks are migrated; new effects are added as `TimelinePackageEffect` references.
+Built-in effects are directory packages stored under `AstraEffects`. XcodeGen copies this directory into the application bundle and test bundle. `EffectPackageService` discovers package folders, validates manifests and shader ABI, compares installed versions and shader digests, and installs changed packages atomically into Application Support. Metal source is compiled into an isolated `MTLLibrary` per effect when the package is loaded. The Effects panel uses the same manifest-backed catalogue for bundled and user-installed packages, including category filtering and parameter controls. Existing `TimelineEffectKind` values remain as a legacy project compatibility path while existing projects and saved effect stacks are migrated; new effects are added as `TimelinePackageEffect` references.
 
 
 ## Clip source-time mapping

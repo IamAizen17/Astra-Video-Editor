@@ -1,4 +1,4 @@
-# Aether Effect Authoring Guide
+# Astra Effect Authoring Guide
 
 This guide describes the current build-time and user-installed effect package workflow. It records the ABI v2 typed-control path and the effect-panel interaction model. ABI v1 packages remain supported for compatibility.
 
@@ -7,7 +7,7 @@ This guide describes the current build-time and user-installed effect package wo
 An effect package is a directory ending in `.aethereffect`:
 
 ```text
-AetherEffects/
+AstraEffects/
   my-effect.aethereffect/
     effects.json
     shader.metal
@@ -20,7 +20,7 @@ AetherEffects/
 - The directory must not contain nested folders, symbolic links or undeclared files.
 - Keep one effect per package. Do not put an entire effect suite into one shader package.
 
-For a built-in effect, place the package under `AetherEffects/`. The XcodeGen project copies the directory into the app and test bundles. Runtime discovery validates, stages, installs and compiles bundled packages automatically. A new built-in effect should not require a new Swift enum case or renderer switch.
+For a built-in effect, place the package under `AstraEffects/`. The XcodeGen project copies the directory into the app and test bundles. Runtime discovery validates, stages, installs and compiles bundled packages automatically. A new built-in effect should not require a new Swift enum case or renderer switch.
 
 For an external effect, import the `.aethereffect` directory from the Effects library.
 
@@ -103,7 +103,7 @@ ABI v1 rules:
 - Every shader must bounds-check before accessing textures.
 - Do not assume in-place input/output aliasing.
 - Package discovery isolates malformed metadata and shader compilation failures to the affected package. The package is logged and skipped while healthy packages continue loading.
-- If a package fails during rendering, Aether retries the stack per effect, skips only the failing package instance, and continues with subsequent effects. Never publish a partially written output from a failed kernel.
+- If a package fails during rendering, Astra retries the stack per effect, skips only the failing package instance, and continues with subsequent effects. Never publish a partially written output from a failed kernel.
 
 For alpha-safe colour work, unpremultiply only when alpha is non-zero, operate on straight RGB, then premultiply again before writing. Spatial effects must define edge sampling behavior and must not read outside the valid input extent.
 
@@ -113,11 +113,11 @@ ABI v2 supports typed float, integer, boolean, angle, colour, point, 3D point, e
 
 The Effects panel provides:
 - Snapped ruler sliders that update the bound parameter during every drag-change callback and emit selection haptics when crossing a step.
-- Aether toggle styling for boolean controls and effect enablement.
+- Astra toggle styling for boolean controls and effect enablement.
 - A circular hue/saturation picker for colour parameters.
 - Three tonal colour wheels for Color Balance Shadows, Midtones and Highlights.
 - A point-curve editor for path parameters. Curve edits are sent to the effect instance during dragging, not on release.
-- A 50/50 original/effected preview using the selected source: Current Frame, Project Thumbnail or Aether Default.
+- A 50/50 original/effected preview using the selected source: Current Frame, Project Thumbnail or Astra Default.
 
 A malformed package, failed Metal compilation or duplicate package identifier is isolated to that package. Discovery records a diagnostic, exposes the skipped-package summary in the Effects library and continues with healthy packages. At runtime, a failing package instance is skipped without preventing later effects from rendering. The Effects panel invalidates the compositor's compiled-package caches when the installed package library actually changes; parameter drags do not trigger package recompilation. Never construct a dictionary with uniqueKeysWithValues from untrusted package identifiers; validate uniqueness first.
 
@@ -125,11 +125,11 @@ A malformed package, failed Metal compilation or duplicate package identifier is
 
 After Effects does not impose one universal parameter list for every effect. Each effect declares its own parameter definitions and types. The public SDK includes float sliders, angles, checkboxes, colours, points, pop-up menus, layer references, paths, buttons, parameter groups and 3D points. Parameter values are time-varying streams; the host manages interpolation and supplies values for the requested render time.
 
-The native plug-in lifecycle is selector-driven. Global setup declares capabilities; parameter setup declares the effect's controls; sequence setup/flattening manages per-instance state; render executes the frame; SmartFX uses separate pre-render and render selectors; parameter-change selectors update dependent UI. Aether does not load native AE plug-ins. It adopts the lifecycle boundaries as host concepts: validate package, install/version it, bind typed parameters, evaluate animation, plan required render inputs, dispatch, then publish the completed frame.
+The native plug-in lifecycle is selector-driven. Global setup declares capabilities; parameter setup declares the effect's controls; sequence setup/flattening manages per-instance state; render executes the frame; SmartFX uses separate pre-render and render selectors; parameter-change selectors update dependent UI. Astra does not load native AE plug-ins. It adopts the lifecycle boundaries as host concepts: validate package, install/version it, bind typed parameters, evaluate animation, plan required render inputs, dispatch, then publish the completed frame.
 
-AE parameter IDs are stable identifiers, not display labels. Adobe explicitly recommends keeping an ID stable when reordering parameters across plug-in versions. Its native parameter-name field is fixed-width; Aether should not inherit that legacy limit. Aether's manifest must use unrestricted display titles and stable machine keys. AE also distinguishes controls that cannot vary over time from values that cannot be interpolated; future Aether typed parameters need separate `animatable` and `interpolation` declarations rather than treating every value as a continuous slider.
+AE parameter IDs are stable identifiers, not display labels. Adobe explicitly recommends keeping an ID stable when reordering parameters across plug-in versions. Its native parameter-name field is fixed-width; Astra should not inherit that legacy limit. Astra's manifest must use unrestricted display titles and stable machine keys. AE also distinguishes controls that cannot vary over time from values that cannot be interpolated; future Astra typed parameters need separate `animatable` and `interpolation` declarations rather than treating every value as a continuous slider.
 
-Alight Motion likewise exposes effect-specific properties rather than one shared parameter schema. Its official guides document the exact labels, ranges, defaults and usage of individual effects. Match those public values where Aether implements the same effect. Do not guess from a similarly named Core Image filter.
+Alight Motion likewise exposes effect-specific properties rather than one shared parameter schema. Its official guides document the exact labels, ranges, defaults and usage of individual effects. Match those public values where Astra implements the same effect. Do not guess from a similarly named Core Image filter.
 
 Examples from the public Alight Motion guides:
 
@@ -149,9 +149,9 @@ Examples from the public Alight Motion guides:
 | Soft Glow | Alpha | 0% to 100% | 100% |
 | Soft Glow | Outer Glow | 0% to 100% | 0% |
 
-The full parameter definitions for Soft Glow also include a Color control. Aether's v1 scalar ABI cannot represent that control faithfully; do not flatten a colour picker into a fake numeric slider. Wait for typed parameter support.
+The full parameter definitions for Soft Glow also include a Color control. Astra's v1 scalar ABI cannot represent that control faithfully; do not flatten a colour picker into a fake numeric slider. Wait for typed parameter support.
 
-The current Aether Brightness / Contrast implementation is not yet parameter-compatible with the public Alight Motion guide: it uses a neutral contrast factor of 1 and a 0-to-3 range, while the guide uses a neutral **Contrast** value of +0% and a -100% to +300% range. The effect recreation phase must implement an explicit value mapping and preserve the public labels/defaults/ranges. Do not simply rename the existing Core Image control.
+The current Astra Brightness / Contrast implementation is not yet parameter-compatible with the public Alight Motion guide: it uses a neutral contrast factor of 1 and a 0-to-3 range, while the guide uses a neutral **Contrast** value of +0% and a -100% to +300% range. The effect recreation phase must implement an explicit value mapping and preserve the public labels/defaults/ranges. Do not simply rename the existing Core Image control.
 
 Motion Blur is a temporal effect, not a conventional single-frame blur. Its public **Tune**, **Position**, **Scale**, and **Angle** controls operate on actual layer transform motion between frames; its output depends on frame rate and temporal sampling. ABI v1 receives only one input image and scalar parameters, so it cannot faithfully reproduce this behavior. It needs a temporal render contract with frame look-back/look-ahead and evaluated transform samples.
 
@@ -189,11 +189,11 @@ The target effect stack follows these rules, matching Alight Motion's public per
 
 ## 6. Rendering and performance contract
 
-After Effects SmartFX separates render planning from pixel execution. Its pre-render phase declares which input regions are needed and the output bounds; the render phase may access only the inputs checked out during pre-render. This avoids processing full frames when an effect only needs a region. Aether ABI v1 is full-frame and does not yet express input-region expansion or output-bound changes.
+After Effects SmartFX separates render planning from pixel execution. Its pre-render phase declares which input regions are needed and the output bounds; the render phase may access only the inputs checked out during pre-render. This avoids processing full frames when an effect only needs a region. Astra ABI v1 is full-frame and does not yet express input-region expansion or output-bound changes.
 
 After Effects multi-frame rendering is a separate capability from GPU rendering. Effects only opt into concurrent frame rendering when they are thread-safe. Shared mutable render state must be avoided or synchronized, and expensive derived data should use a cache with a complete identity.
 
-Aether package authoring requirements:
+Astra package authoring requirements:
 
 - Keep kernels stateless across frames.
 - Do not use hidden global mutable state.
@@ -206,13 +206,13 @@ Aether package authoring requirements:
 
 ## 7. Preview performance guidance
 
-Alight Motion's public iOS performance guidance recommends avoiding unnecessary 4K work, matching source resolution/frame rate to the composition, limiting heavy blur/glow/shadow effects on many simultaneous layers, and disabling nonessential layers while editing. It notes that iOS automatically manages preview resolution. Aether therefore keeps export quality independent from preview quality, uses memory/thermal-aware Auto preview sizing, and should profile actual frame time before raising resolution. Do not promise a fixed frame rate based only on the device model.
+Alight Motion's public iOS performance guidance recommends avoiding unnecessary 4K work, matching source resolution/frame rate to the composition, limiting heavy blur/glow/shadow effects on many simultaneous layers, and disabling nonessential layers while editing. It notes that iOS automatically manages preview resolution. Astra therefore keeps export quality independent from preview quality, uses memory/thermal-aware Auto preview sizing, and should profile actual frame time before raising resolution. Do not promise a fixed frame rate based only on the device model.
 
 ## 8. Build, install and test
 
 For a bundled effect:
 
-1. Create the package directory under `AetherEffects/`.
+1. Create the package directory under `AstraEffects/`.
 2. Add `effects.json` and `shader.metal`.
 3. Add a static `preview.png` if the library needs a thumbnail.
 4. Validate the manifest and shader ABI.
@@ -257,7 +257,7 @@ The public effect taxonomy and current effect names are checked against Adobe's 
 
 Community discussions distinguish effect instances from animation presets and describe cross-layer effect dependencies and property-specific animation. See [Effects versus presets](https://community.adobe.com/questions-529/how-do-i-know-what-the-effect-i-have-used-is-called-35921), [referenced layers in effects](https://community.adobe.com/havfw69955/attachments/havfw69955/after-effects-beta/1177/1/CompositionProfiler_Updated_2021_8_16.pdf#page=2), and [effect parameter connections](https://community.adobe.com/questions-529/arbitrary-and-standard-parameter-connection-48173).
 
-A matching label alone does not make an effect a 1:1 recreation. Aether must match the documented property set, units, defaults, supported color depths, rendering semantics and frame dependencies before marking an effect as compatible. Effects with different behavior remain explicitly Aether-specific.
+A matching label alone does not make an effect a 1:1 recreation. Astra must match the documented property set, units, defaults, supported color depths, rendering semantics and frame dependencies before marking an effect as compatible. Effects with different behavior remain explicitly Astra-specific.
 
 
 ## Native-style discrete controls and Radial Blur
@@ -269,7 +269,7 @@ ABI v2 uses typed values for controls that are not continuous numeric sliders:
 - Discrete controls default to hold interpolation and should normally set `animatable: false` unless animating the selection is intentional.
 - The instance-level enable switch is separate from a Boolean parameter: disabling an instance bypasses the entire effect, while a Boolean parameter controls one behavior inside the effect.
 
-The built-in Radial Blur package follows the documented After Effects property structure: **Amount**, **Center**, **Type** (Spin / Zoom), and **Antialiasing (Best Quality)** (Low / High). Amount uses the documented 0–1000 valid range, Center is a point, and the two menus are discrete controls. The current host stores Center in normalized layer coordinates so it remains stable when preview resolution changes. Low / High select the sampling quality used by Aether's Metal kernel.
+The built-in Radial Blur package follows the documented After Effects property structure: **Amount**, **Center**, **Type** (Spin / Zoom), and **Antialiasing (Best Quality)** (Low / High). Amount uses the documented 0–1000 valid range, Center is a point, and the two menus are discrete controls. The current host stores Center in normalized layer coordinates so it remains stable when preview resolution changes. Low / High select the sampling quality used by Astra's Metal kernel.
 
 The built-in Gaussian Blur package exposes **Blurriness**, **Blur Dimensions** (Horizontal and Vertical / Horizontal / Vertical), and **Repeat Edge Pixels**. The latter is a Boolean switch; the dimensions selector is an enum. The shader reads these values from typed ABI v2 records rather than relying on unvalidated record positions.
 
@@ -280,7 +280,7 @@ Adobe's current Radial Blur reference describes Spin and Zoom behavior and the B
 
 The bundled Glow package uses the After Effects **Glow** name and documented controls: Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Colors, Color A, Color B and Glow Dimensions. The current Metal implementation covers color/alpha thresholding, horizontal/vertical sampling, A/B glow colors and On Top / Behind / None composition. It does not yet reproduce arbitrary color-loop maps or every Glow Operation blend mode; do not label those unimplemented capabilities as complete.
 
-Adobe documents these properties and Composite Original behavior in its [Glow effect reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/stylize-effects.html). The shader remains an Aether implementation and needs pixel-difference validation against Adobe renders before claiming exact render parity.
+Adobe documents these properties and Composite Original behavior in its [Glow effect reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/stylize-effects.html). The shader remains an Astra implementation and needs pixel-difference validation against Adobe renders before claiming exact render parity.
 
 
 Glow Threshold uses the After Effects percentage scale (0–100). The v2.0.0 package stored this value normalized from 0–1, so the compositor converts saved v1/v2.0.0 instance values and keyframes to the v2.1.0 percentage scale before packing. New v2.1.0 instances store the native percentage value directly.
@@ -288,12 +288,12 @@ Glow Threshold uses the After Effects percentage scale (0–100). The v2.0.0 pac
 
 ### Radial Blur controls
 
-The bundled Radial Blur exposes Amount, Center, Type (Spin or Zoom), and Antialiasing (Best Quality) with Low, Medium and High quality levels. The Metal implementation maps those levels to 8, 16 and 32 radial samples per output pixel. This is Aether's quality mapping; Adobe's effect reference defines the public controls, but does not prescribe these internal sample counts.
+The bundled Radial Blur exposes Amount, Center, Type (Spin or Zoom), and Antialiasing (Best Quality) with Low, Medium and High quality levels. The Metal implementation maps those levels to 8, 16 and 32 radial samples per output pixel. This is Astra's quality mapping; Adobe's effect reference defines the public controls, but does not prescribe these internal sample counts.
 
 
 ## After Effects reference notes
 
-The shipped effects follow the public names and property conventions documented by Adobe. For example, the official [Radial Blur reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/blur-sharpen-effects.html) describes Amount, Center and Type (Spin/Zoom); Spin Amount is measured in degrees, while Zoom Amount controls blur length. It describes Draft/Best quality behavior rather than three native quality levels. Aether's Low/Medium/High Antialiasing selector is therefore an intentional Aether extension, not an Adobe-identical property.
+The shipped effects follow the public names and property conventions documented by Adobe. For example, the official [Radial Blur reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/blur-sharpen-effects.html) describes Amount, Center and Type (Spin/Zoom); Spin Amount is measured in degrees, while Zoom Amount controls blur length. It describes Draft/Best quality behavior rather than three native quality levels. Astra's Low/Medium/High Antialiasing selector is therefore an intentional Astra extension, not an Adobe-identical property.
 
 The official [Glow reference](https://helpx.adobe.com/after-effects/desktop/apply-effects-and-animation-presets/list-of-effects/stylize-effects.html) lists Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Operation, Glow Colors, Color Looping, Color Loops, Color Phase, A & B Midpoint, Color A, Color B and Glow Dimensions. The current package implements only a subset. Missing controls and render behavior must remain tracked as incomplete rather than being represented as full Glow parity.
 
@@ -328,6 +328,6 @@ Legacy ABI v2 kernels remain supported when they do not declare these dependenci
 
 ## Research gate for new built-in effects
 
-Aether's effect catalogue follows a research-before-build rule: verify the actual control model in current documentation and decode a real preset before creating a package manifest. The decoded samples currently available include ADBE Sharpen, BCC Unsharp Mask, Sapphire Sharpen, Hue/Saturation, Sapphire Glow/Vignette, Sapphire BlurMoCurves and Twixtor Pro. They do not provide direct preset evidence for Curves, Levels, Color Balance, Tritone, Bilateral Blur, Directional Blur, Displacement Map, Turbulent/Fractal Noise, Mesh Warp, Find Edges, Mosaic, Posterize, Cartoon, Echo, Time Displacement or Posterize Time.
+Astra's effect catalogue follows a research-before-build rule: verify the actual control model in current documentation and decode a real preset before creating a package manifest. The decoded samples currently available include ADBE Sharpen, BCC Unsharp Mask, Sapphire Sharpen, Hue/Saturation, Sapphire Glow/Vignette, Sapphire BlurMoCurves and Twixtor Pro. They do not provide direct preset evidence for Curves, Levels, Color Balance, Tritone, Bilateral Blur, Directional Blur, Displacement Map, Turbulent/Fractal Noise, Mesh Warp, Find Edges, Mosaic, Posterize, Cartoon, Echo, Time Displacement or Posterize Time.
 
 The current branch now includes independent packages for Sharpen, Exposure, Tint, Tritone, Color Balance and Curves. Their public labels and known limitations are recorded in `docs/after-effects-50-effect-reference.md`. Do not invent undocumented defaults, ranges, enum labels or color values for the remaining effects; add each package only after the matching effect documentation and reference evidence have been recorded in `docs/research.md`.

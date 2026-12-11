@@ -1,10 +1,10 @@
-# Aether Editor UI and Interaction Specification
+# Astra Editor UI and Interaction Specification
 
 ## 1. Product experience
 
-Aether is a touch-first mobile video and motion-graphics editor. Its interaction model takes inspiration from Alight Motion's compact, contextual editing workflow while supporting more advanced compositing, animation, and effect workflows associated with desktop editors.
+Astra is a touch-first mobile video and motion-graphics editor. Its interaction model takes inspiration from Alight Motion's compact, contextual editing workflow while supporting more advanced compositing, animation, and effect workflows associated with desktop editors.
 
-Aether must maintain its own visual identity, layout decisions, icons, assets, and implementation. References are behavioral and stylistic guidance, not instructions to reproduce proprietary artwork or source code.
+Astra must maintain its own visual identity, layout decisions, icons, assets, and implementation. References are behavioral and stylistic guidance, not instructions to reproduce proprietary artwork or source code.
 
 ## 2. Visual system
 
@@ -314,7 +314,7 @@ The main editor design is ready for implementation when:
 
 ## 17. Effects panel and comparison preview
 
-The Effects panel splits one source image vertically at 50% above both the effect stack and selected-effect controls: Original on the left and Effect on the right. Its image source is persisted per project and can be Current Frame, Project Thumbnail or Aether Default, which uses the bundled generated studio still-life test image. Current Frame observes the live composition frame store; Project Thumbnail uses the media-derived project thumbnail service.
+The Effects panel splits one source image vertically at 50% above both the effect stack and selected-effect controls: Original on the left and Effect on the right. Its image source is persisted per project and can be Current Frame, Project Thumbnail or Astra Default, which uses the bundled generated studio still-life test image. Current Frame observes the live composition frame store; Project Thumbnail uses the media-derived project thumbnail service.
 
 All effect controls are live. Custom ruler sliders snap to declared parameter steps, publish values during drag changes and emit a selection haptic when crossing a step. Custom toggles are used for effect enablement and boolean typed parameters. Typed colour parameters use a hue/saturation wheel. Color Balance groups use dedicated Shadows, Midtones and Highlights wheels while preserving the underlying RGB adjustment parameters. ABI v2 path parameters use an interactive curve graph with draggable points, reset, add and remove actions.
 
@@ -324,7 +324,7 @@ Failure isolation is mandatory. Each invalid package is logged and skipped witho
 
 ## 16. Shared property-panel shell
 
-All selected-layer property surfaces use the shared `AetherPropertyPanel` layout: persistent numeric readouts across the top, a utility rail on the left, the active gesture/graph surface in the center, and vertical mode tabs on the right. The right rail changes the active mode only. The left rail holds property keyframe toggles, reset, anchor access, and panel utilities.
+All selected-layer property surfaces use the shared `AstraPropertyPanel` layout: persistent numeric readouts across the top, a utility rail on the left, the active gesture/graph surface in the center, and vertical mode tabs on the right. The right rail changes the active mode only. The left rail holds property keyframe toggles, reset, anchor access, and panel utilities.
 
 Rulers keep the center pointer fixed while the tick scale scrolls underneath. The 2D transform trackpad and paired rulers publish bound values during `.onChanged`; drag end is reserved for keyframe insertion/finalization. Graph keyframe and easing-handle drags also publish live preview updates.
 
@@ -347,7 +347,7 @@ The graph workspace has two distinct modes in addition to the Value Graph:
 - **Curve Editor (Alight Motion workflow):** one normalized easing curve per adjacent keyframe interval. The playhead chooses the active interval. The square plot uses original interval time on X and remapped progress on Y. Two handles are directly draggable; the right rail contains compact easing presets; the footer shows the active cubic-bezier parameters and interval navigation.
 - Curve overshoot is an explicit mode. Y control points may leave 0–1 only while enabled; time control points remain ordered and monotonic so frame-to-progress evaluation remains deterministic.
 - Curve copy/paste targets the selected interval. Paste to All applies to outgoing intervals of the selected property only and never mutates another property or layer.
-- Keep Aether's dark surfaces, compact typography, restrained accent, accessible hit targets, and adaptive phone/tablet layout. Do not reproduce reference-app logos or proprietary artwork.
+- Keep Astra's dark surfaces, compact typography, restrained accent, accessible hit targets, and adaptive phone/tablet layout. Do not reproduce reference-app logos or proprietary artwork.
 
 
 ## 18. Full timeline redesign

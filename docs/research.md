@@ -1,10 +1,10 @@
 # Research: After Effects FFX, AEP, Parsing, and Conversion
 
-This is the central research log for Aether's After Effects interchange work. Add sample-specific observations, format discoveries, parser behavior, conversion mappings, test results, and open questions here. Preserve evidence and distinguish observation from inference.
+This is the central research log for Astra's After Effects interchange work. Add sample-specific observations, format discoveries, parser behavior, conversion mappings, test results, and open questions here. Preserve evidence and distinguish observation from inference.
 
 ## 1. Research objectives
 
-Aether aims to understand and selectively convert After Effects preset and project data into its own editable composition and effect model.
+Astra aims to understand and selectively convert After Effects preset and project data into its own editable composition and effect model.
 
 Research areas:
 - FFX preset container structure and variants.
@@ -13,7 +13,7 @@ Research areas:
 - Keyframe timing, values, interpolation, spatial data, and temporal metadata.
 - AEP project container and internal structure.
 - Relationship between presets, effects, compositions, footage, plugins, and external dependencies.
-- Conversion into a stable Aether intermediate representation.
+- Conversion into a stable Astra intermediate representation.
 - Renderability and approximation of converted effects.
 - Round-trip fidelity, unsupported-feature reporting, and compatibility testing.
 
@@ -84,7 +84,7 @@ Only claim support for structures confirmed by repeatable tests. Preserve unknow
 
 ## 6. Intermediate representation
 
-Do not map source bytes directly into renderer-specific code. Define a versioned Aether intermediate representation (IR) between parsing and rendering.
+Do not map source bytes directly into renderer-specific code. Define a versioned Astra intermediate representation (IR) between parsing and rendering.
 
 Potential IR entities:
 - Project and composition metadata.
@@ -109,11 +109,11 @@ Recommended logical stages:
 3. **Semantic decoding:** identify properties, effects, values, and animation metadata.
 4. **Normalization:** convert known data into typed, unit-aware IR fields.
 5. **Capability analysis:** classify each feature as supported, partial, approximated, unsupported, or unknown.
-6. **Aether mapping:** map supported IR features to native project/effect models.
+6. **Astra mapping:** map supported IR features to native project/effect models.
 7. **Effect resolution:** resolve effect implementations and dependencies.
-8. **Preview/render:** evaluate the mapped composition using Aether's renderer.
+8. **Preview/render:** evaluate the mapped composition using Astra's renderer.
 9. **Diagnostics:** report dropped, approximated, unresolved, and preserved data.
-10. **Serialization:** write Aether project data with a versioned schema.
+10. **Serialization:** write Astra project data with a versioned schema.
 
 Parsing success is not conversion success. Conversion success is not rendering parity.
 
@@ -142,7 +142,7 @@ Keep effect metadata, evaluation, and rendering implementation separate. A multi
 - Test static and animated values.
 - Test keyframe timing, interpolation, and spatial metadata.
 - Test parser determinism and resource limits.
-- Test round-trip behavior for formats Aether writes itself.
+- Test round-trip behavior for formats Astra writes itself.
 - Compare converted results against known reference output where legally and technically possible.
 - Record visual differences and unsupported features; do not describe approximations as exact parity.
 
@@ -180,9 +180,9 @@ For each investigation, add:
 Publish a compatibility statement only when backed by fixtures and tests. Use explicit categories:
 - Parsed: structure was decoded.
 - Interpreted: semantic meaning is understood.
-- Converted: mapped into Aether's project model.
-- Editable: represented by functional Aether controls.
-- Renderable: Aether can produce output for the feature.
+- Converted: mapped into Astra's project model.
+- Editable: represented by functional Astra controls.
+- Renderable: Astra can produce output for the feature.
 - Validated: output has been tested against a defined reference.
 
 Do not use a single vague label such as "FFX supported" or "AEP supported" when support differs by feature or version.
@@ -192,7 +192,7 @@ Do not use a single vague label such as "FFX supported" or "AEP supported" when 
 
 ### After Effects 3D layer model
 
-Adobe's current 3D layer documentation describes a 3D layer as a 2D plane with additional Z components for Position, Anchor Point and Scale, plus Orientation, X Rotation, Y Rotation and Z Rotation. Geometry Options and Material Options are additional controls for supported shape/text layers. A 3D layer is viewed through the active camera; layers can be transformed in local, world or view axis space. Orientation is an angular destination and interpolates toward the shortest/direct orientation, while independent axis rotations preserve explicit rotation travel and can accumulate multiple turns. Preserve both representations rather than collapsing Orientation into Euler rotations. Converting back to 2D in AE discards the extra 3D values, so Aether should avoid destructive conversion and preserve dormant 3D data.
+Adobe's current 3D layer documentation describes a 3D layer as a 2D plane with additional Z components for Position, Anchor Point and Scale, plus Orientation, X Rotation, Y Rotation and Z Rotation. Geometry Options and Material Options are additional controls for supported shape/text layers. A 3D layer is viewed through the active camera; layers can be transformed in local, world or view axis space. Orientation is an angular destination and interpolates toward the shortest/direct orientation, while independent axis rotations preserve explicit rotation travel and can accumulate multiple turns. Preserve both representations rather than collapsing Orientation into Euler rotations. Converting back to 2D in AE discards the extra 3D values, so Astra should avoid destructive conversion and preserve dormant 3D data.
 
 Sources: https://helpx.adobe.com/after-effects/desktop/work-with-layers/3d-layers/3d-layers.html ; https://helpx.adobe.com/after-effects/desktop/work-with-layers/layer-properties/layer-properties.html
 
@@ -200,7 +200,7 @@ Sources: https://helpx.adobe.com/after-effects/desktop/work-with-layers/3d-layer
 
 RE:Vision's product pages describe retiming, frame-by-frame keyframable control, frame-rate conversion, motion-blur compensation, cut/segment marking, dark-image enhancement, interlaced processing, audio remapping, foreground/background separation, and imported motion vectors. Twixtor Pro adds layered tracking using matte separation, tracking guidance/points, and separate motion sensitivity for the main/background layer. Public release notes and manuals expose control families including Display, GPU Settings, Draw Geom, 360 Video, Alt Motion Source, Mark Segments, Input Fields/Frame Rate, Motion Vectors, Image Prep, Track RGB+A, Time Remap Mode, Frame Interp, Warping, Motion Blur Compensation, Main_BG Layer Settings, FG settings, Track Points, Motion Sensitivity, Smart Blend, Alt Color Source, Input FPS is Output FPS, memory/cache controls, and Mask for BG. Exact option availability varies by plugin version and host; keep the schema versioned and host-independent.
 
-Twixtor is a proprietary temporal motion-estimation and warping system. Aether can implement a native retiming effect with matching conceptual controls and its own optical-flow pipeline, but must not represent a basic Metal image filter as equivalent to Twixtor Pro. Motion vectors require adjacent source frames and temporal processing, so this feature belongs in the clip/time-remap pipeline rather than the ordinary single-frame spatial shader stack.
+Twixtor is a proprietary temporal motion-estimation and warping system. Astra can implement a native retiming effect with matching conceptual controls and its own optical-flow pipeline, but must not represent a basic Metal image filter as equivalent to Twixtor Pro. Motion vectors require adjacent source frames and temporal processing, so this feature belongs in the clip/time-remap pipeline rather than the ordinary single-frame spatial shader stack.
 
 Sources: https://revisionfx.com/products/twixtor/motion/ ; https://revisionfx.com/products/twixtor/pricing/ ; https://revisionfx.com/products/twixtor/after-effects/release-notes/ ; https://revisionfx.com/products/twixtor/premiere-pro/release-notes/ ; https://manualzilla.com/doc/5703977/twixtor-users--guide
 
@@ -208,11 +208,11 @@ Sources: https://revisionfx.com/products/twixtor/motion/ ; https://revisionfx.co
 
 ### After Effects public effect SDK
 
-The public After Effects SDK describes a host-driven plug-in contract. After Effects calls a single effect entry point with a command selector, host state, parameter definitions/current values, and an output surface. The host asks the effect to perform setup, declare parameters, render, and handle lifecycle or interaction selectors. Aether should retain this separation: the app owns effect lifecycle, parameter evaluation, scheduling, caching and output publication; an effect implementation receives a bounded render context and returns a frame result.
+The public After Effects SDK describes a host-driven plug-in contract. After Effects calls a single effect entry point with a command selector, host state, parameter definitions/current values, and an output surface. The host asks the effect to perform setup, declare parameters, render, and handle lifecycle or interaction selectors. Astra should retain this separation: the app owns effect lifecycle, parameter evaluation, scheduling, caching and output publication; an effect implementation receives a bounded render context and returns a frame result.
 
-After Effects parameters are typed value streams, not just UI sliders. The SDK documents float sliders, angles, checkboxes, colours, popups, layer references, paths, 3D points, groups and arbitrary data. The host provides parameter values at the render time and handles parameter interpolation. Stable parameter IDs allow an effect to reorder or extend its UI without breaking existing projects. This suggests that Aether's next manifest revision should add stable parameter IDs, typed controls and keyframe-aware parameter streams. ABI v1 currently supports up to 32 scalar Float32 parameters, so it is a deliberately narrower first contract.
+After Effects parameters are typed value streams, not just UI sliders. The SDK documents float sliders, angles, checkboxes, colours, popups, layer references, paths, 3D points, groups and arbitrary data. The host provides parameter values at the render time and handles parameter interpolation. Stable parameter IDs allow an effect to reorder or extend its UI without breaking existing projects. This suggests that Astra's next manifest revision should add stable parameter IDs, typed controls and keyframe-aware parameter streams. ABI v1 currently supports up to 32 scalar Float32 parameters, so it is a deliberately narrower first contract.
 
-After Effects also makes rendering capabilities explicit. Effects can declare GPU support and multi-frame thread safety; concurrent rendering requires the effect to be safe across threads. Its Compute Cache is designed to share expensive derived data across render threads. Aether should keep package kernels stateless per frame where possible, put shared immutable resources in the renderer cache, key cached output by all render-affecting inputs, and only advertise concurrent rendering when package/runtime ownership is proven safe.
+After Effects also makes rendering capabilities explicit. Effects can declare GPU support and multi-frame thread safety; concurrent rendering requires the effect to be safe across threads. Its Compute Cache is designed to share expensive derived data across render threads. Astra should keep package kernels stateless per frame where possible, put shared immutable resources in the renderer cache, key cached output by all render-affecting inputs, and only advertise concurrent rendering when package/runtime ownership is proven safe.
 
 Sources:
 - https://ae-plugins.docsforadobe.dev/effect-basics/entry-point/
@@ -223,20 +223,20 @@ Sources:
 
 ### Alight Motion public effect workflow
 
-Alight Motion publicly documents a catalogue of more than one hundred effects, with individual guides accessible from the effect's own UI. Its help material documents copying either one effect or a complete effect stack between layers. The public catalogue spans spatial blur/distortion, colour correction, stylization, masks/mattes, geometry, text/path effects and temporal effects. This is evidence for a discoverable catalogue, effect-specific controls/help, and reusable effect stacks. It does not expose Alight Motion's internal shader language, plugin ABI, packaging format or renderer implementation; Aether must not claim knowledge of those internals.
+Alight Motion publicly documents a catalogue of more than one hundred effects, with individual guides accessible from the effect's own UI. Its help material documents copying either one effect or a complete effect stack between layers. The public catalogue spans spatial blur/distortion, colour correction, stylization, masks/mattes, geometry, text/path effects and temporal effects. This is evidence for a discoverable catalogue, effect-specific controls/help, and reusable effect stacks. It does not expose Alight Motion's internal shader language, plugin ABI, packaging format or renderer implementation; Astra must not claim knowledge of those internals.
 
 Sources:
 - https://support.alightmotion.com/hc/en-us/articles/10536991943569-Effects-Guide
 - https://guide.alightmotion.com/effects/
 - https://support.alightmotion.com/hc/en-us/articles/13725250940689-How-do-I-copy-and-paste-effects
 
-### Aether decisions
+### Astra decisions
 
 - Keep each effect implementation isolated in its own .aethereffect package with effects.json metadata and a Metal shader.
-- Bundle built-in packages under AetherEffects; XcodeGen copies them into the app bundle. The app validates and installs changed versions into Application Support and compiles each package into an isolated MTLLibrary on first load.
+- Bundle built-in packages under AstraEffects; XcodeGen copies them into the app bundle. The app validates and installs changed versions into Application Support and compiles each package into an isolated MTLLibrary on first load.
 - Keep parameter metadata, UI generation, package resolution and shader execution separate. Adding a package must not require a new Swift enum case, catalogue switch, renderer switch or custom SwiftUI control.
 - Preserve stable effect IDs and package versions in projects. Parameter IDs/order must be treated as schema compatibility data; parameter reordering requires a migration or a new package version.
-- Continue to use Aether's timeline frame as the render-time input. Keyframe evaluation should happen in the host before parameter packing, not inside a stateless spatial shader.
+- Continue to use Astra's timeline frame as the render-time input. Keyframe evaluation should happen in the host before parameter packing, not inside a stateless spatial shader.
 - Future manifest work: typed float/angle/toggle/colour/enum/point/vector controls, parameter grouping, keyframe capability metadata, effect preview/help metadata, stable parameter IDs, and a versioned ABI with explicit colour/alpha semantics.
 - Future renderer work: one interleaved effect-instance stack, effect copy/paste for both built-in and package effects, deterministic cache identity, explicit temporal/multipass capabilities, cancellation and concurrency declarations.
 - Security constraint: Metal packages are executable code. Manifest validation is not a sandbox. Before distributing third-party packages, add signing, publisher identity, trust prompts and a clear update/rollback policy.
@@ -248,7 +248,7 @@ Sources:
 
 Adobe's SmartFX contract divides an effect into a pre-render phase and a render phase. During pre-render, the effect declares the input pixel region it needs and the output extent it can produce. This allows the host to avoid processing unrelated pixels and to allocate/copy buffers using known bounds. A blur's input requirement expands beyond the requested output region by its sampling radius. Adobe's effect catalogue separately reports GPU acceleration, multi-frame rendering support and supported bit depths for each effect; these are independent capabilities, not one generic "GPU effect" flag.
 
-Aether's ABI v1 intentionally uses fixed-size input/output textures and does not yet express region-of-interest expansion or output-bound changes. Do not silently run large-radius blur, displacement or glow effects against cropped input and claim correct edge results. ABI v2 should add declarative input expansion, output bounds, edge sampling policy and capability flags. The host must plan those bounds before dispatch, then provide only the declared input region.
+Astra's ABI v1 intentionally uses fixed-size input/output textures and does not yet express region-of-interest expansion or output-bound changes. Do not silently run large-radius blur, displacement or glow effects against cropped input and claim correct edge results. ABI v2 should add declarative input expansion, output bounds, edge sampling policy and capability flags. The host must plan those bounds before dispatch, then provide only the declared input region.
 
 Sources:
 - https://ae-plugins.docsforadobe.dev/smartfx/smartfx/
@@ -270,7 +270,7 @@ Sources:
 - https://support.alightmotion.com/hc/en-us/articles/10537513451793-Performance-Guide
 - https://guide.alightmotion.com/effects/
 
-### Aether implementation decisions
+### Astra implementation decisions
 
 - Every manifest parameter is animatable by default unless explicitly marked otherwise. Parameter animation is evaluated by the host at the requested composition frame before ABI packing.
 - Each effect instance owns its own parameter keyframes and interpolation. Duplicating an effect duplicates its parameter state and keyframes without sharing mutable state.
@@ -290,14 +290,14 @@ SmartFX uses a pre-render phase to declare required input pixels and output boun
 
 ### Alight Motion public parameter examples
 
-The official guide provides individual effect descriptions and property tables. The public Brightness / Contrast guide uses the exact labels **Brightness** and **Contrast** with ranges -100% to +100% and -100% to +300%, both defaulting to +0%. The Motion Blur guide exposes **Tune** (0 to 4, default 1) and toggles **Position**, **Scale**, and **Angle** (default On). Soft Glow exposes **Diffusion**, **Brightness**, **Contrast**, **Highlights**, **Color**, **Blend**, **Alpha**, and **Outer Glow**, each with its own public defaults and ranges. These are per-effect contracts, not aliases for Aether's existing Core Image parameters.
+The official guide provides individual effect descriptions and property tables. The public Brightness / Contrast guide uses the exact labels **Brightness** and **Contrast** with ranges -100% to +100% and -100% to +300%, both defaulting to +0%. The Motion Blur guide exposes **Tune** (0 to 4, default 1) and toggles **Position**, **Scale**, and **Angle** (default On). Soft Glow exposes **Diffusion**, **Brightness**, **Contrast**, **Highlights**, **Color**, **Blend**, **Alpha**, and **Outer Glow**, each with its own public defaults and ranges. These are per-effect contracts, not aliases for Astra's existing Core Image parameters.
 
-Alight Motion also exposes a large catalogue, effect-specific guides, effect copy/paste and full-stack reuse. Its official help article describes Extract Audio as a video-layer action that creates a separate audio layer; this confirms the user-facing behavior now implemented in Aether. Its font help recommends TTF import, which is supported by Aether's TTF/OTF/TTC library.
+Alight Motion also exposes a large catalogue, effect-specific guides, effect copy/paste and full-stack reuse. Its official help article describes Extract Audio as a video-layer action that creates a separate audio layer; this confirms the user-facing behavior now implemented in Astra. Its font help recommends TTF import, which is supported by Astra's TTF/OTF/TTC library.
 
 ### Decisions and gaps for the next effects phase
 
 - Match public parameter display labels, units, defaults and ranges per effect. Preserve exact capitalization, punctuation and ordering as documented for that effect.
-- Do not pretend AE and Alight Motion have one shared internal plugin format. Aether packages remain its own format, while adopting the documented host behaviors that are useful.
+- Do not pretend AE and Alight Motion have one shared internal plugin format. Astra packages remain its own format, while adopting the documented host behaviors that are useful.
 - Split stable parameter machine keys from display labels. A future manifest version must add typed controls (float, angle, toggle, colour, point, enum, layer reference, path, group and button).
 - Keep one interleaved ordered stack for built-in and imported effects. Each instance owns values and keyframes; copy/paste duplicates the complete instance.
 - Evaluate parameter keyframes in the host before shader dispatch. Spatial shaders should remain deterministic and stateless.
@@ -308,11 +308,11 @@ Alight Motion also exposes a large catalogue, effect-specific guides, effect cop
 
 ### Additional verified Alight Motion workflows
 
-- The official Effects Guide describes more than one hundred effects and exposes effect-specific guides from the in-app effect browser. Aether should therefore show each plugin's description and a Guide/Documentation action, rather than relying on generic names alone.
-- The official copy/paste workflow supports copying one effect or an entire ordered effect stack. Aether's implementation should duplicate parameter values, keyframes, enabled state, package version and ordering, not only the shader ID.
-- The official Extract Audio action creates a separate audio layer from a selected video layer. Aether's implementation now follows this user-facing behavior, while retaining the video layer and muting its audio to avoid duplicate playback.
-- The official custom-font guidance recommends TTF files. Aether supports TTF plus OTF/TTC and stores imported files in app-owned storage.
-- Alight Motion's iOS performance guidance recommends matching source media to composition resolution/frame rate and limiting heavy effects such as large blur, glow and shadow values across many active layers. It notes iOS automatically manages preview resolution. Aether's Auto preview strategy should therefore be measured by frame time and thermal state, not a fixed "iPhone 11 = X fps" assumption.
+- The official Effects Guide describes more than one hundred effects and exposes effect-specific guides from the in-app effect browser. Astra should therefore show each plugin's description and a Guide/Documentation action, rather than relying on generic names alone.
+- The official copy/paste workflow supports copying one effect or an entire ordered effect stack. Astra's implementation should duplicate parameter values, keyframes, enabled state, package version and ordering, not only the shader ID.
+- The official Extract Audio action creates a separate audio layer from a selected video layer. Astra's implementation now follows this user-facing behavior, while retaining the video layer and muting its audio to avoid duplicate playback.
+- The official custom-font guidance recommends TTF files. Astra supports TTF plus OTF/TTC and stores imported files in app-owned storage.
+- Alight Motion's iOS performance guidance recommends matching source media to composition resolution/frame rate and limiting heavy effects such as large blur, glow and shadow values across many active layers. It notes iOS automatically manages preview resolution. Astra's Auto preview strategy should therefore be measured by frame time and thermal state, not a fixed "iPhone 11 = X fps" assumption.
 
 Primary references:
 - https://guide.alightmotion.com/effects/
@@ -331,15 +331,15 @@ Primary references:
 
 ### Public effect controls
 
-- **Radial Blur**: Adobe documents Amount, Center and Type (Spin/Zoom). Spin Amount is degrees; Zoom Amount controls blur length. Adobe's documented antialiasing is tied to layer quality (Draft/Best), not a Low/Medium/High effect parameter. Aether exposes Low/Medium/High as a deliberate quality extension with 8/16/32 radial samples.
+- **Radial Blur**: Adobe documents Amount, Center and Type (Spin/Zoom). Spin Amount is degrees; Zoom Amount controls blur length. Adobe's documented antialiasing is tied to layer quality (Draft/Best), not a Low/Medium/High effect parameter. Astra exposes Low/Medium/High as a deliberate quality extension with 8/16/32 radial samples.
 - **Gaussian Blur**: Repeat Edge Pixels means sampling outside the layer with the nearest edge pixel; when disabled, out-of-bounds samples are zero. The shader must include those zero samples in the blur normalization instead of dropping them.
 - **Invert**: Channel includes RGB/Red/Green/Blue, HLS/Hue/Lightness/Saturation, YIQ/Luminance/In Phase Chrominance/Quadrature Chrominance, and Alpha. Blend With Original is effect transparency: 0% is full effect and 100% is original only.
-- **Glow**: the public controls include Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Operation, Glow Colors, Color Looping, Color Loops, Color Phase, A & B Midpoint, Color A, Color B and Glow Dimensions. Aether currently implements the main controls and a subset of Glow Operation modes; arbitrary maps and full color-loop behavior remain open.
+- **Glow**: the public controls include Glow Based On, Glow Threshold, Glow Radius, Glow Intensity, Composite Original, Glow Operation, Glow Colors, Color Looping, Color Loops, Color Phase, A & B Midpoint, Color A, Color B and Glow Dimensions. Astra currently implements the main controls and a subset of Glow Operation modes; arbitrary maps and full color-loop behavior remain open.
 - **Hue/Saturation**: Channel Control includes Master and individual color ranges; Master Hue/Saturation/Lightness and Colorize Hue/Saturation/Lightness are separate property groups. The current implementation still lacks selectable per-color ranges and range graph editing.
 
 ### Observed community behavior
 
-- Adobe Community's Hue/Saturation discussions confirm Channel Control is a stateful dropdown that changes which range's Saturation/Lightness controls are active; users also report the Channel Range graph as an editable range control. Aether should model channel selection and per-channel controls as distinct stable parameter keys, not one opaque arbitrary-data blob.
+- Adobe Community's Hue/Saturation discussions confirm Channel Control is a stateful dropdown that changes which range's Saturation/Lightness controls are active; users also report the Channel Range graph as an editable range control. Astra should model channel selection and per-channel controls as distinct stable parameter keys, not one opaque arbitrary-data blob.
 - Community examples confirm the practical distinction between Radial Blur Spin and Zoom, with Center controlling the radial origin and Amount controlling degree/length.
 
 ### References
@@ -352,30 +352,30 @@ Primary references:
 - Adobe Community, Hue/Saturation Channel Range interaction: https://community.adobe.com/bug-reports-528/hue-saturation-channel-range-does-not-clicable-1216415
 - Adobe Community, Radial Blur Center/Amount/Spin discussion: https://community.adobe.com/questions-712/radial-blur-problem-1063532
 
-These sources establish public-facing controls and observed workflows. They do not provide Adobe's proprietary shader implementation or pixel-exact reference output. Aether's kernels are independent implementations and must be validated against legally available reference renders before claiming render parity.
+These sources establish public-facing controls and observed workflows. They do not provide Adobe's proprietary shader implementation or pixel-exact reference output. Astra's kernels are independent implementations and must be validated against legally available reference renders before claiming render parity.
 
 The Gaussian Blur shader now includes the weight of out-of-bounds taps while leaving their sample contribution at zero when Repeat Edge Pixels is disabled. When enabled, it clamps each sample to the nearest edge pixel. This matches Adobe's documented edge-sampling semantics.
 
 
 ## 12. Engine architecture research: After Effects and Alight Motion
 
-Research is used to derive Aether-native contracts. It is not a requirement to reproduce either application's internal implementation or proprietary assets.
+Research is used to derive Astra-native contracts. It is not a requirement to reproduce either application's internal implementation or proprietary assets.
 
 ### 12.1 After Effects effect lifecycle and render planning
 
-Adobe's effect SDK models parameters as time-varying streams. Public parameter types include sliders, angles, points, colours, paths and layer inputs; interpolation and parameter management are host responsibilities. Aether's typed package ABI is the correct direction, but legacy built-in effects still need migration into the same instance/parameter/evaluation model.
+Adobe's effect SDK models parameters as time-varying streams. Public parameter types include sliders, angles, points, colours, paths and layer inputs; interpolation and parameter management are host responsibilities. Astra's typed package ABI is the correct direction, but legacy built-in effects still need migration into the same instance/parameter/evaluation model.
 
-SmartFX separates render planning from pixel execution. The pre-render stage declares required source inputs/regions and output bounds; the render stage may access only inputs checked out during pre-render. This is a useful design for Aether's future blur, glow, displacement, mask and temporal effects: each effect must declare input expansion, output bounds and temporal dependencies before execution. Aether must retain strict bounds and cancellation validation.
+SmartFX separates render planning from pixel execution. The pre-render stage declares required source inputs/regions and output bounds; the render stage may access only inputs checked out during pre-render. This is a useful design for Astra's future blur, glow, displacement, mask and temporal effects: each effect must declare input expansion, output bounds and temporal dependencies before execution. Astra must retain strict bounds and cancellation validation.
 
-After Effects Multi-Frame Rendering requires render selectors and shared state to be thread-safe. Adobe specifically warns against unsynchronized global/static state and mutable per-instance data in concurrent render calls. Aether should keep effect evaluation immutable per frame, use explicit render contexts, and share only synchronized or immutable compiled resources.
+After Effects Multi-Frame Rendering requires render selectors and shared state to be thread-safe. Adobe specifically warns against unsynchronized global/static state and mutable per-instance data in concurrent render calls. Astra should keep effect evaluation immutable per frame, use explicit render contexts, and share only synchronized or immutable compiled resources.
 
 ### 12.2 Alight Motion feature and interaction references
 
 Alight Motion's public product material describes keyframe animation, camera control, hierarchical parenting, advanced easing, video/image/text/graphics layers, a large effect library, masking groups, blending, chroma/luma keying and vector illustration. Its public effect catalogue demonstrates that effects are individual tools with effect-specific parameters rather than generic sliders.
 
-Its performance guide recommends matching source media resolution/frame rate to the project, avoiding unnecessary 4K workloads, limiting expensive blur/glow/shadow stacks, and hiding layers that are not needed during editing. Aether's proxy and adaptive preview strategy should therefore remain separate from final render quality and should never substitute proxies in export.
+Its performance guide recommends matching source media resolution/frame rate to the project, avoiding unnecessary 4K workloads, limiting expensive blur/glow/shadow stacks, and hiding layers that are not needed during editing. Astra's proxy and adaptive preview strategy should therefore remain separate from final render quality and should never substitute proxies in export.
 
-### 12.3 Aether capability audit: confirmed implementation boundaries
+### 12.3 Astra capability audit: confirmed implementation boundaries
 
 The current model has a 2D TimelineTransform containing anchor X/Y, position X/Y, scale X/Y, rotation and opacity. It does not yet represent 3D position, orientation, independent axis rotations, camera projection or camera optics.
 
@@ -455,7 +455,7 @@ The SmartFX pre-render selector is the host model for region planning: the effec
 
 These values are observed in individual presets and are not universal effect defaults. Two other files did not expose the parser's expected effect-record block and remain unsupported inputs.
 
-The decoded corpus does not contain matching effect instances for Curves, Levels, Color Balance, Tritone, Bilateral Blur, Directional Blur, Displacement Map, Turbulent/Fractal Noise, Mesh Warp, Find Edges, Mosaic, Posterize, Cartoon, Echo, Time Displacement or Posterize Time. The Adobe documentation confirms the controls and semantics, but it does not establish Aether package defaults. No manifests or guessed defaults were authored for those effects. Obtain matching decoded presets before authoring their manifests.
+The decoded corpus does not contain matching effect instances for Curves, Levels, Color Balance, Tritone, Bilateral Blur, Directional Blur, Displacement Map, Turbulent/Fractal Noise, Mesh Warp, Find Edges, Mosaic, Posterize, Cartoon, Echo, Time Displacement or Posterize Time. The Adobe documentation confirms the controls and semantics, but it does not establish Astra package defaults. No manifests or guessed defaults were authored for those effects. Obtain matching decoded presets before authoring their manifests.
 
 ### ABI v2 render-plan/cache evidence
 
@@ -483,14 +483,14 @@ The official Alight Motion help center documents extracting audio from a video l
 
 ### Native implementation contract
 
-Aether will use AVAudioUnitEQ, AVAudioUnitReverb, and AVAudioUnitDelay as native DSP implementations. Their parameter limits are Apple Audio Unit implementation limits, not claimed After Effects/Alight Motion ranges:
+Astra will use AVAudioUnitEQ, AVAudioUnitReverb, and AVAudioUnitDelay as native DSP implementations. Their parameter limits are Apple Audio Unit implementation limits, not claimed After Effects/Alight Motion ranges:
 - AVAudioUnitEQ filter frequency: 20 Hz through Nyquist (sampleRate / 2).
 - AVAudioUnitEQ filter gain: -96 dB through +24 dB.
 - AVAudioUnitEQ filter bandwidth: 0.05 through 5 octaves.
 - AVAudioUnitDelay delayTime: 0 through 2 seconds.
 - AVAudioUnitDelay wetDryMix: 0 through 100 percent.
 
-Aether's manifest should expose the Adobe semantic names where meaningful, then clamp at the native AU boundary. Preserve source-format parameter values and distinguish native clamping from source-format compatibility. The available Adobe docs do not establish EQ/Reverb/Delay numeric ranges; a source-compatible manifest must not imply they do.
+Astra's manifest should expose the Adobe semantic names where meaningful, then clamp at the native AU boundary. Preserve source-format parameter values and distinguish native clamping from source-format compatibility. The available Adobe docs do not establish EQ/Reverb/Delay numeric ranges; a source-compatible manifest must not imply they do.
 
 Sources:
 - Adobe After Effects audio effects: https://helpx.adobe.com/after-effects/using/audio-effects.html
@@ -542,4 +542,4 @@ Source:
 - `docs/References/IMG_6314.jpeg` is the Speed Graph layout reference: full-width graph, explicit horizontal zero baseline, a red current-time indicator, selected direction handles, and compact zoom/fit/navigation controls.
 - `docs/References/IMG_6315.jpeg` is the Curve Editor layout reference: square graph, normalized axes, white cubic handles, right-side two-column preset glyphs, and a bottom cubic-bezier readout with previous/next navigation.
 
-These references describe interaction and layout behavior, not permission to copy proprietary artwork or code. Aether keeps its own theme and component styling.
+These references describe interaction and layout behavior, not permission to copy proprietary artwork or code. Astra keeps its own theme and component styling.

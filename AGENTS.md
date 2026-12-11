@@ -1,4 +1,4 @@
-# Aether Editor Agent Contract
+# Astra Editor Agent Contract
 
 Read this file before every implementation task.
 
@@ -31,7 +31,7 @@ Read this file before every implementation task.
 - Newer iOS visual APIs must be guarded with availability checks and have iOS 16-compatible fallbacks.
 - Vanta Studio is a technical reference for media importing, file handling, storage and CI only. Do not copy Vanta source code.
 - Do not port Vanta's compressor, compression UI, or encoding engine.
-- Aether must have its own editor, timeline, composition, rendering and effects architecture.
+- Astra must have its own editor, timeline, composition, rendering and effects architecture.
 - Use an original professional dark interface with a restrained green accent.
 
 ## Engineering standards
