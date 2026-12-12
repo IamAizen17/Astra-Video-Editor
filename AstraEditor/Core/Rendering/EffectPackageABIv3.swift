@@ -285,8 +285,7 @@ struct AstraEffectPackageManifest: Codable, Equatable {
         guard id.range(of: "^[a-z0-9]+(?:[.-][a-z0-9]+)*$", options: .regularExpression) != nil,
               !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 80,
               !category.isEmpty, category.count <= 48,
-              !version.isEmpty, version.count <= 32, description.count <= 500,
-              shaderFile == "shader.metal" else {
+              !version.isEmpty, version.count <= 32, description.count <= 500 else {
             throw EffectPackageError.invalidPackage("Package identity or resource metadata is invalid.")
         }
         switch packageKind {
