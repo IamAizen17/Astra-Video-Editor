@@ -228,6 +228,62 @@ final class AstraEffectPackageArchiveService {
         packageURL: URL,
         shaderFile: String
     ) throws -> AstraCompiledEffectPackage {
+        let shaderURL = packageURL.appendingPathComponent(shaderFile)
+        let shaderData = try readRegularFile(shaderURL, maximumBytes: Self.maximumShaderBytes)
+        guard let source = String(data: shaderData, encoding: .utf8), !source.isEmpty else {
+            throw EffectPackageError.invalidPackage("shader.metal must be non-empty UTF-8 source.")
+        }
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw EffectPackageError.missingMetalDevice
+        }
+
+        let library: MTLLibrary
+        do {
+            library = try device.makeLibrary(source: source, options: nil)
+        } catch {
+            throw EffectPackageError.compilationFailed(error.localizedDescription)
+        }
+
+        var functions: [String: MTLFunction] = [:]
+        for pass in manifest.passes {
+            guard let function = library.makeFunction(name: pass.entryPoint),
+                  function.functionType == .kernel else {
+                throw EffectPackageError.invalidPackage("Render pass \(pass.id) does not resolve to a Metal kernel named \(pass.entryPoint).")
+            }
+            functions[pass.id] = function
+        }
+
+        let digest = SHA256.hash(data: shaderData).map { String(format: "%02x", $0) }.joined()
+        return AstraCompiledEffectPackage(
+            manifest: manifest,
+            packageURL: packageURL,
+            library: library,
+            functions: functions,
+            shaderSHA256: digest
+        )
+    }
+
+    private func validateLookDependencies(_ manifest: AstraEffectPackageManifest) throws {
+        for tool in manifest.lookTools ?? [] {
+            let dependencyURL = rootDirectory.appendingPathComponent(tool.packageID + ".astraeffect", isDirectory: true)
+            let data = try readRegularFile(dependencyURL.appendingPathComponent("manifest.json"), maximumBytes: Self.maximumManifestBytes)
+            let dependency = try JSONDecoder().decode(AstraEffectPackageManifest.self, from: data)
+            try dependency.validate()
+            guard dependency.packageKind == .effect else {
+                throw EffectPackageError.packageUnavailable(tool.packageID)
+            }
+            let definitions = Dictionary(uniqueKeysWithValues: Self.flatten(dependency.parameters).map { ($0.key, $0) })
+            guard Set(tool.parameters.keys).isSubset(of: Set(definitions.keys)) else {
+                throw EffectPackageError.invalidPackage("Look tool \(tool.id) overrides an undeclared effect parameter.")
+            }
+            for (key, value) in tool.parameters {
+                guard let definition = definitions[key], value.validated(for: definition.type) else {
+                    throw EffectPackageError.invalidPackage("Look tool \(tool.id) contains an invalid value for parameter \(key).")
+                }
+            }
+        }
+    }
+
     private func readRegularFile(_ url: URL, maximumBytes: Int64) throws -> Data {
         let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true,
