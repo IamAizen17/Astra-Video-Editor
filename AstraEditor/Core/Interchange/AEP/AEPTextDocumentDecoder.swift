@@ -188,7 +188,10 @@ private struct AEPPostScriptParser {
             if position < tokens.count { position += 1 }
             return .array(values)
         }
-        if token.first == 0x28 { return .string(decodeStringToken(token)) }
+        if token.first == 0x28 {
+            guard token.count >= 2, token.last == 0x29 else { throw ParseError.unexpectedEnd }
+            return .string(decodeStringToken(token))
+        }
         if token.first == 0x2F { return .name(latin1(Array(token.dropFirst()))) }
         if token == Array("true".utf8) { return .boolean(true) }
         if token == Array("false".utf8) { return .boolean(false) }
