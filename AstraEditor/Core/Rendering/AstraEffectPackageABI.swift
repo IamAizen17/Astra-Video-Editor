@@ -33,14 +33,14 @@ struct AstraEffectRenderPass: Codable, Equatable, Identifiable {
 }
 
 struct AstraEffectTemporalContract: Codable, Equatable {
-    static let maximumArrayDepth = 33
+    static let maximumArrayDepth = 64
 
     let maximumFrames: Int
     let frameOffsets: [Int]?
 
     func validate() throws {
         guard (0...Self.maximumArrayDepth).contains(maximumFrames) else {
-            throw EffectPackageError.invalidPackage("Temporal array depth must be between 0 and 33.")
+            throw EffectPackageError.invalidPackage("Temporal array depth must be between 0 and 64.")
         }
         if let frameOffsets {
             guard frameOffsets.count <= maximumFrames,
@@ -192,18 +192,21 @@ struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
         }
 
         if let minimum, let maximum {
-            guard [.float, .integer, .angle].contains(type) else { throw invalidValue() }
-            let scalar: Double?
+            guard [.float, .integer, .angle, .point, .point3D, .color].contains(type) else { throw invalidValue() }
+            let values: [Double]?
             switch type {
-            case .float, .angle:
-                scalar = defaultValue.components?.first
+            case .float, .angle, .point, .point3D, .color:
+                values = defaultValue.components
             case .integer:
-                scalar = defaultValue.integer.map(Double.init)
+                values = defaultValue.integer.map { [Double($0)] }
             default:
-                scalar = nil
+                values = nil
             }
-            if let scalar {
-                guard scalar.isFinite, scalar >= minimum, scalar <= maximum else { throw invalidValue() }
+            if let values {
+                guard !values.isEmpty,
+                      values.allSatisfy({ $0.isFinite && $0 >= minimum && $0 <= maximum }) else {
+                    throw invalidValue()
+                }
             }
         }
 
