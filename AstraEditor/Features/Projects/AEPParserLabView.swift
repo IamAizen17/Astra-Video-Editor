@@ -26,6 +26,7 @@ struct AEPParserLabView: View {
                         summary(report)
                         projectItems(report)
                         effectDefinitions(report)
+                        textDocuments(report)
                         diagnostics(report)
                         chunkTree(report)
                     } else {
@@ -149,6 +150,7 @@ struct AEPParserLabView: View {
                 metric("Chunk records", "\(value.chunkCount)")
                 metric("Effect definitions", "\(value.effectDefinitionCount)")
                 metric("Effect groups", "\(value.effectInstanceGroupCount)")
+                metric("Text documents", "\(value.textDocumentCount)")
             }
             detail("RIFX form", value.form)
             detail("File size", ByteCountFormatter.string(fromByteCount: Int64(value.fileSize), countStyle: .file))
@@ -267,6 +269,65 @@ struct AEPParserLabView: View {
             }
             if value.effectDefinitions.isEmpty {
                 Text("No parT effect parameter tables were found.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AstraTheme.secondaryText)
+            }
+        }
+        .padding(13)
+        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(AstraTheme.separator, lineWidth: 1))
+    }
+
+    private func textDocuments(_ value: AEPProjectSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            sectionTitle("TEXT DOCUMENTS · \(value.textDocuments.count)")
+            ForEach(value.textDocuments) { document in
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Text("Text document #\(document.id)")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(AstraTheme.primaryText)
+                        Spacer()
+                        Text("\(document.rawByteCount) B")
+                            .font(.system(size: 8, design: .monospaced))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                    }
+                    Text(document.text ?? "No text string found")
+                        .font(.system(size: 11))
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !document.fonts.isEmpty {
+                        detail("Fonts", document.fonts.joined(separator: ", "))
+                    }
+                    ForEach(Array(document.characterRuns.enumerated()), id: \.offset) { index, run in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Character run \(index + 1) · \(run.length.map { String(format: "%.0f chars", $0) } ?? "length unknown")")
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(AstraTheme.primaryText)
+                            detail("Font", run.font ?? "Unknown")
+                            detail("Size / tracking", "\(run.fontSize.map { String(format: "%.3g", $0) } ?? "?") / \(run.tracking.map { String(format: "%.3g", $0) } ?? "?")")
+                            if !run.unmappedKeys.isEmpty {
+                                Text("Unmapped character keys: \(run.unmappedKeys.joined(separator: ", "))")
+                                    .font(.system(size: 8, design: .monospaced))
+                                    .foregroundStyle(AstraTheme.subtleText)
+                            }
+                        }
+                        .padding(8)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    Text("\(document.paragraphRuns.count) paragraph run(s) · \(document.characterRuns.count) character run(s) · \(document.remainingTokenCount) trailing token(s)")
+                        .font(.system(size: 8, design: .monospaced))
+                        .foregroundStyle(AstraTheme.secondaryText)
+                    Text(document.status)
+                        .font(.system(size: 8))
+                        .foregroundStyle(AstraTheme.subtleText)
+                }
+                .padding(10)
+                .background(AstraTheme.elevated.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
+            }
+            if value.textDocuments.isEmpty {
+                Text("No btdk text documents were found.")
                     .font(.system(size: 10))
                     .foregroundStyle(AstraTheme.secondaryText)
             }
