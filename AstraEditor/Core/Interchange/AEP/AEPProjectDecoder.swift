@@ -342,9 +342,11 @@ struct AEPProjectDecoder {
             let offset = index * size
             let raw = data.subdata(in: offset..<(offset + size))
             let ticks = AEPContainerReader.int32BE(raw, 0)
+            let flag6 = AEPContainerReader.uint8(raw, 6)
+            let flag7 = AEPContainerReader.uint8(raw, 7)
             let interpolationIn = AEPContainerReader.uint8(raw, 4).flatMap { interpolationNames[$0] } ?? "Unknown"
             let interpolationOut = AEPContainerReader.uint8(raw, 5).flatMap { interpolationNames[$0] } ?? "Unknown"
-            let isSpatial = AEPContainerReader.uint8(raw, 7) == 7
+            let isSpatial = flag7 == 7
             var doubles: [Double] = []
             var numericValuesValid = true
             if size >= 16 {
@@ -360,15 +362,22 @@ struct AEPProjectDecoder {
                 }
             }
             let layout: String
+            let layoutStatus: String
             var values: [Double] = []
             var inSpeed: [Double] = []
             var inInfluence: [Double] = []
             var outSpeed: [Double] = []
             var outInfluence: [Double] = []
+            var spatialSlot0: Double?
+            var spatialDistanceToNext: Double?
+            var inTangent: [Double] = []
+            var outTangent: [Double] = []
             if !numericValuesValid {
                 layout = "unresolved"
+                layoutStatus = "non-finite numeric field; raw record retained"
             } else if size == 48, doubles.count >= 5 {
                 layout = "scalar"
+                layoutStatus = "confirmed scalar layout"
                 values = [doubles[0]]
                 inSpeed = [doubles[1]]
                 inInfluence = [doubles[2]]
@@ -376,13 +385,19 @@ struct AEPProjectDecoder {
                 outInfluence = [doubles[4]]
             } else if size == 128, doubles.count >= 15, isSpatial {
                 layout = "spatial3"
+                layoutStatus = "value slots 6–8 confirmed; distance-to-next hypothesis; spatial tangents unverified"
+                spatialSlot0 = doubles[0]
+                spatialDistanceToNext = doubles[1]
                 inSpeed = [doubles[2]]
                 inInfluence = [doubles[3]]
                 outSpeed = [doubles[4]]
                 outInfluence = [doubles[5]]
                 values = Array(doubles[6..<9])
+                inTangent = Array(doubles[9..<12])
+                outTangent = Array(doubles[12..<15])
             } else if size == 128, doubles.count >= 15 {
                 layout = "vector3"
+                layoutStatus = "confirmed vector3 layout"
                 values = Array(doubles[0..<3])
                 inSpeed = Array(doubles[3..<6])
                 inInfluence = Array(doubles[6..<9])
@@ -390,7 +405,10 @@ struct AEPProjectDecoder {
                 outInfluence = Array(doubles[12..<15])
             } else {
                 layout = "unresolved"
+                layoutStatus = "unresolved record layout; raw bytes retained"
             }
+            let influences = inInfluence + outInfluence
+            let influenceValuesValid: Bool? = influences.isEmpty ? nil : influences.allSatisfy { (0...1).contains($0) }
             let frameTime: Double? = {
                 guard let ticks, let ticksPerFrame, ticksPerFrame > 0 else { return nil }
                 return Double(ticks) / Double(ticksPerFrame)
@@ -401,12 +419,20 @@ struct AEPProjectDecoder {
                 timeFrames: frameTime,
                 interpolationIn: interpolationIn,
                 interpolationOut: interpolationOut,
+                flag6: flag6,
+                flag7: flag7,
                 layout: layout,
+                layoutStatus: layoutStatus,
                 values: values,
                 inSpeed: inSpeed,
                 inInfluence: inInfluence,
                 outSpeed: outSpeed,
                 outInfluence: outInfluence,
+                spatialSlot0: spatialSlot0,
+                spatialDistanceToNext: spatialDistanceToNext,
+                inTangent: inTangent,
+                outTangent: outTangent,
+                influenceValuesValid: influenceValuesValid,
                 rawData: raw,
                 numericValuesValid: numericValuesValid
             )
