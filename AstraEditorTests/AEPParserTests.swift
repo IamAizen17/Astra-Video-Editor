@@ -107,6 +107,19 @@ final class AEPParserTests: XCTestCase {
         XCTAssertFalse(container.diagnostics.isEmpty)
     }
 
+    func testDecodesOpaqueTextDocumentWithoutExecutingIt() throws {
+        let postScript = Data("/0 << /1 << /0 [ << /0 << /0 << /0 (Helvetica) >> >> >> ] >> >> /1 << /1 [ << /0 << /0 (Line1\\nLine2) >> >> ] >>".utf8)
+        let textList = makeList("btdk", postScript)
+        let snapshot = try AEPParser.parse(makeAEP(body: textList))
+        let document = try XCTUnwrap(snapshot.textDocuments.first)
+        XCTAssertEqual(document.text, "Line1\nLine2")
+        XCTAssertEqual(document.fonts, ["Helvetica"])
+        XCTAssertEqual(document.remainingTokenCount, 0)
+        let chunk = try XCTUnwrap(snapshot.chunks.first { $0.listType == "btdk" })
+        XCTAssertTrue(chunk.children.isEmpty)
+        XCTAssertEqual(snapshot.originalPayload(for: chunk.index)?.count, textList.count - 8)
+    }
+
     func testDecodesEffectParameterTablesAndTypes() throws {
         var parameter = Data(repeating: 0, count: 148)
         writeUInt32BE(1, to: &parameter, at: 12)
