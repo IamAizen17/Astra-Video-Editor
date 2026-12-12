@@ -1243,6 +1243,7 @@ struct EffectsPanel: View {
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
                         selectedEffectID = nil
                         selectedPackageEffectID = nil
+                        onPreviewControlPointChange(nil)
                     }
                 }
         )
@@ -1362,7 +1363,7 @@ struct EffectsPanel: View {
 
     private var effectStack: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 7) {
+            HStack(spacing: 4) {
                 Button {
                     if selectedEffectID != nil || selectedPackageEffectID != nil {
                         selectedEffectID = nil
@@ -1375,8 +1376,8 @@ struct EffectsPanel: View {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(AstraTheme.primaryText)
-                        .frame(width: 30, height: 32)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+                        .frame(width: 26, height: 28)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .accessibilityLabel("Back")
                 Text("EFFECTS")
@@ -1392,8 +1393,8 @@ struct EffectsPanel: View {
                         Image(systemName: isReorderingEffects ? "checkmark" : "arrow.up.arrow.down")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(isReorderingEffects ? AstraTheme.background : AstraTheme.primaryText)
-                            .frame(width: 31, height: 32)
-                            .background(isReorderingEffects ? AstraTheme.accent : AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+                            .frame(width: 26, height: 28)
+                            .background(isReorderingEffects ? AstraTheme.accent : AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
                     }
                     .accessibilityLabel(isReorderingEffects ? "Finish reordering effects" : "Reorder effects")
                 }
@@ -1401,21 +1402,50 @@ struct EffectsPanel: View {
                     Image(systemName: "cube.transparent")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(AstraTheme.primaryText)
-                        .frame(width: 31, height: 32)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+                        .frame(width: 26, height: 28)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .accessibilityLabel("Astra Packages")
                 Button { showingLibrary = true } label: {
                     Image(systemName: "plus.magnifyingglass")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(AstraTheme.background)
-                        .frame(width: 34, height: 32)
-                        .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 9))
+                        .frame(width: 26, height: 28)
+                        .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .accessibilityLabel("Open Effect Library")
+                Menu {
+                    Button { copiedEffects = stack } label: { Label("Copy Effects", systemImage: "doc.on.doc") }
+                    Button { copiedPackageEffects = packageStack } label: { Label("Copy Astra Effect Stack", systemImage: "square.on.square") }
+                    Button {
+                        guard let copiedEffects else { return }
+                        stack = copiedEffects.map { var item = $0; item.id = UUID(); return item }
+                        commit()
+                    } label: { Label("Paste Effects", systemImage: "doc.on.clipboard") }
+                    .disabled(copiedEffects == nil)
+                    Button {
+                        guard let copiedPackageEffects else { return }
+                        packageStack = copiedPackageEffects.map { var item = $0; item.id = UUID(); return item }
+                        commitPackages()
+                    } label: { Label("Paste Astra Effect Stack", systemImage: "doc.on.clipboard") }
+                    .disabled(copiedPackageEffects == nil)
+                    Button {
+                        presetName = "My Effect Stack"
+                        presetEffectsToSave = stack
+                        showingSavePrompt = true
+                    } label: { Label("Save Effects", systemImage: "square.and.arrow.down") }
+                    Button { showingSavedEffects = true } label: { Label("My Effects", systemImage: "square.grid.2x2") }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .frame(width: 26, height: 28)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .accessibilityLabel("More effect actions")
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 10)
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
             .padding(.bottom, 9)
             .overlay(alignment: .bottom) {
                 Rectangle().fill(AstraTheme.separator).frame(height: 0.7)
@@ -1453,7 +1483,10 @@ struct EffectsPanel: View {
                                     .frame(width: 28, height: 34)
                             }
                             .buttonStyle(.plain)
-                            Button { selectedEffectID = effect.id } label: {
+                            Button {
+                                selectedEffectID = effect.id
+                                onPreviewControlPointChange(nil)
+                            } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: effect.kind.symbol).font(.system(size: 14)).foregroundStyle(AstraTheme.accent)
                                         .frame(width: 30, height: 30).background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
@@ -1500,6 +1533,7 @@ struct EffectsPanel: View {
                                 Button {
                                     selectedEffectID = nil
                                     selectedPackageEffectID = effect.id
+                                    onPreviewControlPointChange(nil)
                                 } label: {
                                     HStack(spacing: 10) {
                                         Image(systemName: "shippingbox.fill").font(.system(size: 14)).foregroundStyle(AstraTheme.accent)
