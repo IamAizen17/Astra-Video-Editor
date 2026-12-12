@@ -2723,13 +2723,22 @@ struct EffectsPanel: View {
     private func loadInstalledPackages() {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result {
-                let service = try EffectPackageService()
-                let packages = try service.installedPackages()
+                let legacyPackages: [CompiledEffectPackage]
+                let legacyDiagnostics: [String]
+                do {
+                    let service = try EffectPackageService()
+                    legacyPackages = try service.installedPackages()
+                    legacyDiagnostics = service.lastLoadDiagnostics
+                } catch {
+                    legacyPackages = []
+                    legacyDiagnostics = [error.localizedDescription]
+                }
+
                 let nativeService = AstraEffectPackageArchiveService()
                 let nativePackages = try nativeService.installBundledPackages()
                 return (
-                    packages,
-                    service.lastLoadDiagnostics,
+                    legacyPackages,
+                    legacyDiagnostics,
                     Dictionary(uniqueKeysWithValues: nativePackages.map { ($0.manifest.id, $0) })
                 )
             }
