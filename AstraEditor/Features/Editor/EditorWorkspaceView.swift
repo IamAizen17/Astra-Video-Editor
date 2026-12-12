@@ -634,6 +634,7 @@ struct EditorWorkspaceView: View {
 
     private func workspaceLayout(geometry: GeometryProxy) -> some View {
         let wide = geometry.size.width >= 760
+        let panelHeight = editorPanelHeight(for: geometry)
         return ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
                 header.transition(.move(edge: .top).combined(with: .opacity))
@@ -643,7 +644,7 @@ struct EditorWorkspaceView: View {
                     compactWorkspace(geometry: geometry)
                 }
             }
-            .padding(.bottom, isPropertyPanelPresented ? min(max(geometry.size.height * 0.38, 280), 400) : 8)
+            .padding(.bottom, isPropertyPanelPresented ? panelHeight : 8)
 
             if !isPropertyPanelPresented {
                 bottomDock
@@ -657,7 +658,7 @@ struct EditorWorkspaceView: View {
                 propertyPanelOverlay
                     .frame(maxWidth: min(geometry.size.width, 760))
                     .frame(maxWidth: .infinity)
-                    .frame(height: min(max(geometry.size.height * 0.38, 280), 400))
+                    .frame(height: panelHeight)
                     .background(AstraTheme.background)
                     .ignoresSafeArea(edges: .bottom)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1580,6 +1581,11 @@ struct EditorWorkspaceView: View {
         showingAppearanceSettings || showingBlendSettings || showingGraphEditor
     }
 
+    private func editorPanelHeight(for geometry: GeometryProxy) -> CGFloat {
+        if showingEffectsPanel { return min(geometry.size.height, 380) }
+        return min(max(geometry.size.height * 0.38, 280), 400)
+    }
+
     @ViewBuilder
     private var propertyPanelOverlay: some View {
         if showingEffectsPanel {
@@ -1598,11 +1604,7 @@ struct EditorWorkspaceView: View {
                 compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
                 layerName: layer.name,
                 sourceSize: layer.shape.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) }
-                    ?? layer.sourceMediaID.flatMap { id in project.media.first(where: { $0.id == id }) }
-                        .flatMap { asset in
-                            guard let width = asset.pixelWidth, let height = asset.pixelHeight else { return nil }
-                            return CGSize(width: CGFloat(width), height: CGFloat(height))
-                        }
+                    ?? frameCompositor.sourceSize(for: layer, project: project, repository: repository)
                     ?? CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
                 onPreviewChange: previewSelectedLayerTransform,
                 onAnchorPointChange: { anchorPointCrosshair = $0 },
