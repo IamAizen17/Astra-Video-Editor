@@ -1545,10 +1545,12 @@ final class TimelineFrameCompositor {
         if let cached { return cached }
 
         let service = AstraEffectPackageArchiveService()
+        let loaded: [AstraCompiledEffectPackage]
         if let resourceURL = Bundle.main.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true) {
-            _ = try? service.installBundledPackages(from: resourceURL)
+            loaded = (try? service.installBundledPackages(from: resourceURL)) ?? []
+        } else {
+            loaded = (try? service.installedPackages()) ?? []
         }
-        let loaded = (try? service.installedPackages()) ?? []
         let packages = Dictionary(uniqueKeysWithValues: loaded.map { ($0.manifest.id, $0) })
         packageCacheLock.lock()
         if installedAstraPackagesForCache == nil { installedAstraPackagesForCache = packages }

@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 import Photos
 import UniformTypeIdentifiers
 
@@ -2753,8 +2752,7 @@ struct EffectsPanel: View {
                 let service = try EffectPackageService()
                 let packages = try service.installedPackages()
                 let nativeService = AstraEffectPackageArchiveService()
-                _ = try nativeService.installBundledPackages()
-                let nativePackages = try nativeService.installedPackages()
+                let nativePackages = try nativeService.installBundledPackages()
                 return (
                     packages,
                     service.lastLoadDiagnostics,

@@ -208,8 +208,7 @@ struct AstraEffectPackageManagerView: View {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result {
                 let service = AstraEffectPackageArchiveService()
-                _ = try service.installBundledPackages()
-                let loaded = try service.installedPackages()
+                let loaded = try service.installBundledPackages()
                 let resourceDirectory = Bundle.main.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true)
                 let urls = (try? resourceDirectory.map {
                     try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)

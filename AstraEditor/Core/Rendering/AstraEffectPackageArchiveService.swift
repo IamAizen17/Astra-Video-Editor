@@ -48,6 +48,9 @@ final class AstraEffectPackageArchiveService {
 
         try extractArchive(archiveURL, to: stagingURL)
         let stagedPackage = try compileDirectory(stagingURL)
+        guard !bundledPackageIDs().contains(stagedPackage.manifest.id) else {
+            throw EffectPackageError.invalidPackage("The identifier \(stagedPackage.manifest.id) is reserved for a bundled Astra effect.")
+        }
         let destination = rootDirectory.appendingPathComponent(stagedPackage.manifest.id + ".astraeffect", isDirectory: true)
         let backup = rootDirectory.appendingPathComponent(".backup-\(UUID().uuidString)", isDirectory: true)
 
@@ -93,11 +96,16 @@ final class AstraEffectPackageArchiveService {
             options: [.skipsHiddenFiles]
         )
         var packages: [AstraCompiledEffectPackage] = []
+        var packageIDs = Set<String>()
         for url in urls
             .filter({ $0.pathExtension.lowercased() == "astraeffect" })
             .sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }) {
             do {
-                packages.append(try compile(at: url))
+                let package = try compile(at: url)
+                guard packageIDs.insert(package.manifest.id).inserted else {
+                    throw EffectPackageError.invalidPackage("Duplicate installed package identifier: \(package.manifest.id).")
+                }
+                packages.append(package)
             } catch {
                 NSLog("Astra skipped invalid .astraeffect package %@: %@", url.lastPathComponent, error.localizedDescription)
             }
@@ -145,12 +153,21 @@ final class AstraEffectPackageArchiveService {
             return $0.manifest.id.localizedStandardCompare($1.manifest.id) == .orderedAscending
         }
 
+        var didChange = false
         for candidate in candidates {
             let destination = rootDirectory.appendingPathComponent(
                 candidate.manifest.id + ".astraeffect",
                 isDirectory: true
             )
             if candidate.url.standardizedFileURL == destination.standardizedFileURL {
+                continue
+            }
+            if fileManager.fileExists(atPath: destination.path),
+               bundledPackageMatches(
+                    sourceURL: candidate.url,
+                    installedURL: destination,
+                    manifest: candidate.manifest
+               ) {
                 continue
             }
 
@@ -175,6 +192,7 @@ final class AstraEffectPackageArchiveService {
 
                 do {
                     try fileManager.moveItem(at: staging, to: destination)
+                    didChange = true
                     if movedExisting {
                         try? fileManager.removeItem(at: backup)
                     }
@@ -190,8 +208,59 @@ final class AstraEffectPackageArchiveService {
             }
         }
 
-        NotificationCenter.default.post(name: .astraEffectPackagesDidChange, object: nil)
+        if didChange {
+            NotificationCenter.default.post(name: .astraEffectPackagesDidChange, object: nil)
+        }
         return try installedPackages()
+    }
+
+    private func bundledPackageIDs() -> Set<String> {
+        guard let directory = Bundle.main.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true),
+              let urls = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
+            return []
+        }
+        return Set(urls.compactMap { url -> String? in
+            guard url.pathExtension.lowercased() == "astraeffect",
+                  let data = try? readRegularFile(
+                    url.appendingPathComponent("manifest.json"),
+                    maximumBytes: Self.maximumManifestBytes
+                  ),
+                  let manifest = try? JSONDecoder().decode(AstraEffectPackageManifest.self, from: data) else {
+                return nil
+            }
+            return manifest.id
+        })
+    }
+
+    private func bundledPackageMatches(
+        sourceURL: URL,
+        installedURL: URL,
+        manifest: AstraEffectPackageManifest
+    ) -> Bool {
+        var paths = ["manifest.json"]
+        if let shaderFile = manifest.shaderFile { paths.append(shaderFile) }
+        if let previewFile = manifest.previewFile { paths.append(previewFile) }
+        paths.append(contentsOf: AstraEffectParameterPacker.flatten(manifest.parameters).compactMap(\.lutFile))
+        for path in Set(paths) {
+            let source = sourceURL.appendingPathComponent(path)
+            let installed = installedURL.appendingPathComponent(path)
+            guard let sourceData = regularFileData(at: source),
+                  let installedData = regularFileData(at: installed),
+                  sourceData == installedData else {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func regularFileData(at url: URL) -> Data? {
+        guard let attributes = try? fileManager.attributesOfItem(atPath: url.path),
+              (attributes[.type] as? FileAttributeType) == .typeRegular,
+              let size = (attributes[.size] as? NSNumber)?.int64Value,
+              size >= 0, size <= Self.maximumExpandedBytes else {
+            return nil
+        }
+        return try? Data(contentsOf: url)
     }
 
     func remove(packageID: String) throws {
