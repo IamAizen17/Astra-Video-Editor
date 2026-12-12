@@ -15,7 +15,9 @@ struct MemoryPressureReport {
     var summary: String {
         let allocated = ByteCountFormatter.string(fromByteCount: Int64(allocatedBytes), countStyle: .memory)
         let total = ByteCountFormatter.string(fromByteCount: Int64(physicalMemoryBytes), countStyle: .memory)
-        return "Allocated and released \(allocated) safely in \(String(format: "%.2f", duration)) s. Device RAM: \(total)."
+        let before = ByteCountFormatter.string(fromByteCount: Int64(availableMemoryBeforeBytes), countStyle: .memory)
+        let after = ByteCountFormatter.string(fromByteCount: Int64(availableMemoryAfterBytes), countStyle: .memory)
+        return "Touched and released \(allocated) safely in \(String(format: "%.2f", duration)) s. Available memory: \(before) → \(after). Device RAM: \(total)."
     }
 }
 
