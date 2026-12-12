@@ -374,6 +374,7 @@ struct CompositionExportPanel: View {
         }
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(service.isExporting)
+        .onAppear { queueWasActive = queueService.isWorking }
         .onChange(of: service.progress, perform: updateRenderEstimate)
         .onChange(of: queueService.isWorking) { isWorking in
             if isWorking {

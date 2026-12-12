@@ -162,10 +162,10 @@ struct AppToastOverlay: View {
                 .gesture(DragGesture(minimumDistance: 12).onEnded { value in
                     if abs(value.translation.width) > 36 { center.dismiss() }
                 })
+                .allowsHitTesting(true)
                 .transition(.move(edge: .leading).combined(with: .opacity))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .allowsHitTesting(center.toast != nil)
     }
 }

@@ -29,6 +29,8 @@ final class AstraEffectPackageArchiveService {
     }
 
     func install(from archiveURL: URL, replacingExisting: Bool = false) throws -> AstraCompiledEffectPackage {
+        let hasSecurityScope = archiveURL.startAccessingSecurityScopedResource()
+        defer { if hasSecurityScope { archiveURL.stopAccessingSecurityScopedResource() } }
         guard archiveURL.pathExtension.lowercased() == "astraeffect" else {
             throw EffectPackageError.invalidPackage("The package archive must use the .astraeffect extension.")
         }
@@ -88,10 +90,17 @@ final class AstraEffectPackageArchiveService {
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
         )
-        return try urls
-            .filter { $0.pathExtension.lowercased() == "astraeffect" }
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-            .map { try compile(at: $0) }
+        var packages: [AstraCompiledEffectPackage] = []
+        for url in urls
+            .filter({ $0.pathExtension.lowercased() == "astraeffect" })
+            .sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }) {
+            do {
+                packages.append(try compile(at: url))
+            } catch {
+                NSLog("Astra skipped invalid .astraeffect package %@: %@", url.lastPathComponent, error.localizedDescription)
+            }
+        }
+        return packages
     }
 
     func remove(packageID: String) throws {
@@ -101,6 +110,15 @@ final class AstraEffectPackageArchiveService {
         let destination = rootDirectory.appendingPathComponent(packageID + ".astraeffect", isDirectory: true)
         guard fileManager.fileExists(atPath: destination.path) else {
             throw EffectPackageError.packageUnavailable(packageID)
+        }
+        let installed = try fileManager.contentsOfDirectory(at: rootDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+        for lookURL in installed where lookURL.pathExtension.lowercased() == "astraeffect" && lookURL != destination {
+            guard let data = try? Data(contentsOf: lookURL.appendingPathComponent("manifest.json")),
+                  let manifest = try? JSONDecoder().decode(AstraEffectPackageManifest.self, from: data),
+                  manifest.packageKind == .look else { continue }
+            if manifest.lookTools?.contains(where: { $0.packageID == packageID }) == true {
+                throw EffectPackageError.invalidPackage("This effect is referenced by the installed Look \(manifest.name). Remove or edit that Look first.")
+            }
         }
         try fileManager.removeItem(at: destination)
     }
@@ -185,7 +203,8 @@ final class AstraEffectPackageArchiveService {
             _ = try readRegularFile(resourceURL, maximumBytes: limit)
         }
 
-        guard manifest.packageKind == .effect, let shaderFile = manifest.shaderFile else {
+        if manifest.packageKind == .look {
+            try validateLookDependencies(manifest)
             return AstraCompiledEffectPackage(
                 manifest: manifest,
                 packageURL: packageURL,
@@ -194,42 +213,21 @@ final class AstraEffectPackageArchiveService {
                 shaderSHA256: nil
             )
         }
-
-        let shaderURL = packageURL.appendingPathComponent(shaderFile)
-        let shaderData = try readRegularFile(shaderURL, maximumBytes: Self.maximumShaderBytes)
-        guard let source = String(data: shaderData, encoding: .utf8), !source.isEmpty else {
-            throw EffectPackageError.invalidPackage("shader.metal must be non-empty UTF-8 source.")
+        guard let shaderFile = manifest.shaderFile else {
+            throw EffectPackageError.invalidPackage("An effect manifest is missing shader.metal.")
         }
-        guard let device = MTLCreateSystemDefaultDevice() else {
-            throw EffectPackageError.missingMetalDevice
-        }
-
-        let library: MTLLibrary
-        do {
-            library = try device.makeLibrary(source: source, options: nil)
-        } catch {
-            throw EffectPackageError.compilationFailed(error.localizedDescription)
-        }
-
-        var functions: [String: MTLFunction] = [:]
-        for pass in manifest.passes {
-            guard let function = library.makeFunction(name: pass.entryPoint),
-                  function.functionType == .kernel else {
-                throw EffectPackageError.invalidPackage("Render pass \(pass.id) does not resolve to a Metal kernel named \(pass.entryPoint).")
-            }
-            functions[pass.id] = function
-        }
-
-        let digest = SHA256.hash(data: shaderData).map { String(format: "%02x", $0) }.joined()
-        return AstraCompiledEffectPackage(
+        return try compileEffect(
             manifest: manifest,
             packageURL: packageURL,
-            library: library,
-            functions: functions,
-            shaderSHA256: digest
+            shaderFile: shaderFile
         )
     }
 
+    private func compileEffect(
+        manifest: AstraEffectPackageManifest,
+        packageURL: URL,
+        shaderFile: String
+    ) throws -> AstraCompiledEffectPackage {
     private func readRegularFile(_ url: URL, maximumBytes: Int64) throws -> Data {
         let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true,
