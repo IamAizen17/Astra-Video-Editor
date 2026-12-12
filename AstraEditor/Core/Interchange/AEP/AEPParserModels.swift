@@ -143,6 +143,25 @@ struct AEPProjectItem: Codable, Identifiable {
     let sourceChunkIndex: Int
 }
 
+struct AEPEffectParameterDefinition: Codable, Identifiable {
+    let id: Int
+    let matchName: String?
+    let parameterTypeCode: UInt32?
+    let parameterTypeName: String
+    let name: String?
+    let valueWord48: UInt32?
+    let valueDouble56: Double?
+    let floatValues104To120: [Double]
+    let rawData: Data
+}
+
+struct AEPEffectDefinition: Codable, Identifiable {
+    let id: Int
+    let declaredParameterCount: UInt32?
+    let parameters: [AEPEffectParameterDefinition]
+    let unknownChunkIndices: [Int]
+}
+
 struct AEPProjectSnapshot: Encodable {
     let originalData: Data
     let form: String
@@ -152,6 +171,7 @@ struct AEPProjectSnapshot: Encodable {
     let chunkCount: Int
     let listCount: Int
     let items: [AEPProjectItem]
+    let effectDefinitions: [AEPEffectDefinition]
     let effectDefinitionCount: Int
     let effectInstanceGroupCount: Int
     let markerRecordCount: Int
@@ -168,7 +188,7 @@ struct AEPProjectSnapshot: Encodable {
 
     private enum CodingKeys: String, CodingKey {
         case form, fileSize, declaredContainerSize, trailingDataLength, chunkCount, listCount
-        case items, effectDefinitionCount, effectInstanceGroupCount, markerRecordCount, diagnostics, chunks
+        case items, effectDefinitions, effectDefinitionCount, effectInstanceGroupCount, markerRecordCount, diagnostics, chunks
     }
 
     func encode(to encoder: Encoder) throws {
@@ -180,6 +200,7 @@ struct AEPProjectSnapshot: Encodable {
         try values.encode(chunkCount, forKey: .chunkCount)
         try values.encode(listCount, forKey: .listCount)
         try values.encode(items, forKey: .items)
+        try values.encode(effectDefinitions, forKey: .effectDefinitions)
         try values.encode(effectDefinitionCount, forKey: .effectDefinitionCount)
         try values.encode(effectInstanceGroupCount, forKey: .effectInstanceGroupCount)
         try values.encode(markerRecordCount, forKey: .markerRecordCount)
