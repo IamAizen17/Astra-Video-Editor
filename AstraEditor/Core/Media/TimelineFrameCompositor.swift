@@ -1762,7 +1762,7 @@ final class TimelineFrameCompositor {
             return decoded
         }
         guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
-        let tolerance = isRealTimePlayback ? CMTime(value: 1, timescale: Int32(frameRate)) : .zero
+        let tolerance = CMTime(value: 1, timescale: Int32(frameRate))
         let key = url.path + "#\(Int(renderSize.width))x\(Int(renderSize.height))#fps-\(frameRate)#\(isRealTimePlayback ? "realtime" : "exact")"
         let generator = imageGenerator(for: key, assetURL: url, maximumSize: renderSize, tolerance: tolerance)
         do {
