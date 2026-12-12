@@ -3,9 +3,9 @@
 ## Native Swift AEP parser (2026-12-12)
 - [x] Create isolated branch `feature/swift-aep-parser` from `rebranding`; keep all changes on this branch.
 - [x] Implement a Foundation-only Swift RIFX/LIST reader with 256 MiB file cap, 500,000 chunk cap and bounded nesting depth; preserve unknown bytes, opaque `btdk` data and trailing bytes.
-- [x] Decode observed project items, compositions, `Layr` layer metadata/timing, footage source dimensions, marker names/16-byte keys, property names, cdat candidates, known scalar/vector/spatial keyframe layouts with raw tangents and confidence flags, `parT` effect parameter definitions and `btdk` text/font/style summaries.
+- [x] Decode observed project items, compositions, `Layr` layer metadata/timing/flags, footage source dimensions, marker names/16-byte keys, property names, cdat candidates, known scalar/vector/spatial keyframe layouts with raw tangents and confidence flags, `parT` effect parameter definitions and `btdk` text/font/style summaries.
 - [x] Add the SwiftUI AEP Parser Lab with file selection, diagnostics, chunk-tree inspection and JSON report export.
-- [x] Add fifteen synthetic parser tests; all fifteen pass in a temporary Swift 6.2.1/Linux package harness.
+- [x] Add sixteen synthetic parser tests; all sixteen pass in a temporary Swift 6.2.1/Linux package harness.
 - [x] Update project import UI to open the AEP Parser Lab instead of presenting AEP conversion as available.
 - [ ] Run XcodeGen validation and the full iOS Simulator build/test workflow on `feature/swift-aep-parser`.
 - [ ] Compare Swift output against the three original AEP fixtures and the Python reference parser. The fixture files were not available in the current workspace during this implementation.
