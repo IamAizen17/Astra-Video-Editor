@@ -68,6 +68,9 @@ struct AppRootView: View {
         .onChange(of: projectStore.projects.map(\.id)) { ids in
             selectedProjectIDs.formIntersection(Set(ids))
         }
+        .onChange(of: activeProject?.id) { projectID in
+            if projectID != nil { AppFeedbackCenter.shared.dismiss() }
+        }
         .onAppear { migratePreviewPreferences() }
         .overlay(alignment: .topLeading) {
             AppToastOverlay()
