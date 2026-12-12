@@ -584,3 +584,6 @@ The Swift implementation now reads observed `parT` effect parameter tables. Each
 The reader keeps `LIST btdk` opaque at the container level, then passes its payload to a separate bounded tokenizer. This parser handles the observed dictionary/array/name/number/boolean/string grammar, octal and common string escapes, and UTF-16BE strings. It extracts text, font names, paragraph runs and selected character style fields without executing PostScript or project code. The original btdk bytes remain in the source buffer.
 
 A 100,000-record flat chunk-stream test completes through iterative traversal; this is a synthetic stress test, not a measurement against the full original AEP fixtures.
+
+
+The Swift layer now extracts the observed 222-byte `sspc` source-spec dimensions at offsets +32/+36 while retaining the full source-spec bytes. It also decodes `Nmrd` marker comment/text slots and treats 16-byte marker keyframes as signed tick/interpolation records with the eight-byte tail left unresolved. Marker value semantics and footage paths/proxies remain open.
