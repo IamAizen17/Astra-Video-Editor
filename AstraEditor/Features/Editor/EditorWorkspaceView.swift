@@ -1324,7 +1324,14 @@ struct EditorWorkspaceView: View {
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    ContentUnavailableView("Select a layer", systemImage: "square.stack.3d.up", description: Text("Select a layer to edit its effects."))
+                    VStack(spacing: 8) {
+                        Image(systemName: "square.stack.3d.up")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                        Text("Select a layer to edit its effects.")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                    }
                 }
             }
             .frame(width: min(max(geometry.size.width - 24, 280), 560), height: geometry.size.height)

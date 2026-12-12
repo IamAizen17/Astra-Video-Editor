@@ -166,13 +166,13 @@ struct LayerTransformPanel: View {
             }
         }
         .background(AstraTheme.background.ignoresSafeArea())
-        .onChange(of: transform) { updated in
+        .onChange(of: transform, perform: { updated in
             onPreviewChange(updated)
             updateAnchorPointOverlay(for: updated)
-        }
-        .onChange(of: selectedTab) { _ in
+        })
+        .onChange(of: selectedTab, perform: { _ in
             updateAnchorPointOverlay(for: transform)
-        }
+        })
         .onAppear {
             updateAnchorPointOverlay(for: transform)
         }
