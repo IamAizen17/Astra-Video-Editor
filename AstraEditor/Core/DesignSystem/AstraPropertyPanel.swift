@@ -202,10 +202,10 @@ struct AstraTrackpad: View {
                             }
                             context.stroke(grid, with: .color(AstraTheme.separator.opacity(0.48)), lineWidth: 0.7)
                             var axes = Path()
-                            axes.move(to: CGPoint(x: canvasSize.midX, y: 0))
-                            axes.addLine(to: CGPoint(x: canvasSize.midX, y: canvasSize.height))
-                            axes.move(to: CGPoint(x: 0, y: canvasSize.midY))
-                            axes.addLine(to: CGPoint(x: canvasSize.width, y: canvasSize.midY))
+                            axes.move(to: CGPoint(x: canvasSize.width / 2, y: 0))
+                            axes.addLine(to: CGPoint(x: canvasSize.width / 2, y: canvasSize.height))
+                            axes.move(to: CGPoint(x: 0, y: canvasSize.height / 2))
+                            axes.addLine(to: CGPoint(x: canvasSize.width, y: canvasSize.height / 2))
                             context.stroke(axes, with: .color(AstraTheme.secondaryText.opacity(0.62)), lineWidth: 1)
                             var corners = Path()
                             let inset: CGFloat = 9
@@ -216,8 +216,8 @@ struct AstraTrackpad: View {
                                 CGPoint(x: inset, y: canvasSize.height - inset),
                                 CGPoint(x: canvasSize.width - inset, y: canvasSize.height - inset)
                             ] {
-                                let dx: CGFloat = point.x < canvasSize.midX ? 1 : -1
-                                let dy: CGFloat = point.y < canvasSize.midY ? 1 : -1
+                                let dx: CGFloat = point.x < canvasSize.width / 2 ? 1 : -1
+                                let dy: CGFloat = point.y < canvasSize.height / 2 ? 1 : -1
                                 corners.move(to: point)
                                 corners.addLine(to: CGPoint(x: point.x + dx * length, y: point.y))
                                 corners.move(to: point)

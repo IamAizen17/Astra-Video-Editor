@@ -1595,13 +1595,13 @@ struct EditorWorkspaceView: View {
                     seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: composition.frameRate))
                 },
                 compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
-                sourceSize: layer.shape.map { CGSize(width: $0.width, height: $0.height) }
+                sourceSize: layer.shape.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) }
                     ?? layer.sourceMediaID.flatMap { id in project.media.first(where: { $0.id == id }) }
                         .flatMap { asset in
                             guard let width = asset.pixelWidth, let height = asset.pixelHeight else { return nil }
-                            return CGSize(width: width, height: height)
+                            return CGSize(width: CGFloat(width), height: CGFloat(height))
                         }
-                    ?? CGSize(width: composition.width, height: composition.height),
+                    ?? CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
                 onPreviewChange: previewSelectedLayerTransform,
                 onAnchorPointChange: { anchorPointCrosshair = $0 },
                 onCancel: {

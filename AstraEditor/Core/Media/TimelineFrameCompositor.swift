@@ -2021,8 +2021,8 @@ final class TimelineFrameCompositor {
             layerSize = canvas
         }
         let drawRect = CGRect(
-            x: canvas.midX - layerSize.width / 2,
-            y: canvas.midY - layerSize.height / 2,
+            x: canvas.width / 2 - layerSize.width / 2,
+            y: canvas.height / 2 - layerSize.height / 2,
             width: layerSize.width,
             height: layerSize.height
         )
@@ -2099,8 +2099,8 @@ final class TimelineFrameCompositor {
 
         let anchorX = (drawRect.minX + drawRect.width * CGFloat(transform.anchorX)) * renderScale
         let anchorY = (drawRect.minY + drawRect.height * CGFloat(transform.anchorY)) * renderScale
-        let positionX = (canvas.midX + CGFloat(transform.positionX)) * renderScale
-        let positionY = (canvas.midY + CGFloat(transform.positionY)) * renderScale
+        let positionX = (canvas.width / 2 + CGFloat(transform.positionX)) * renderScale
+        let positionY = (canvas.height / 2 + CGFloat(transform.positionY)) * renderScale
         let radians = CGFloat(transform.rotation * .pi / 180)
         let skewX = tan(CGFloat(transform.skewX * .pi / 180))
         let skewY = tan(CGFloat(transform.skewY * .pi / 180))
