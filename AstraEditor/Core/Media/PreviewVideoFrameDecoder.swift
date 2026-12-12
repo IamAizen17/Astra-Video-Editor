@@ -296,6 +296,15 @@ actor PreviewVideoFrameDecoder {
         let nativeSettings: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
         ]
+        let fullRangeSettings: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+        ]
+        let tenBitSettings: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
+        ]
+        let bgraSettings: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
+        ]
 
         func startReader(settings: [String: Any]) throws -> ReaderSession? {
             let reader = try AVAssetReader(asset: asset)
@@ -319,8 +328,18 @@ actor PreviewVideoFrameDecoder {
             )
         }
 
-        if let scaled = try? startReader(settings: scaledSettings) { return scaled }
-        if let native = try? startReader(settings: nativeSettings) { return native }
+        let outputFormats = [
+            scaledSettings,
+            nativeSettings,
+            fullRangeSettings,
+            tenBitSettings,
+            bgraSettings
+        ]
+        for settings in outputFormats {
+            if let session = try? startReader(settings: settings), let session {
+                return session
+            }
+        }
         throw PreviewVideoDecodeError.readerStartFailed
     }
 }
