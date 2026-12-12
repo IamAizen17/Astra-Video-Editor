@@ -27,6 +27,7 @@ struct AEPParserLabView: View {
                         projectItems(report)
                         effectDefinitions(report)
                         textDocuments(report)
+                        markerNames(report)
                         diagnostics(report)
                         chunkTree(report)
                     } else {
@@ -328,6 +329,37 @@ struct AEPParserLabView: View {
             }
             if value.textDocuments.isEmpty {
                 Text("No btdk text documents were found.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AstraTheme.secondaryText)
+            }
+        }
+        .padding(13)
+        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(AstraTheme.separator, lineWidth: 1))
+    }
+
+    private func markerNames(_ value: AEPProjectSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            sectionTitle("MARKER NAME RECORDS · \(value.markerNameRecords.count)")
+            ForEach(value.markerNameRecords) { marker in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(marker.comment?.isEmpty == false ? marker.comment! : "Marker record #\(marker.id)")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                    ForEach(Array(marker.textSlots.enumerated()), id: \.offset) { index, slot in
+                        if let slot, !slot.isEmpty {
+                            detail("Text slot \(index + 1)", slot)
+                        }
+                    }
+                    if let header = marker.headerBytes {
+                        detail("NmHd bytes", "\(header.count)")
+                    }
+                }
+                .padding(10)
+                .background(AstraTheme.elevated.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
+            }
+            if value.markerNameRecords.isEmpty {
+                Text("No Nmrd marker-name records were found.")
                     .font(.system(size: 10))
                     .foregroundStyle(AstraTheme.secondaryText)
             }
