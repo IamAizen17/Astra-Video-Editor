@@ -2000,7 +2000,8 @@ struct EffectsPanel: View {
                             key: "\(parameter.key)_\(axis.lowercased())",
                             title: "\(parameter.title) · \(axis)",
                             range: -1...1,
-                            step: parameter.step ?? 0.01
+                            step: parameter.step ?? 0.01,
+                            suffix: parameter.unit ?? ""
                         ),
                         value: component
                     ) { newValue in
