@@ -107,6 +107,33 @@ final class AEPParserTests: XCTestCase {
         XCTAssertFalse(container.diagnostics.isEmpty)
     }
 
+    func testDecodesEffectParameterTablesAndTypes() throws {
+        var parameter = Data(repeating: 0, count: 148)
+        writeUInt32BE(1, to: &parameter, at: 12)
+        let name = Data("Blurriness".utf8)
+        parameter.replaceSubrange(16..<(16 + name.count), with: name)
+        writeUInt32BE(25, to: &parameter, at: 48)
+        writeDoubleBE(25.5, to: &parameter, at: 56)
+        let table = makeList("parT",
+            makeChunk("parn", bigEndian(1))
+            + makeChunk("tdmn", fixedCString("ADBE Gaussian Blur", length: 40))
+            + makeChunk("pard", parameter))
+
+        let snapshot = try AEPParser.parse(makeAEP(body: table))
+        let definition = try XCTUnwrap(snapshot.effectDefinitions.first)
+        XCTAssertEqual(snapshot.effectDefinitionCount, 1)
+        XCTAssertEqual(definition.declaredParameterCount, 1)
+        let decoded = try XCTUnwrap(definition.parameters.first)
+        XCTAssertEqual(decoded.matchName, "ADBE Gaussian Blur")
+        XCTAssertEqual(decoded.parameterTypeCode, 1)
+        XCTAssertEqual(decoded.parameterTypeName, "SLIDER")
+        XCTAssertEqual(decoded.name, "Blurriness")
+        XCTAssertEqual(decoded.valueWord48, 25)
+        XCTAssertEqual(decoded.valueDouble56 ?? 0, 25.5, accuracy: 0.0001)
+        XCTAssertEqual(decoded.floatValues104To120.count, 5)
+        XCTAssertEqual(decoded.rawData.count, 148)
+    }
+
     func testFourByteCDATRemainsRawUInt32InsteadOfInventedDouble() throws {
         let leaf = makeList("tdbs", makeChunk("cdat", Data([0x12, 0x34, 0x56, 0x78])))
         let group = makeList("tdgp", makeChunk("tdmn", fixedCString("ADBE Test", length: 40)) + leaf)
