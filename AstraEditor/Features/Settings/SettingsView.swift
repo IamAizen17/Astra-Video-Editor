@@ -710,7 +710,7 @@ private struct PatchNotesView: View {
                                 .foregroundStyle(AstraTheme.subtleText)
                         }
                         Text(release.title).font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(AstraTheme.primaryText)
-                        ForEach(release.changes, id: \\.self) { change in
+                        ForEach(release.changes, id: \.self) { change in
                             HStack(alignment: .top, spacing: 9) {
                                 Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(AstraTheme.accent).padding(.top, 2)
                                 Text(change).font(.system(size: 11)).foregroundStyle(AstraTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
