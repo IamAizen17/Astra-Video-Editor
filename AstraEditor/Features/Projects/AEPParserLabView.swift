@@ -213,6 +213,22 @@ struct AEPParserLabView: View {
                                         .font(.system(size: 8, design: .monospaced))
                                         .foregroundStyle(AstraTheme.subtleText)
                                 }
+                                if let quality = layer.qualityCode { detail("Quality code", String(quality)) }
+                                if let blend = layer.blendModeCode { detail("Blend-like code (unverified)", String(blend)) }
+                                if let flags = layer.flags {
+                                    detail("Raw flags", String(format: "0x%08X", flags))
+                                }
+                                ForEach(layer.flagInterpretations) { flag in
+                                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                        Text(flag.name).font(.system(size: 8, weight: .medium, design: .monospaced))
+                                        Spacer()
+                                        Text(flag.confidence).font(.system(size: 8)).foregroundStyle(AstraTheme.subtleText)
+                                    }
+                                    .foregroundStyle(AstraTheme.secondaryText)
+                                }
+                                if let unknownFlags = layer.unmappedFlagBits, unknownFlags != 0 {
+                                    detail("Unmapped flags", String(format: "0x%08X", unknownFlags))
+                                }
                                 ForEach(layer.properties) { property in
                                     AEPPropertyTreeRow(property: property)
                                 }
