@@ -525,6 +525,12 @@ struct CompositionExportPanel: View {
                                     .foregroundStyle(Color.red)
                                     .lineLimit(2)
                             }
+                            if let photoError = job.photoSaveErrorMessage {
+                                Text("Photos: \(photoError)")
+                                    .font(.system(size: 8))
+                                    .foregroundStyle(Color.orange)
+                                    .lineLimit(2)
+                            }
                             if let message = queuePhotoSaveMessages[job.id] {
                                 Text(message)
                                     .font(.system(size: 8))
@@ -559,11 +565,13 @@ struct CompositionExportPanel: View {
                             }
                             .accessibilityLabel("Share rendered video")
                             Button { saveQueueVideo(job) } label: {
-                                Image(systemName: savingQueueJobIDs.contains(job.id) ? "hourglass" : "photo.badge.plus")
+                                Image(systemName: savingQueueJobIDs.contains(job.id)
+                                      ? "hourglass"
+                                      : (job.photoSavedAt == nil ? "photo.badge.plus" : "checkmark.circle.fill"))
                                     .font(.system(size: 12))
                             }
-                            .disabled(savingQueueJobIDs.contains(job.id))
-                            .accessibilityLabel("Save queued render to Photos")
+                            .disabled(savingQueueJobIDs.contains(job.id) || job.photoSavedAt != nil)
+                            .accessibilityLabel(job.photoSavedAt == nil ? "Save queued render to Photos" : "Already saved to Photos")
                             Button { queueService.remove(job.id) } label: {
                                 Image(systemName: "xmark").font(.system(size: 9))
                             }
@@ -916,6 +924,7 @@ struct CompositionExportPanel: View {
             defer { savingQueueJobIDs.remove(job.id) }
             do {
                 try await VideoPhotoLibraryService.saveVideo(at: job.outputURL)
+                queueService.markPhotoSaved(job.id)
                 queuePhotoSaveMessages[job.id] = "Saved to Photos."
             } catch {
                 queuePhotoSaveMessages[job.id] = error.localizedDescription
