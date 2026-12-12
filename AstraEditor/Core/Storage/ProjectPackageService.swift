@@ -124,7 +124,7 @@ enum ProjectPackageService {
                     throw ProjectPackageError.invalidMediaPath
                 }
             }
-            for asset in packagedProject.media where !available.contains(asset.relativePath) {
+            for asset in packagedProject.media where !asset.relativePath.isEmpty && !available.contains(asset.relativePath) {
                 throw ProjectPackageError.missingMedia
             }
             packagedMedia = mediaFiles
