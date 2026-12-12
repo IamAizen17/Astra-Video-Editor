@@ -16,11 +16,11 @@ Temporal dependencies use one `texture2d_array<half>` binding. Layer order is as
 
 ## Parameters
 
-Groups are recursive containers, with ordered children, independent collapse state, and an optional enable toggle. Group enable state gates descendants without changing their values. Gradient curves use ordered normalized control points and either linear or smooth interpolation; the host evaluates them into a 1D LUT. A 3D LUT is a validated package resource and is uploaded as a 3D texture. Qualifiers carry a target color and explicit tolerance/softness values. Channel selectors are restricted to RGBA, luminance, red, green, blue, and alpha.
+Groups are recursive containers, with ordered children, independent collapse state, and an optional enable toggle. Typed values are defined by the Astra ABI itself rather than reusing the retired ABI's parameter value enum. Action buttons are metadata-only controls and never occupy a shader parameter slot. Group enable state gates descendants without changing their values. Gradient curves use ordered normalized control points and either linear or smooth interpolation; the host evaluates them into a 1D LUT. A 3D LUT is a validated package resource and is uploaded as a 3D texture. Qualifiers carry a target color and explicit tolerance/softness values. Channel selectors are restricted to RGBA, luminance, red, green, blue, and alpha.
 
 ## Look packages
 
-A Look is an ordered list of tool instances. Each tool owns a parameter group and an enabled flag. Disabled tools are omitted from the render graph, connecting the previous enabled output directly to the next enabled input. Reordering changes render order and cache identity. The first supported tool set is Optical Diffusion, Lens Vignette, and Colorista. No other tool is considered implemented until its control model is independently researched and recorded.
+A Look is an ordered list of tool instances. Each tool owns a package reference, an independent parameter-value dictionary, and an enabled flag. The manifest preserves tool order and disabled tools; the renderer skips disabled tools while connecting the previous enabled output to the next enabled input. Disabled tools are omitted from the render graph, connecting the previous enabled output directly to the next enabled input. Reordering changes render order and cache identity. The first supported tool set is Optical Diffusion, Lens Vignette, and Colorista. No other tool is considered implemented until its control model is independently researched and recorded.
 
 ## Deferred work and non-goals
 
@@ -28,4 +28,4 @@ Time Displacement is not represented by this discrete temporal array. Posterize 
 
 ## Implementation status
 
-The typed schema and pure manifest validation are the first implementation slice. Validation enforces ordered intermediate targets, a target-free final pass, sorted signed temporal offsets, action-only buttons, nested groups, and typed defaults. Runtime ZIP loading, Metal pass execution, temporal array population, effect migration, Look rendering, package conversion, and pixel-parity tests remain separate implementation gates. This document does not claim those systems are complete.
+The typed schema and pure manifest validation are the first implementation slice. Validation enforces ordered intermediate targets, a target-free final pass, sorted signed temporal offsets, action-only buttons, nested groups, ABI-native typed values, scalar default ranges, and ordered Look tool chains. Runtime ZIP loading, Metal pass execution, temporal array population, effect migration, Look rendering, package conversion, and pixel-parity tests remain separate implementation gates. This document does not claim those systems are complete.

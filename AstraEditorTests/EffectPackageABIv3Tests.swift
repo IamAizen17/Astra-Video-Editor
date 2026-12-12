@@ -20,7 +20,7 @@ final class EffectPackageABIv3Tests: XCTestCase {
                 .init(id: "horizontal", entryPoint: "horizontalPass", scale: 0.5, target: "horizontalTexture"),
                 .init(id: "vertical", entryPoint: "verticalPass", scale: 0.5)
             ],
-            temporal: nil, parameters: []
+            temporal: nil, parameters: [], lookTools: nil
         )
         XCTAssertNoThrow(try manifest.validate())
         let invalidScale = AstraEffectRenderPass(id: "bad", entryPoint: "badPass", scale: 2)
@@ -34,7 +34,7 @@ final class EffectPackageABIv3Tests: XCTestCase {
                 .init(id: "first", entryPoint: "firstPass", scale: 1, target: "shared"),
                 .init(id: "last", entryPoint: "lastPass", scale: 1, target: "shared")
             ],
-            temporal: nil, parameters: []
+            temporal: nil, parameters: [], lookTools: nil
         )
         XCTAssertThrowsError(try invalidTarget.validate())
     }
@@ -57,6 +57,36 @@ final class EffectPackageABIv3Tests: XCTestCase {
         var keys = Set<String>()
         XCTAssertNoThrow(try group.validate(seenKeys: &keys))
         XCTAssertEqual(keys, ["blur", "radius"])
+    }
+
+    func testLookManifestPreservesOrderedToolInstancesAndDisabledTools() throws {
+        let look = AstraEffectPackageManifest(
+            schemaVersion: 1, shaderContractVersion: 1, packageKind: .look,
+            id: "com.astra.test.look", name: "Test Look", category: "Looks",
+            version: "1.0.0", description: "", shaderFile: "shader.metal",
+            previewFile: nil, passes: [.init(id: "main", entryPoint: "lookPass", scale: 1)],
+            temporal: nil, parameters: [],
+            lookTools: [
+                .init(id: "diffusion", packageID: "com.astra.optical-diffusion", enabled: true, parameters: [:]),
+                .init(id: "vignette", packageID: "com.astra.lens-vignette", enabled: false, parameters: [:]),
+                .init(id: "color", packageID: "com.astra.colorista", enabled: true, parameters: [:])
+            ]
+        )
+        XCTAssertNoThrow(try look.validate())
+        XCTAssertEqual(look.lookTools?.map(\\.id), ["diffusion", "vignette", "color"])
+        XCTAssertEqual(look.lookTools?.map(\\.enabled), [true, false, true])
+    }
+
+    func testTypedParameterRejectsDefaultOutsideDeclaredRange() throws {
+        let invalid = AstraEffectParameterDefinition(
+            key: "radius", title: "Radius", type: .float,
+            defaultValue: .float(120), minimum: 0, maximum: 100, step: 0.1,
+            unit: "px", animatable: true, interpolation: nil, options: nil,
+            children: nil, collapsedByDefault: nil, enableToggle: nil,
+            curveInterpolation: nil, lutFile: nil
+        )
+        var keys = Set<String>()
+        XCTAssertThrowsError(try invalid.validate(seenKeys: &keys))
     }
 
     func testButtonParameterIsActionOnlyAndDoesNotRequireShaderDefault() throws {

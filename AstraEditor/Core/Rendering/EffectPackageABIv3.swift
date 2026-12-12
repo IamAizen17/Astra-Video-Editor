@@ -58,11 +58,80 @@ struct AstraEffectCurvePoint: Codable, Equatable {
     let value: Double
 }
 
+struct AstraEffectParameterValue: Codable, Equatable {
+    let type: AstraEffectParameterKind
+    var components: [Double]?
+    var integer: Int?
+    var boolean: Bool?
+    var string: String?
+    var points: [[Double]]?
+
+    static func float(_ value: Double) -> Self { .init(type: .float, components: [value]) }
+    static func integer(_ value: Int) -> Self { .init(type: .integer, integer: value) }
+    static func boolean(_ value: Bool) -> Self { .init(type: .boolean, boolean: value) }
+    static func angle(_ value: Double) -> Self { .init(type: .angle, components: [value]) }
+    static func color(_ red: Double, _ green: Double, _ blue: Double, _ alpha: Double = 1) -> Self {
+        .init(type: .color, components: [red, green, blue, alpha])
+    }
+    static func point(_ x: Double, _ y: Double) -> Self { .init(type: .point, components: [x, y]) }
+    static func point3D(_ x: Double, _ y: Double, _ z: Double) -> Self { .init(type: .point3D, components: [x, y, z]) }
+    static func enumeration(_ value: String) -> Self { .init(type: .enumeration, string: value) }
+    static func path(_ points: [[Double]]) -> Self { .init(type: .path, points: points) }
+    static func layer(_ id: String?) -> Self { .init(type: .layer, string: id) }
+    static func gradientCurve(_ points: [[Double]]) -> Self { .init(type: .gradientCurve, points: points) }
+    static func lut(_ path: String) -> Self { .init(type: .lut, string: path) }
+    static func qualifier(_ components: [Double]) -> Self { .init(type: .qualifier, components: components) }
+    static func channelSelector(_ channel: String) -> Self { .init(type: .channelSelector, string: channel) }
+
+    func validated(for expected: AstraEffectParameterKind) -> Bool {
+        guard type == expected else { return false }
+        switch expected {
+        case .float, .angle:
+            return components?.count == 1 && components?.allSatisfy(\\.isFinite) == true
+        case .integer:
+            return integer != nil
+        case .boolean:
+            return boolean != nil
+        case .color, .qualifier:
+            return components?.count == 4 && components?.allSatisfy(\\.isFinite) == true
+        case .point:
+            return components?.count == 2 && components?.allSatisfy(\\.isFinite) == true
+        case .point3D:
+            return components?.count == 3 && components?.allSatisfy(\\.isFinite) == true
+        case .enumeration:
+            return string?.isEmpty == false
+        case .path, .gradientCurve:
+            guard let points, (2...256).contains(points.count),
+                  points.allSatisfy({ $0.count == 2 && $0.allSatisfy(\\.isFinite) && (0...1).contains($0[0]) }),
+                  zip(points, points.dropFirst()).allSatisfy({ $0.0[0] < $0.1[0] }) else { return false }
+            if expected == .path {
+                return points.allSatisfy { (0...1).contains($0[1]) }
+            }
+            return true
+        case .layer:
+            return string != nil
+        case .lut:
+            return string?.isEmpty == false
+        case .channelSelector:
+            return ["rgba", "luminance", "red", "green", "blue", "alpha"].contains(string ?? "")
+        case .group, .button:
+            return false
+        }
+    }
+}
+
+struct AstraEffectLookTool: Codable, Equatable, Identifiable {
+    let id: String
+    let packageID: String
+    let enabled: Bool
+    let parameters: [String: AstraEffectParameterValue]
+}
+
 struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
     let key: String
     let title: String
     let type: AstraEffectParameterKind
-    let defaultValue: EffectParameterValue?
+    let defaultValue: AstraEffectParameterValue?
     let minimum: Double?
     let maximum: Double?
     let step: Double?
@@ -205,6 +274,7 @@ struct AstraEffectPackageManifest: Codable, Equatable {
     let passes: [AstraEffectRenderPass]
     let temporal: AstraEffectTemporalContract?
     let parameters: [AstraEffectParameterDefinition]
+    let lookTools: [AstraEffectLookTool]?
 
     func validate() throws {
         guard schemaVersion == Self.schemaVersion else {
@@ -247,6 +317,23 @@ struct AstraEffectPackageManifest: Codable, Equatable {
             throw EffectPackageError.invalidPackage("The preview resource must be preview.png.")
         }
         try temporal?.validate()
+        switch packageKind {
+        case .effect:
+            guard lookTools == nil || lookTools?.isEmpty == true else {
+                throw EffectPackageError.invalidPackage("Effect packages cannot declare a Look tool chain.")
+            }
+        case .look:
+            guard let lookTools, !lookTools.isEmpty, lookTools.count <= 64,
+                  Set(lookTools.map(\\.id)).count == lookTools.count,
+                  lookTools.allSatisfy({
+                      $0.id.range(of: "^[A-Za-z][A-Za-z0-9_-]{0,63}$", options: .regularExpression) != nil &&
+                      $0.packageID.range(of: "^[a-z0-9]+(?:[.-][a-z0-9]+)*$", options: .regularExpression) != nil &&
+                      $0.parameters.count <= 128 &&
+                      $0.parameters.keys.allSatisfy({ $0.range(of: "^[A-Za-z][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil })
+                  }) else {
+                throw EffectPackageError.invalidPackage("Look packages require 1 to 64 ordered tools with valid package references and parameter keys.")
+            }
+        }
         var keys = Set<String>()
         for parameter in parameters {
             try parameter.validate(seenKeys: &keys)
