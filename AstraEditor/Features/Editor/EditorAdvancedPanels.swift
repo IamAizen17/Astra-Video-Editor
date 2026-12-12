@@ -2780,6 +2780,16 @@ struct EffectsPanel: View {
     }
 
     private func loadInstalledPackages() {
+        if let cached = AstraEffectPackageCatalogCache.shared.cachedSnapshot() {
+            installedPackages = cached.legacyPackages
+            installedAstraPackages = Dictionary(uniqueKeysWithValues: cached.astraPackages.map { ($0.manifest.id, $0) })
+            packageLoadDiagnostics = cached.legacyDiagnostics
+            packageLoadError = nil
+            hasLoadedPackages = true
+            migrateLegacyEffectsToPackages()
+            return
+        }
+
         DispatchQueue.global(qos: .utility).async {
             let result = Result { try AstraEffectPackageCatalogCache.shared.load() }
             DispatchQueue.main.async {
