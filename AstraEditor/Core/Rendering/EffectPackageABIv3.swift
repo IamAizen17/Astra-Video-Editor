@@ -268,7 +268,7 @@ struct AstraEffectPackageManifest: Codable, Equatable {
     let category: String
     let version: String
     let description: String
-    let shaderFile: String
+    let shaderFile: String?
     let previewFile: String?
     let passes: [AstraEffectRenderPass]
     let temporal: AstraEffectTemporalContract?
@@ -289,40 +289,37 @@ struct AstraEffectPackageManifest: Codable, Equatable {
               shaderFile == "shader.metal" else {
             throw EffectPackageError.invalidPackage("Package identity or resource metadata is invalid.")
         }
-        guard !passes.isEmpty, passes.count <= Self.maximumPasses,
-              Set(passes.map(\.id)).count == passes.count,
-              passes.allSatisfy({
-                  $0.id.range(of: "^[a-z][a-z0-9-]{0,31}$", options: .regularExpression) != nil &&
-                  $0.entryPoint.range(of: "^[A-Za-z_][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil &&
-                  $0.scale.isFinite && (0.0625...1).contains($0.scale)
-              }) else {
-            throw EffectPackageError.invalidPackage("Render passes must be unique, ordered, named kernels with scales from 1/16 to 1.")
-        }
-        var intermediateTargets = Set<String>()
-        for (index, pass) in passes.enumerated() {
-            if index == passes.count - 1 {
-                guard pass.target == nil else {
-                    throw EffectPackageError.invalidPackage("The final render pass must write directly to the requested output.")
-                }
-            } else {
-                guard let target = pass.target,
-                      target.range(of: "^[A-Za-z][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil,
-                      intermediateTargets.insert(target).inserted else {
-                    throw EffectPackageError.invalidPackage("Every non-final render pass must declare a unique intermediate target.")
-                }
-            }
-        }
-        if let previewFile, previewFile != "preview.png" {
-            throw EffectPackageError.invalidPackage("The preview resource must be preview.png.")
-        }
-        try temporal?.validate()
         switch packageKind {
         case .effect:
-            guard lookTools == nil || lookTools?.isEmpty == true else {
-                throw EffectPackageError.invalidPackage("Effect packages cannot declare a Look tool chain.")
+            guard shaderFile == "shader.metal", !passes.isEmpty, passes.count <= Self.maximumPasses,
+                  lookTools == nil || lookTools?.isEmpty == true else {
+                throw EffectPackageError.invalidPackage("Effect packages require shader.metal, 1 to 16 render passes, and no Look tool chain.")
+            }
+            guard Set(passes.map(\.id)).count == passes.count,
+                  passes.allSatisfy({
+                      $0.id.range(of: "^[a-z][a-z0-9-]{0,31}$", options: .regularExpression) != nil &&
+                      $0.entryPoint.range(of: "^[A-Za-z_][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil &&
+                      $0.scale.isFinite && (0.0625...1).contains($0.scale)
+                  }) else {
+                throw EffectPackageError.invalidPackage("Render passes must be unique, ordered, named kernels with scales from 1/16 to 1.")
+            }
+            var intermediateTargets = Set<String>()
+            for (index, pass) in passes.enumerated() {
+                if index == passes.count - 1 {
+                    guard pass.target == nil else {
+                        throw EffectPackageError.invalidPackage("The final render pass must write directly to the requested output.")
+                    }
+                } else {
+                    guard let target = pass.target,
+                          target.range(of: "^[A-Za-z][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil,
+                          intermediateTargets.insert(target).inserted else {
+                        throw EffectPackageError.invalidPackage("Every non-final render pass must declare a unique intermediate target.")
+                    }
+                }
             }
         case .look:
-            guard let lookTools, !lookTools.isEmpty, lookTools.count <= 64,
+            guard shaderFile == nil, passes.isEmpty,
+                  let lookTools, !lookTools.isEmpty, lookTools.count <= 64,
                   Set(lookTools.map(\.id)).count == lookTools.count,
                   lookTools.allSatisfy({
                       $0.id.range(of: "^[A-Za-z][A-Za-z0-9_-]{0,63}$", options: .regularExpression) != nil &&
@@ -330,7 +327,7 @@ struct AstraEffectPackageManifest: Codable, Equatable {
                       $0.parameters.count <= 128 &&
                       $0.parameters.keys.allSatisfy({ $0.range(of: "^[A-Za-z][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil })
                   }) else {
-                throw EffectPackageError.invalidPackage("Look packages require 1 to 64 ordered tools with valid package references and parameter keys.")
+                throw EffectPackageError.invalidPackage("Look packages require an ordered chain of 1 to 64 valid effect tool instances and no shader.")
             }
         }
         var keys = Set<String>()

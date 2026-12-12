@@ -63,8 +63,8 @@ final class EffectPackageABIv3Tests: XCTestCase {
         let look = AstraEffectPackageManifest(
             schemaVersion: 1, shaderContractVersion: 1, packageKind: .look,
             id: "com.astra.test.look", name: "Test Look", category: "Looks",
-            version: "1.0.0", description: "", shaderFile: "shader.metal",
-            previewFile: nil, passes: [.init(id: "main", entryPoint: "lookPass", scale: 1)],
+            version: "1.0.0", description: "", shaderFile: nil,
+            previewFile: nil, passes: [],
             temporal: nil, parameters: [],
             lookTools: [
                 .init(id: "diffusion", packageID: "com.astra.optical-diffusion", enabled: true, parameters: [:]),

@@ -20,7 +20,7 @@ Groups are recursive containers, with ordered children, independent collapse sta
 
 ## Look packages
 
-A Look is an ordered list of tool instances. Each tool owns a package reference, an independent parameter-value dictionary, and an enabled flag. The manifest preserves tool order and disabled tools; the renderer skips disabled tools while connecting the previous enabled output to the next enabled input. Disabled tools are omitted from the render graph, connecting the previous enabled output directly to the next enabled input. Reordering changes render order and cache identity. The first supported tool set is Optical Diffusion, Lens Vignette, and Colorista. No other tool is considered implemented until its control model is independently researched and recorded.
+A Look manifest omits `shaderFile` and declares an empty `passes` array. A Look is an ordered list of tool instances. Each tool owns a package reference, an independent parameter-value dictionary, and an enabled flag. The manifest preserves tool order and disabled tools; the renderer skips disabled tools while connecting the previous enabled output to the next enabled input. Disabled tools are omitted from the render graph, connecting the previous enabled output directly to the next enabled input. Reordering changes render order and cache identity. The first supported tool set is Optical Diffusion, Lens Vignette, and Colorista. No other tool is considered implemented until its control model is independently researched and recorded.
 
 ## Deferred work and non-goals
 
