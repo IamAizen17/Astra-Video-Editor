@@ -60,7 +60,7 @@ struct ProjectPackageImportSheet: View {
                         detailRow("Project name", project.name)
                         detailRow("Resolution", "\(project.width) × \(project.height)")
                         detailRow("Frame rate", "\(project.frameRate) FPS")
-                        detailRow("Compositions", "\(project.compositions.count)")
+                        detailRow("Duration", TimelineTimebase.timecode(for: TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate), frameRate: project.frameRate))
                         detailRow("Media files", "\(packagedMediaCount) included")
                     }
                     if project.media.isEmpty || packagedMediaCount == 0 {
