@@ -199,6 +199,12 @@ struct AEPContainerReader {
             | (UInt32(data[data.startIndex + offset + 3]) << 24)
     }
 
+    static func float32BE(_ data: Data, _ offset: Int) -> Double? {
+        guard let bits = uint32BE(data, offset) else { return nil }
+        let value = Float(bitPattern: bits)
+        return value.isFinite ? Double(value) : nil
+    }
+
     static func doubleBE(_ data: Data, _ offset: Int) -> Double? {
         guard let bits = uint64BE(data, offset) else { return nil }
         let value = Double(bitPattern: bits)
