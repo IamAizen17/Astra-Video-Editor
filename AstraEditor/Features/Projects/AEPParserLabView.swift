@@ -192,6 +192,10 @@ struct AEPParserLabView: View {
                             detail("Duration", composition.durationSeconds.map { String(format: "%.3f s", $0) } ?? "Unknown")
                             detail("Ticks", "\(composition.ticksPerSecond ?? 0) / second · \(composition.ticksPerFrame ?? 0) / frame")
                         }
+                        if let footage = item.footage {
+                            detail("Source dimensions", "\(footage.width ?? 0) × \(footage.height ?? 0)")
+                            detail("Source spec", "\(footage.sourceSpecBytes.count) bytes")
+                        }
                         ForEach(item.layers) { layer in
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack(spacing: 6) {
@@ -343,9 +347,15 @@ struct AEPParserLabView: View {
             sectionTitle("MARKER NAME RECORDS · \(value.markerNameRecords.count)")
             ForEach(value.markerNameRecords) { marker in
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(marker.comment?.isEmpty == false ? marker.comment! : "Marker record #\(marker.id)")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(AstraTheme.primaryText)
+                    if let comment = marker.comment, !comment.isEmpty {
+                        Text(comment)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                    } else {
+                        Text("Marker record #\(marker.id)")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                    }
                     ForEach(Array(marker.textSlots.enumerated()), id: \.offset) { index, slot in
                         if let slot, !slot.isEmpty {
                             detail("Text slot \(index + 1)", slot)
