@@ -25,6 +25,7 @@ struct AEPParserLabView: View {
                     } else if let report {
                         summary(report)
                         projectItems(report)
+                        effectDefinitions(report)
                         diagnostics(report)
                         chunkTree(report)
                     } else {
@@ -215,6 +216,59 @@ struct AEPParserLabView: View {
                     .padding(10)
                     .background(AstraTheme.elevated.opacity(0.65), in: RoundedRectangle(cornerRadius: 9))
                 }
+            }
+        }
+        .padding(13)
+        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(AstraTheme.separator, lineWidth: 1))
+    }
+
+    private func effectDefinitions(_ value: AEPProjectSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            sectionTitle("EFFECT PARAMETER TABLES · \(value.effectDefinitions.count)")
+            ForEach(value.effectDefinitions) { definition in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Parameter table #\(definition.id)")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(AstraTheme.primaryText)
+                        Spacer()
+                        Text("\(definition.parameters.count) decoded")
+                            .font(.system(size: 8))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                    }
+                    if let declared = definition.declaredParameterCount {
+                        detail("Declared parameter count", String(declared))
+                    }
+                    ForEach(definition.parameters) { parameter in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(parameter.name ?? parameter.matchName ?? "Unnamed parameter")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(AstraTheme.primaryText)
+                            HStack {
+                                Text(parameter.matchName ?? "No match name")
+                                Spacer()
+                                Text(parameter.parameterTypeName)
+                            }
+                            .font(.system(size: 8, design: .monospaced))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                        }
+                        .padding(8)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    if !definition.unknownChunkIndices.isEmpty {
+                        Text("\(definition.unknownChunkIndices.count) additional record(s) retained")
+                            .font(.system(size: 8))
+                            .foregroundStyle(AstraTheme.subtleText)
+                    }
+                }
+                .padding(10)
+                .background(AstraTheme.elevated.opacity(0.5), in: RoundedRectangle(cornerRadius: 9))
+            }
+            if value.effectDefinitions.isEmpty {
+                Text("No parT effect parameter tables were found.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(AstraTheme.secondaryText)
             }
         }
         .padding(13)
