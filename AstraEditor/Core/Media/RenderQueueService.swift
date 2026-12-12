@@ -252,7 +252,7 @@ final class RenderQueueService: ObservableObject {
             persist()
 
             do {
-                _ = try await exportService.export(
+                let completedURL = try await exportService.export(
                     project: jobs[index].project,
                     compositionID: jobs[index].compositionID,
                     repository: repository,
@@ -263,6 +263,13 @@ final class RenderQueueService: ObservableObject {
                     },
                     framePacingNanoseconds: 5_000_000
                 )
+                if UserDefaults.standard.object(forKey: "astra.export.autoSaveToPhotos") as? Bool ?? true {
+                    do {
+                        try await VideoPhotoLibraryService.saveVideo(at: completedURL)
+                    } catch {
+                        AppFeedbackCenter.shared.presentError("Render saved locally", "The render completed, but saving it to Photos failed: \(error.localizedDescription)")
+                    }
+                }
                 guard let currentIndex = jobs.firstIndex(where: { $0.id == jobID }) else { continue }
                 if jobs[currentIndex].state != .cancelled {
                     jobs[currentIndex].state = .done
