@@ -1,5 +1,10 @@
 # Astra Video Editor Task Plan
 
+## Build regression fix (2026-12-12)
+- [x] Correct composition-layer transform semantics: normalized anchor coordinates place the layer center in composition space; position offsets are applied afterward with explicit top-left/editor to Core Image Y conversion.
+- [ ] Verify the off-center-anchor and combined-transform golden cases, then run the complete iOS Simulator test workflow on `rebranding`.
+
+
 > Historical task entries may mention `.aetherpjf` and password-encrypted packages. Those refer to retired, unshipped implementation and are not supported by the current Astra runtime.
 
 ## System rebrand (2026-12-11)
