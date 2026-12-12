@@ -336,7 +336,7 @@ actor PreviewVideoFrameDecoder {
             bgraSettings
         ]
         for settings in outputFormats {
-            if let session = try? startReader(settings: settings), let session {
+            if let session = try? startReader(settings: settings) {
                 return session
             }
         }
