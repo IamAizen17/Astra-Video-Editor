@@ -147,6 +147,7 @@ struct LayerTransformPanel: View {
         .onChange(of: transform, perform: { updated in
             didCommit = false
             let keyframesForPreview = previewKeyframes(for: updated)
+            if keyframesForPreview != keyframes { keyframes = keyframesForPreview }
             onPreviewChange(updated, keyframesForPreview)
             updateAnchorPointOverlay(for: updated, keyframes: keyframesForPreview)
         })
