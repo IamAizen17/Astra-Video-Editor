@@ -121,40 +121,30 @@ final class ProjectStore: ObservableObject {
     }
 
     func importProject(data: Data, fileName: String) async -> String? {
+        lastError = nil
         guard fileName.lowercased().hasSuffix(".astrapjf") else {
-            lastError = "After Effects project import is not available for this file format yet."
+            let extensionName = (fileName as NSString).pathExtension.lowercased()
+            switch extensionName {
+            case "aep":
+                lastError = "After Effects .aep files are recognized, but conversion is not available yet. Astra needs a validated RIFX parser and a tested mapping for compositions, layers, keyframes, effects and footage before it can safely import this project."
+            case "xml":
+                lastError = "XML import needs a defined interchange profile and is not supported yet."
+            default:
+                lastError = "Only Astra .astrapjf project files can be imported."
+            }
             return nil
         }
         do {
             let package = try await Task.detached(priority: .userInitiated) {
                 try ProjectPackageService.decode(data)
             }.value
-            return await importProject(package: package, fileName: fileName)
-        } catch {
-            lastError = "Could not import project file: \(error.localizedDescription)"
-            return nil
-        }
-    }
-
-    func importProject(package: DecodedProjectPackage, fileName: String) async -> String? {
-        lastError = nil
-        guard fileName.lowercased().hasSuffix(".astrapjf") else {
-            lastError = "Unsupported project package file."
-            return nil
-        }
-        do {
             var project = package.project
             project.id = UUID()
             project.name = availableName(for: project.name)
             project.createdAt = Date()
-            project.modifiedAt = Date()
-            let projectID = project.id
+            project.modifiedAt = project.createdAt
             try await Task.detached(priority: .utility) {
-                for media in package.mediaFiles {
-                    let destination = MediaImporter.projectMediaURL(projectID: projectID, relativePath: media.relativePath)
-                    try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try media.loadData().write(to: destination, options: .atomic)
-                }
+                try ProjectRepository().importPackagedProject(project, mediaFiles: package.mediaFiles)
             }.value
             projects.insert(project, at: 0)
             lastError = nil
