@@ -1,7 +1,7 @@
 # Astra Video Editor Task Plan
 
 ## Build regression fix (2026-12-12)
-- [x] Correct composition-layer transform semantics: normalized anchor coordinates place the layer center in composition space; position offsets are applied afterward with explicit top-left/editor to Core Image Y conversion.
+- [x] Correct composition-layer transform semantics: normalized anchor coordinates place the layer center in composition space; position offsets are applied on the compositor's output coordinate axes. The first correction incorrectly inverted Y and was caught by the off-center-anchor golden assertions.
 - [ ] Verify the off-center-anchor and combined-transform golden cases, then run the complete iOS Simulator test workflow on `rebranding`.
 
 
