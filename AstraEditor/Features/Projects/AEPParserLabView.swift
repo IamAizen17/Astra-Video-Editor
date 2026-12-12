@@ -219,12 +219,21 @@ struct AEPParserLabView: View {
                                     detail("Raw flags", String(format: "0x%08X", flags))
                                 }
                                 ForEach(layer.flagInterpretations) { flag in
-                                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                                        Text(flag.name).font(.system(size: 8, weight: .medium, design: .monospaced))
-                                        Spacer()
-                                        Text(flag.confidence).font(.system(size: 8)).foregroundStyle(AstraTheme.subtleText)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                            Text(flag.name).font(.system(size: 8, weight: .medium, design: .monospaced))
+                                            Spacer()
+                                            Text(flag.confidence).font(.system(size: 8)).foregroundStyle(AstraTheme.subtleText)
+                                        }
+                                        Text(flag.description).font(.system(size: 8)).foregroundStyle(AstraTheme.secondaryText)
                                     }
-                                    .foregroundStyle(AstraTheme.secondaryText)
+                                }
+                                if let ascii = layer.layerASCII64, !ascii.isEmpty { detail("Layer tag", ascii) }
+                                if !layer.unresolvedWords.isEmpty {
+                                    let words = layer.unresolvedWords.keys.sorted().compactMap { key in
+                                        layer.unresolvedWords[key].map { "\(key)=\($0)" }
+                                    }.joined(separator: ", ")
+                                    detail("Unresolved words", words)
                                 }
                                 if let unknownFlags = layer.unmappedFlagBits, unknownFlags != 0 {
                                     detail("Unmapped flags", String(format: "0x%08X", unknownFlags))
