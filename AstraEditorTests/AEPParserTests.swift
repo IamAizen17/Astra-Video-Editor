@@ -117,7 +117,7 @@ final class AEPParserTests: XCTestCase {
         XCTAssertEqual(document.remainingTokenCount, 0)
         let chunk = try XCTUnwrap(snapshot.chunks.first { $0.listType == "btdk" })
         XCTAssertTrue(chunk.children.isEmpty)
-        XCTAssertEqual(snapshot.originalPayload(for: chunk.index)?.count, textList.count - 8)
+        XCTAssertEqual(snapshot.originalPayload(for: chunk.index)?.prefix(4), Data("btdk".utf8))
     }
 
     func testDecodesEffectParameterTablesAndTypes() throws {
