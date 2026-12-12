@@ -15,7 +15,7 @@ struct ProjectsView: View {
     @FocusState private var isSearchFocused: Bool
     @State private var sort: ProjectSort = .recent
     @State private var showingAstraImporter = false
-    @State private var showingAEPImporter = false
+    @State private var showingAEPParserLab = false
     @State private var selectedProject: EditorProject?
     @State private var renameText = ""
     @State private var showingRename = false
@@ -70,7 +70,7 @@ struct ProjectsView: View {
                     }
                     Menu {
                         Button { showingAstraImporter = true } label: { Label("Import Astra Project (.astrapjf)", systemImage: "square.stack.3d.up") }
-                        Button { showingAEPImporter = true } label: { Label("Import After Effects Project (.aep)", systemImage: "film") }
+                        Button { showingAEPParserLab = true } label: { Label("Inspect After Effects Project (.aep)", systemImage: "doc.viewfinder") }
                     } label: {
                         Label("Import", systemImage: "square.and.arrow.down")
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(AstraTheme.background)
@@ -107,7 +107,7 @@ struct ProjectsView: View {
                     Image(systemName: "doc.badge.arrow.up").foregroundStyle(AstraTheme.accent)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Import project file").font(.system(size: 12, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                        Text("Astra project packages are supported. After Effects .aep conversion is being implemented.")
+                        Text("Astra project packages are supported. After Effects .aep files can be inspected in the AEP Parser Lab. Conversion into editable Astra projects is still under development.")
                             .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -155,10 +155,8 @@ struct ProjectsView: View {
         ], allowsMultipleSelection: false) { result in
             handleProjectImport(result)
         }
-        .fileImporter(isPresented: $showingAEPImporter, allowedContentTypes: [
-            UTType(filenameExtension: "aep", conformingTo: .data) ?? .data
-        ], allowsMultipleSelection: false) { result in
-            handleProjectImport(result)
+        .sheet(isPresented: $showingAEPParserLab) {
+            AEPParserLabView()
         }
         .alert("Rename Project", isPresented: $showingRename) {
             TextField("Project name", text: $renameText)
@@ -241,21 +239,14 @@ struct ProjectsView: View {
                     let data = try await Task.detached(priority: .userInitiated) {
                         try MediaImporter.readCoordinatedData(from: url)
                     }.value
-                    if fileName.lowercased().hasSuffix(".aep") {
-                        _ = await store.importProject(data: data, fileName: fileName)
-                        if let error = store.lastError {
-                            AppFeedbackCenter.shared.presentError("Project import unavailable", error)
-                        }
-                    } else {
-                        let package = try await Task.detached(priority: .userInitiated) {
-                            try ProjectPackageService.decode(data)
-                        }.value
-                        pendingImportData = data
-                        pendingImportFileName = fileName
-                        pendingImportProject = package.project
-                        pendingImportMediaCount = package.mediaFiles.count
-                        showingPackageImport = true
-                    }
+                    let package = try await Task.detached(priority: .userInitiated) {
+                        try ProjectPackageService.decode(data)
+                    }.value
+                    pendingImportData = data
+                    pendingImportFileName = fileName
+                    pendingImportProject = package.project
+                    pendingImportMediaCount = package.mediaFiles.count
+                    showingPackageImport = true
                 } catch {
                     store.lastError = "Project import failed: \\(error.localizedDescription)"
                     AppFeedbackCenter.shared.presentError("Project import failed", error.localizedDescription)

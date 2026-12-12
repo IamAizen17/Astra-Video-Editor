@@ -1,5 +1,19 @@
 # Astra Video Editor Task Plan
 
+## Native Swift AEP parser (2026-12-12)
+- [x] Create isolated branch `feature/swift-aep-parser` from `rebranding`; keep all changes on this branch.
+- [x] Implement a Foundation-only Swift RIFX/LIST reader with 256 MiB file cap, 500,000 chunk cap and bounded nesting depth; preserve unknown bytes, opaque `btdk` data and trailing bytes.
+- [x] Decode observed project items, compositions, `Layr` layer metadata/timing, property names and cdat static-value candidates and known scalar/vector/spatial keyframe layouts.
+- [x] Add the SwiftUI AEP Parser Lab with file selection, diagnostics, chunk-tree inspection and JSON report export.
+- [x] Add eight synthetic parser tests; all eight pass in a temporary Swift 6.2.1/Linux package harness.
+- [x] Update project import UI to open the AEP Parser Lab instead of presenting AEP conversion as available.
+- [ ] Run XcodeGen validation and the full iOS Simulator build/test workflow on `feature/swift-aep-parser`.
+- [ ] Compare Swift output against the three original AEP fixtures and the Python reference parser. The fixture files were not available in the current workspace during this implementation.
+- [ ] Complete text-document, marker, effect-definition/instance, footage dependency and shape-path decoding.
+- [ ] Define the versioned AEP-to-Astra intermediate representation and implement transactional conversion into editable Astra projects.
+- [ ] Add AEPX as an independent reader sharing the same intermediate representation.
+
+
 ## Build regression fix (2026-12-12)
 - [x] Correct composition-layer transform semantics: normalized anchor coordinates place the layer center in composition space; position offsets are applied on the compositor's output coordinate axes. The first correction incorrectly inverted Y and was caught by the off-center-anchor golden assertions.
 - [ ] Verify the off-center-anchor and combined-transform golden cases, then run the complete iOS Simulator test workflow on `rebranding`.

@@ -543,3 +543,35 @@ Source:
 - `docs/References/IMG_6315.jpeg` is the Curve Editor layout reference: square graph, normalized axes, white cubic handles, right-side two-column preset glyphs, and a bottom cubic-bezier readout with previous/next navigation.
 
 These references describe interaction and layout behavior, not permission to copy proprietary artwork or code. Astra keeps its own theme and component styling.
+
+
+## Native Swift AEP parser implementation (2026-12-12)
+
+### Reference corpus and parser evidence
+
+The supplied forensic parser and catalog identify three AEP sample sources: `Fictic_Edit_Recreate.aep`, `fictic_remake_pjf.aep`, and `anabel_free_text_pack_A2.aep`. The forensic investigation reports the same RIFX/Egg! container grammar across those samples, more than 100,000 chunk records per large sample, and a little-endian `iide` field inside otherwise big-endian chunk data. These are corpus observations, not a guarantee for every AEP release.
+
+The Python reference parser identifies the following observed structures used by the first Swift implementation:
+
+- RIFX header, nested LIST records, even-byte padding and trailing bytes after the declared body.
+- `LIST btdk` is opaque PostScript-like text-document data and must not be traversed as a chunk sequence.
+- `Item` lists with `idta`, `iide`, `Utf8`, and composition `cdta` records.
+- Composition ticks/frame and ticks/second, dimensions, and duration fields.
+- `Layr` lists containing 164-byte `ldta` records. `SLay`, `CLay`, and `DLay` are not treated as ordinary composition layer rows.
+- Property groups/leaves in `tdgp` and `tdbs`, with `tdmn` match names and `tdsn` tagged display strings.
+- Keyframe list metadata in `lhd3` and records in `ldat`; signed tick values and known 48-byte scalar / 128-byte vector-spatial candidates.
+- Effect-definition groups, effect-instance groups and marker-related records.
+
+The reference catalog contains chunk-size and parent-context observations. It is not yet used as a runtime schema dependency by the Swift parser. The Swift implementation retains unknown chunks in the original source buffer rather than attempting to infer their meaning.
+
+### Swift implementation status
+
+The first native implementation lives under `AstraEditor/Core/Interchange/AEP` and is intentionally separate from FFX parsing, SwiftUI and rendering. It includes a bounded iterative RIFX reader, semantic extraction for project items/compositions/layers/property trees and selected keyframe layouts, plus a SwiftUI AEP Parser Lab.
+
+The parser applies a 256 MiB file-size cap, 500,000 chunk cap and depth limit of 64. It preserves trailing bytes, raw layer records, raw property values, raw keyframe records and the original input buffer. JSON diagnostics omit the full source buffer to avoid duplicating the entire project in report exports.
+
+### Verification boundary
+
+Eight synthetic Swift parser tests pass under Swift 6.2.1 on Linux. They cover container structure, trailing data, little-endian item IDs, composition/layer timing, property names, negative keyframe ticks, vector keyframe values, opaque text-document lists, invalid signatures, oversized input and truncated chunks.
+
+No original AEP fixture was available in the current implementation workspace for a Swift-vs-Python golden comparison. The macOS XcodeGen/iOS Simulator workflow remains required. The Parser Lab is inspection-only: editable Astra project conversion, full effect/text/marker decoding and AEPX support remain open work.

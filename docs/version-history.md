@@ -277,3 +277,12 @@
 - Rebranded the transferred repository from Aether Editor to Astra Video Editor across app identity, Swift symbols, resources, documentation and CI workflows.
 - Changed the bundle identifier to `com.toxxic.astraeditor` and renamed XcodeGen targets/scheme and source/resource directories.
 - Preserved legacy `.aetherpjf` import and stable effect package ABI identifiers for compatibility. The new app icon is intentionally deferred.
+
+
+## 2026-12-12: Native Swift AEP parser foundation
+
+- Added a pure-Swift RIFX/LIST reader with bounded file/chunk/depth limits, even-byte padding, truncated-record diagnostics, opaque `btdk` handling and trailing-byte preservation.
+- Added semantic decoding for project items, compositions, `Layr` records, property groups, selected static-value candidates and known scalar/vector/spatial keyframe layouts.
+- Added the SwiftUI AEP Parser Lab with coordinated file selection, project summaries, diagnostics, expandable chunk inspection and JSON report export.
+- Added eight synthetic parser regression tests. The Foundation-only parser core passed on Swift 6.2.1/Linux; the repository iOS Simulator workflow and real-project fixture comparisons remain pending.
+- AEP inspection is implemented; conversion into editable Astra project models is not yet implemented.

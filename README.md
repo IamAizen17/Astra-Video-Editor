@@ -18,6 +18,10 @@ The app is organized by responsibility:
 - `Features/`: isolated editor, project and media workflows
 - `AstraEditorTests/`: model and service tests
 
+## After Effects project inspection
+- The Projects import menu opens the native SwiftUI AEP Parser Lab for read-only `.aep` inspection and JSON diagnostics.
+- AEP inspection is not yet an editable Astra project conversion. See [AEP parser support](docs/aep-parser.md) for decoded structures and remaining work.
+
 ## Xcode project generation
 The repository intentionally does not contain an `.xcodeproj` or `.xcworkspace`. `project.yml` is the XcodeGen specification. GitHub Actions installs XcodeGen and generates the project on its macOS runner.
 

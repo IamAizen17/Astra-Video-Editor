@@ -127,7 +127,7 @@ final class ProjectStore: ObservableObject {
             let extensionName = (fileName as NSString).pathExtension.lowercased()
             switch extensionName {
             case "aep":
-                lastError = "After Effects .aep files are recognized, but conversion is not available yet. Astra needs a validated RIFX parser and a tested mapping for compositions, layers, keyframes, effects and footage before it can safely import this project."
+                lastError = "After Effects .aep files can be inspected in the AEP Parser Lab. Conversion into editable Astra projects is not available yet; composition, layer, keyframe, effect and footage mappings still require fixture-backed validation."
             case "xml":
                 lastError = "XML import needs a defined interchange profile and is not supported yet."
             default:

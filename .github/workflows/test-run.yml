@@ -2,7 +2,7 @@ name: Test Run
 
 on:
   push:
-    branches: [main, rebranding]
+    branches: [main, rebranding, feature/swift-aep-parser]
   pull_request:
     branches: [main, rebranding]
   workflow_dispatch:
