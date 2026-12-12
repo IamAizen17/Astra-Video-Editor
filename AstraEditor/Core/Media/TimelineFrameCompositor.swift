@@ -137,6 +137,8 @@ final class TimelineFrameCompositor {
     }()
     private let requestCoordinator = RenderRequestCoordinator()
     private let packageCacheLock = NSLock()
+    private let mediaDimensionsLock = NSLock()
+    private var mediaDimensionsCache: [UUID: CGSize] = [:]
     private var compiledPackages: [String: CompiledEffectPackage]?
     private var migratedAstraPackages: [String: AstraCompiledEffectPackage] = [:]
     private var bundledPackagesForCache: [String: CompiledEffectPackage]?
@@ -493,7 +495,7 @@ final class TimelineFrameCompositor {
                 composition: composition,
                 frame: frame,
                 renderScale: renderScale,
-                sourceSize: sourceSize(for: layer, project: project),
+                sourceSize: sourceSize(for: layer, project: project, repository: repository),
                 outputBounds: bounds
             ) else { continue }
 
@@ -524,7 +526,7 @@ final class TimelineFrameCompositor {
                     composition: composition,
                     frame: frame,
                     renderScale: renderScale,
-                    sourceSize: sourceSize(for: matteLayer, project: project),
+                    sourceSize: sourceSize(for: matteLayer, project: project, repository: repository),
                     outputBounds: bounds
                 )
                 guard let matteLayerImage else { continue }
@@ -711,7 +713,7 @@ final class TimelineFrameCompositor {
                 composition: composition,
                 frame: frame,
                 renderScale: renderScale,
-                sourceSize: sourceSize(for: layer, project: project),
+                sourceSize: sourceSize(for: layer, project: project, repository: repository),
                 outputBounds: bounds
             ) else { continue }
 
@@ -742,7 +744,7 @@ final class TimelineFrameCompositor {
                     composition: composition,
                     frame: frame,
                     renderScale: renderScale,
-                    sourceSize: sourceSize(for: matteLayer, project: project),
+                    sourceSize: sourceSize(for: matteLayer, project: project, repository: repository),
                     outputBounds: bounds
                 )
                 guard let matteLayerImage else { continue }
@@ -1755,6 +1757,7 @@ final class TimelineFrameCompositor {
                 width: max(CGFloat(composition.width) * renderScale, 1),
                 height: max(CGFloat(composition.height) * renderScale, 1)
             )
+            let resolvedSourceSize = sourceSize(for: layer, project: project, repository: repository)
             let useProxy = Self.shouldUsePreviewProxy(
                 enabled: usePreviewProxies,
                 settings: project.previewSettings,
@@ -1768,14 +1771,14 @@ final class TimelineFrameCompositor {
                 let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
                 let key = "image-\(mediaID.uuidString)-\(url.path)-\(Int(renderSize.width))x\(Int(renderSize.height))-\(fileSize)-\(modified)"
                 if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
-                let decodeSize = sourceRenderSize(for: asset, composition: composition, renderScale: renderScale)
+                let decodeSize = sourceRenderSize(for: asset, composition: composition, renderScale: renderScale, sourceSize: resolvedSourceSize)
                 let decoded = await Self.decodeImageThumbnail(at: url, maximumPixelSize: Int(max(decodeSize.width, decodeSize.height).rounded(.up)))
                 guard requestCoordinator.isCurrent(requestID), let decoded else { return nil }
                 rasterLayerCache.setObject(decoded, forKey: key as NSString, cost: Self.imageCost(decoded))
                 return decoded
             case .video:
                 guard let sample = TimelineFrameScheduler.sourceFrameSample(for: layer, at: localFrame + layer.startFrame) else { return nil }
-                let maximumSize = sourceRenderSize(for: asset, composition: composition, renderScale: renderScale)
+                let maximumSize = sourceRenderSize(for: asset, composition: composition, renderScale: renderScale, sourceSize: resolvedSourceSize)
                 let sourceFrameRate = TimelineTimebase.normalizedFrameRate(composition.frameRate)
                 guard let first = await loadVideoFrame(
                     sample.lowerFrame,
@@ -1987,19 +1990,65 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func sourceSize(for layer: TimelineLayer, project: EditorProject) -> CGSize? {
+    func sourceSize(for layer: TimelineLayer, project: EditorProject, repository: ProjectRepository) -> CGSize? {
         guard layer.source == .media,
               let mediaID = layer.sourceMediaID,
-              let asset = project.media.first(where: { $0.id == mediaID }),
-              let width = asset.pixelWidth,
-              let height = asset.pixelHeight,
-              width > 0, height > 0 else { return nil }
-        return CGSize(width: CGFloat(width), height: CGFloat(height))
+              let asset = project.media.first(where: { $0.id == mediaID }) else { return nil }
+
+        mediaDimensionsLock.lock()
+        if let cached = mediaDimensionsCache[mediaID] {
+            mediaDimensionsLock.unlock()
+            return cached
+        }
+        mediaDimensionsLock.unlock()
+
+        let dimensions: CGSize?
+        if let width = asset.pixelWidth, let height = asset.pixelHeight, width > 0, height > 0 {
+            dimensions = CGSize(width: CGFloat(width), height: CGFloat(height))
+        } else if let url = try? repository.mediaURL(for: asset, projectID: project.id) {
+            switch asset.kind {
+            case .image:
+                if let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil),
+                   let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any],
+                   let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+                   let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+                   width > 0, height > 0 {
+                    let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+                    dimensions = (5...8).contains(orientation)
+                        ? CGSize(width: CGFloat(height), height: CGFloat(width))
+                        : CGSize(width: CGFloat(width), height: CGFloat(height))
+                } else {
+                    dimensions = nil
+                }
+            case .video:
+                let videoAsset = AVURLAsset(url: url)
+                if let track = videoAsset.tracks(withMediaType: .video).first {
+                    let bounds = CGRect(origin: .zero, size: track.naturalSize).applying(track.preferredTransform)
+                    let width = abs(bounds.width)
+                    let height = abs(bounds.height)
+                    dimensions = width > 0 && height > 0 ? CGSize(width: width, height: height) : nil
+                } else {
+                    dimensions = nil
+                }
+            default:
+                dimensions = nil
+            }
+        } else {
+            dimensions = nil
+        }
+
+        if let dimensions, dimensions.width > 0, dimensions.height > 0 {
+            mediaDimensionsLock.lock()
+            mediaDimensionsCache[mediaID] = dimensions
+            mediaDimensionsLock.unlock()
+            return dimensions
+        }
+        return nil
     }
 
-    private func sourceRenderSize(for asset: MediaAsset, composition: TimelineComposition, renderScale: CGFloat) -> CGSize {
-        let sourceWidth = CGFloat(asset.pixelWidth ?? composition.width)
-        let sourceHeight = CGFloat(asset.pixelHeight ?? composition.height)
+    private func sourceRenderSize(for asset: MediaAsset, composition: TimelineComposition, renderScale: CGFloat, sourceSize: CGSize?) -> CGSize {
+        let sourceWidth = sourceSize?.width ?? CGFloat(asset.pixelWidth ?? composition.width)
+        let sourceHeight = sourceSize?.height ?? CGFloat(asset.pixelHeight ?? composition.height)
         let sourceMaximumDimension = max(max(sourceWidth, sourceHeight), 1)
         let decodeScale = min(max(renderScale, 0.01), 4096 / sourceMaximumDimension)
         return CGSize(
