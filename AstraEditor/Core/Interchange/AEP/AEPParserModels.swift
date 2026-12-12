@@ -139,6 +139,19 @@ struct AEPLayerInfo: Codable, Identifiable {
     let rawLayerData: Data?
 }
 
+struct AEPFootageInfo: Codable {
+    let width: Int?
+    let height: Int?
+    let sourceSpecBytes: Data
+}
+
+struct AEPMarkerNameRecord: Codable, Identifiable {
+    let id: Int
+    let comment: String?
+    let textSlots: [String?]
+    let headerBytes: Data?
+}
+
 struct AEPProjectItem: Codable, Identifiable {
     let id: UInt32?
     let name: String?
@@ -147,6 +160,7 @@ struct AEPProjectItem: Codable, Identifiable {
     let legacyID: UInt32?
     let itemIDsMatch: Bool?
     let composition: AEPCompositionInfo?
+    let footage: AEPFootageInfo?
     let layers: [AEPLayerInfo]
     let sourceChunkIndex: Int
 }
@@ -182,6 +196,7 @@ struct AEPProjectSnapshot: Encodable {
     let items: [AEPProjectItem]
     let effectDefinitions: [AEPEffectDefinition]
     let textDocuments: [AEPTextDocumentSummary]
+    let markerNameRecords: [AEPMarkerNameRecord]
     let effectDefinitionCount: Int
     let effectInstanceGroupCount: Int
     let markerRecordCount: Int
@@ -198,7 +213,7 @@ struct AEPProjectSnapshot: Encodable {
 
     private enum CodingKeys: String, CodingKey {
         case form, fileSize, declaredContainerSize, trailingDataLength, chunkCount, listCount
-        case items, effectDefinitions, textDocuments, effectDefinitionCount, effectInstanceGroupCount, markerRecordCount, diagnostics, chunks
+        case items, effectDefinitions, textDocuments, markerNameRecords, effectDefinitionCount, effectInstanceGroupCount, markerRecordCount, diagnostics, chunks
     }
 
     func encode(to encoder: Encoder) throws {
@@ -212,6 +227,7 @@ struct AEPProjectSnapshot: Encodable {
         try values.encode(items, forKey: .items)
         try values.encode(effectDefinitions, forKey: .effectDefinitions)
         try values.encode(textDocuments, forKey: .textDocuments)
+        try values.encode(markerNameRecords, forKey: .markerNameRecords)
         try values.encode(effectDefinitionCount, forKey: .effectDefinitionCount)
         try values.encode(effectInstanceGroupCount, forKey: .effectInstanceGroupCount)
         try values.encode(markerRecordCount, forKey: .markerRecordCount)
