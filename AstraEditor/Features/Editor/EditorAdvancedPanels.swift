@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Photos
 import UniformTypeIdentifiers
 
@@ -1146,10 +1147,12 @@ struct EffectsPanel: View {
     @State private var stack: [TimelineEffect] = []
     @State private var packageStack: [TimelinePackageEffect] = []
     @State private var installedPackages: [CompiledEffectPackage] = []
+    @State private var installedAstraPackages: [String: AstraCompiledEffectPackage] = [:]
     @State private var packageRevision = 0
     @State private var selectedPackageEffectID: UUID?
     @State private var collapsedTypedGroups: Set<String> = []
     @State private var showingPackageLibrary = false
+    @State private var showingAstraPackageManager = false
     @State private var showingPackageImporter = false
     @State private var shouldPresentPackageImporter = false
     @State private var packageLoadError: String?
@@ -1341,6 +1344,27 @@ struct EffectsPanel: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showingAstraPackageManager) {
+            AstraEffectPackageManagerView(
+                onPackagesChanged: {
+                    loadInstalledPackages()
+                    onPackageLibraryChanged()
+                },
+                onAddPackage: { package in
+                    let reference = TimelinePackageEffect(
+                        packageID: package.manifest.id,
+                        packageVersion: package.manifest.version
+                    )
+                    packageStack.append(reference)
+                    selectedEffectID = nil
+                    selectedPackageEffectID = reference.id
+                    commitPackages()
+                    showingAstraPackageManager = false
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .fileImporter(isPresented: $showingPackageImporter, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
             switch result {
             case .success(let urls):
@@ -1468,7 +1492,16 @@ struct EffectsPanel: View {
                             .background(AstraTheme.elevated, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Add installed effect package")
+                    .accessibilityLabel("Add installed legacy effect package")
+                    Button { showingAstraPackageManager = true } label: {
+                        Image(systemName: "cube.transparent")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                            .frame(width: 36, height: 36)
+                            .background(AstraTheme.elevated, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Manage native Astra effect packages")
                     Button { showingLibrary = true } label: {
                         Label("Add Effect", systemImage: "plus")
                             .font(.system(size: 11, weight: .bold))
@@ -1566,7 +1599,7 @@ struct EffectsPanel: View {
                                         Image(systemName: "shippingbox.fill").font(.system(size: 14)).foregroundStyle(AstraTheme.accent)
                                             .frame(width: 30, height: 30).background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text(installedPackages.first(where: { $0.manifest.id == effect.packageID })?.manifest.name ?? effect.packageID)
+                                            Text(installedAstraPackages[AstraEffectParameterValueBridge.normalizedPackageID(effect.packageID)]?.manifest.name ?? installedPackages.first(where: { $0.manifest.id == effect.packageID })?.manifest.name ?? effect.packageID)
                                                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
                                             Text("PACKAGE · \(effect.packageVersion)").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
                                         }
@@ -1757,7 +1790,23 @@ struct EffectsPanel: View {
 
             ScrollView {
                 VStack(spacing: 16) {
-                    if let package = installedPackages.first(where: {
+                    let nativePackageID = AstraEffectParameterValueBridge.normalizedPackageID(effect.packageID)
+                    if let package = installedAstraPackages[nativePackageID],
+                       package.manifest.version == effect.packageVersion {
+                        astraTypedPackageParameterSections(
+                            package.manifest.parameters,
+                            effect: effect,
+                            package: package
+                        )
+                        if package.manifest.parameters.isEmpty {
+                            Text(package.manifest.packageKind == .look
+                                 ? "This Look executes its declared effect chain in order."
+                                 : "This package has no adjustable parameters.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else if let package = installedPackages.first(where: {
                         $0.manifest.id == effect.packageID && $0.manifest.supportsVersion(effect.packageVersion)
                     }) {
                         if package.manifest.shaderContractVersion == 2 {
@@ -1847,6 +1896,305 @@ struct EffectsPanel: View {
                 }
                 .padding(16)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func astraTypedPackageParameterSections(
+        _ parameters: [AstraEffectParameterDefinition],
+        effect: TimelinePackageEffect,
+        package: AstraCompiledEffectPackage
+    ) -> some View {
+        let evaluated = AstraEffectParameterValueBridge.evaluatedValues(
+            for: effect,
+            manifest: package.manifest,
+            atFrame: localFrame
+        )
+        let visible = parameters.filter { parameter in
+            guard let condition = parameter.visibleWhen,
+                  let value = evaluated[condition.parameter] else {
+                return parameter.visibleWhen == nil
+            }
+            if let equals = condition.equals { return value.string == equals }
+            if let isEnabled = condition.isEnabled { return value.boolean == isEnabled }
+            return false
+        }
+        let groups = visible.reduce(into: [String]()) { result, parameter in
+            let group = parameter.group?.isEmpty == false ? parameter.group! : "General"
+            if !result.contains(group) { result.append(group) }
+        }
+
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(groups, id: \.self) { group in
+                VStack(alignment: .leading, spacing: 10) {
+                    Button {
+                        if collapsedTypedGroups.contains(group) {
+                            collapsedTypedGroups.remove(group)
+                        } else {
+                            collapsedTypedGroups.insert(group)
+                        }
+                    } label: {
+                        HStack {
+                            Text(group.uppercased())
+                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                .tracking(1)
+                                .foregroundStyle(AstraTheme.accent)
+                            Spacer()
+                            Image(systemName: collapsedTypedGroups.contains(group) ? "chevron.right" : "chevron.down")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    if !collapsedTypedGroups.contains(group) {
+                        ForEach(visible.filter { ($0.group?.isEmpty == false ? $0.group! : "General") == group }) { parameter in
+                            if let value = evaluated[parameter.key] ?? parameter.defaultValue {
+                                astraTypedPackageParameterControl(parameter, value: value, effect: effect, package: package)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func astraTypedPackageParameterControl(
+        _ parameter: AstraEffectParameterDefinition,
+        value: AstraEffectParameterValue,
+        effect: TimelinePackageEffect,
+        package: AstraCompiledEffectPackage
+    ) -> some View {
+        let legacyDefinition = legacyDefinition(for: parameter)
+        VStack(alignment: .leading, spacing: 6) {
+            switch parameter.type {
+            case .float, .angle, .integer:
+                let scalar = value.components?.first ?? Double(value.integer ?? 0)
+                let lower = parameter.minimum ?? (scalar - 100)
+                let upper = parameter.maximum ?? (scalar + 100)
+                let range = lower < upper ? lower...upper : (scalar - 1)...(scalar + 1)
+                if let legacyDefinition {
+                    EffectParameterControl(
+                        parameter: EffectParameterDefinition(
+                            key: parameter.key,
+                            title: parameter.title,
+                            range: range,
+                            step: parameter.step ?? 0.01,
+                            suffix: parameter.unit ?? ""
+                        ),
+                        value: scalar
+                    ) { newValue in
+                        let astraValue: AstraEffectParameterValue
+                        switch parameter.type {
+                        case .integer: astraValue = .integer(Int(newValue.rounded()))
+                        case .angle: astraValue = .angle(newValue)
+                        default: astraValue = .float(newValue)
+                        }
+                        setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: astraValue)
+                    }
+                }
+            case .boolean:
+                Toggle(parameter.title, isOn: Binding(
+                    get: { value.boolean == true },
+                    set: { newValue in
+                        setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: .boolean(newValue))
+                    }
+                ))
+                .font(.system(size: 10, weight: .medium))
+                .tint(AstraTheme.accent)
+            case .enumeration, .channelSelector:
+                if let legacyDefinition {
+                    let options = legacyDefinition.options ?? []
+                    Picker(parameter.title, selection: Binding(
+                        get: { value.string ?? options.first?.id ?? "" },
+                        set: { selection in
+                            let selected = parameter.type == .channelSelector
+                                ? AstraEffectParameterValue.channelSelector(selection)
+                                : AstraEffectParameterValue.enumeration(selection)
+                            setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: selected)
+                        }
+                    )) {
+                        ForEach(options, id: \.id) { option in
+                            Text(option.title).tag(option.id)
+                        }
+                    }
+                    .font(.system(size: 10))
+                    .tint(AstraTheme.accent)
+                }
+            case .color:
+                let components = value.components ?? [1, 1, 1, 1]
+                ColorPicker(parameter.title, selection: Binding(
+                    get: {
+                        Color(
+                            red: components.indices.contains(0) ? components[0] : 1,
+                            green: components.indices.contains(1) ? components[1] : 1,
+                            blue: components.indices.contains(2) ? components[2] : 1,
+                            opacity: components.indices.contains(3) ? components[3] : 1
+                        )
+                    },
+                    set: { color in
+                        let uiColor = UIColor(color)
+                        var red: CGFloat = 1
+                        var green: CGFloat = 1
+                        var blue: CGFloat = 1
+                        var alpha: CGFloat = 1
+                        uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                        setAstraPackageParameter(
+                            effect.id,
+                            definition: parameter,
+                            legacyDefinition: legacyDefinition,
+                            value: .color(Double(red), Double(green), Double(blue), Double(alpha))
+                        )
+                    }
+                ))
+                .font(.system(size: 10, weight: .medium))
+                .tint(AstraTheme.accent)
+            case .point, .point3D:
+                let count = parameter.type == .point ? 2 : 3
+                let components = value.components ?? Array(repeating: 0, count: count)
+                ForEach(0..<count, id: \.self) { index in
+                    let component = components.indices.contains(index) ? components[index] : 0
+                    HStack(spacing: 8) {
+                        Text(["X", "Y", "Z"][index])
+                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                            .frame(width: 14)
+                        Slider(value: Binding(
+                            get: { component },
+                            set: { newValue in
+                                var updated = components
+                                if updated.count < count { updated = Array(repeating: 0, count: count) }
+                                updated[index] = newValue
+                                let next: AstraEffectParameterValue = count == 2
+                                    ? .point(updated[0], updated[1])
+                                    : .point3D(updated[0], updated[1], updated[2])
+                                setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: next)
+                            }
+                        ), in: -1...1)
+                        Text(component.formatted(.number.precision(.fractionLength(2))))
+                            .font(.system(size: 8, design: .monospaced))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                            .frame(width: 34, alignment: .trailing)
+                    }
+                }
+            case .lut:
+                Text("LUT resource: \(parameter.lutFile ?? value.string ?? "Unavailable")")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(AstraTheme.secondaryText)
+            case .path, .gradientCurve:
+                Text("Curve data: \(value.points?.count ?? 0) control points")
+                    .font(.system(size: 9))
+                    .foregroundStyle(AstraTheme.secondaryText)
+            case .layer:
+                Text("Layer reference: \(value.string ?? "Not assigned")")
+                    .font(.system(size: 9))
+                    .foregroundStyle(AstraTheme.secondaryText)
+            case .qualifier:
+                Text("Qualifier parameters: \(value.components?.count ?? 0) values")
+                    .font(.system(size: 9))
+                    .foregroundStyle(AstraTheme.secondaryText)
+            case .group, .button:
+                EmptyView()
+            }
+            if parameter.animatable == true, let legacyDefinition {
+                let isKeyframed = effect.keyframes?.contains {
+                    $0.property == parameter.key && $0.frame == localFrame
+                } ?? false
+                HStack {
+                    Spacer()
+                    Button {
+                        toggleAstraPackageKeyframe(effect, parameter: legacyDefinition, package: package, atFrame: localFrame)
+                    } label: {
+                        Image(systemName: isKeyframed ? "diamond.fill" : "diamond")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(isKeyframed ? AstraTheme.accent : AstraTheme.secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isKeyframed ? "Remove parameter keyframe" : "Add parameter keyframe")
+                }
+            }
+        }
+    }
+
+    private func legacyDefinition(for definition: AstraEffectParameterDefinition) -> EffectPackageTypedParameter? {
+        guard let type = AstraEffectParameterPacker.legacyType(definition.type),
+              let defaultValue = definition.defaultValue,
+              let legacyDefault = AstraEffectParameterPacker.legacyValue(defaultValue, as: type) else {
+            return nil
+        }
+        let options: [EffectPackageOption]
+        if let declared = definition.options, !declared.isEmpty {
+            options = declared
+        } else if definition.type == .channelSelector {
+            options = ["rgba", "luminance", "red", "green", "blue", "alpha"].map {
+                EffectPackageOption(id: $0, title: $0.capitalized)
+            }
+        } else if definition.type == .lut, let path = definition.lutFile {
+            options = [EffectPackageOption(id: path, title: "LUT")]
+        } else {
+            options = []
+        }
+        return EffectPackageTypedParameter(
+            key: definition.key,
+            title: definition.title,
+            type: type,
+            defaultValue: legacyDefault,
+            minimum: definition.minimum,
+            maximum: definition.maximum,
+            step: definition.step,
+            unit: definition.unit,
+            animatable: definition.animatable,
+            interpolation: definition.interpolation,
+            group: definition.group,
+            options: options.isEmpty ? nil : options
+        )
+    }
+
+    private func setAstraPackageParameter(
+        _ id: UUID,
+        definition: AstraEffectParameterDefinition,
+        legacyDefinition: EffectPackageTypedParameter?,
+        value: AstraEffectParameterValue
+    ) {
+        guard let legacyDefinition,
+              let legacyValue = AstraEffectParameterPacker.legacyValue(value, as: legacyDefinition.type) else {
+            return
+        }
+        setTypedPackageParameter(id, parameter: legacyDefinition, value: legacyValue, atFrame: localFrame)
+    }
+
+    private func toggleAstraPackageKeyframe(
+        _ effect: TimelinePackageEffect,
+        parameter: EffectPackageTypedParameter,
+        package: AstraCompiledEffectPackage,
+        atFrame frame: Int
+    ) {
+        updatePackage(effect.id) { instance in
+            var keyframes = instance.keyframes ?? []
+            if let index = keyframes.firstIndex(where: { $0.property == parameter.key && $0.frame == frame }) {
+                keyframes.remove(at: index)
+            } else {
+                let evaluated = AstraEffectParameterValueBridge.evaluatedValues(
+                    for: instance,
+                    manifest: package.manifest,
+                    atFrame: frame
+                )
+                guard let value = evaluated[parameter.key],
+                      let legacyValue = AstraEffectParameterPacker.legacyValue(value, as: parameter.type) else {
+                    return
+                }
+                let components = typedKeyframeComponents(legacyValue, parameter: parameter)
+                guard !components.isEmpty else { return }
+                let discrete = parameter.type == .boolean || parameter.type == .enumeration
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: parameter.key,
+                    frame: frame,
+                    values: components,
+                    interpolation: parameter.interpolation ?? (discrete ? .hold : .linear)
+                )
+            }
+            instance.keyframes = keyframes.isEmpty ? nil : keyframes
         }
     }
 
@@ -2404,7 +2752,14 @@ struct EffectsPanel: View {
             let result = Result {
                 let service = try EffectPackageService()
                 let packages = try service.installedPackages()
-                return (packages, service.lastLoadDiagnostics)
+                let nativeService = AstraEffectPackageArchiveService()
+                _ = try nativeService.installBundledPackages()
+                let nativePackages = try nativeService.installedPackages()
+                return (
+                    packages,
+                    service.lastLoadDiagnostics,
+                    Dictionary(uniqueKeysWithValues: nativePackages.map { ($0.manifest.id, $0) })
+                )
             }
             DispatchQueue.main.async {
                 switch result {
@@ -2418,8 +2773,15 @@ struct EffectsPanel: View {
                         let manifest = (try? encoder.encode(package.manifest)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
                         return "\(manifest)#\(package.shaderDigest)"
                     })
+                    let previousAstra = Set(installedAstraPackages.values.map {
+                        "\($0.manifest.id)#\($0.manifest.version)#\($0.shaderSHA256 ?? "")"
+                    })
+                    let nextAstra = Set(loaded.2.values.map {
+                        "\($0.manifest.id)#\($0.manifest.version)#\($0.shaderSHA256 ?? "")"
+                    })
                     installedPackages = loaded.0
-                    if previousLibrary != nextLibrary {
+                    installedAstraPackages = loaded.2
+                    if previousLibrary != nextLibrary || previousAstra != nextAstra {
                         onPackageLibraryChanged()
                     }
                     packageLoadDiagnostics = loaded.1
@@ -2427,6 +2789,7 @@ struct EffectsPanel: View {
                     migrateLegacyEffectsToPackages()
                 case .failure(let error):
                     installedPackages = []
+                    installedAstraPackages = [:]
                     packageLoadDiagnostics = []
                     packageLoadError = error.localizedDescription
                 }

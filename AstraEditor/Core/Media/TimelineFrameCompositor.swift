@@ -141,7 +141,33 @@ final class TimelineFrameCompositor {
     private var compiledPackages: [String: CompiledEffectPackage]?
     private var migratedAstraPackages: [String: AstraCompiledEffectPackage] = [:]
     private var bundledPackagesForCache: [String: CompiledEffectPackage]?
+    private var bundledAstraPackagesForCache: [String: AstraCompiledEffectPackage]?
+    private var installedAstraPackagesForCache: [String: AstraCompiledEffectPackage]?
+    private var packageChangeObserver: NSObjectProtocol?
     private let effectTemporalFrameCache = EffectPackageTemporalFrameCache()
+    init() {
+        packageChangeObserver = NotificationCenter.default.addObserver(
+            forName: .astraEffectPackagesDidChange,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.packageCacheLock.lock()
+            self.compiledPackages = nil
+            self.migratedAstraPackages.removeAll()
+            self.bundledPackagesForCache = nil
+            self.bundledAstraPackagesForCache = nil
+            self.installedAstraPackagesForCache = nil
+            self.packageCacheLock.unlock()
+        }
+    }
+
+    deinit {
+        if let packageChangeObserver {
+            NotificationCenter.default.removeObserver(packageChangeObserver)
+        }
+    }
+
     private let rasterLayerCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 128
@@ -960,67 +986,128 @@ final class TimelineFrameCompositor {
         allowTemporalFrames: Bool
     ) async throws -> [AstraEffectInstance] {
         let localFrame = max(frame - layer.startFrame, 0)
-        let nodes = try packageEffectNodes(for: layer, atFrame: localFrame)
-        guard !nodes.isEmpty else { return [] }
         let compositionFrameCount = TimelineEngine.timelineDurationFrames(for: composition)
+        let nativePackages = installedAstraPackageSnapshot()
+        let legacyPackages = installedPackageSnapshot()
         var resolvedNodes: [AstraEffectInstance] = []
 
-        for node in nodes {
-            do {
-            let plan = try EffectPackageRenderPlanner.makePlan(
-                package: node.package,
-                inputExtent: inputImage.extent,
-                requestedOutputBounds: inputImage.extent,
-                frame: frame,
-                compositionFrameCount: compositionFrameCount,
-                typedValues: node.typedParameterOverrides
-            )
-            let dependencies = Set(plan.layerReferences.map(\.layerID))
-            if !dependencies.isEmpty {
-                _ = try EffectPackageLayerDependencyGraph.renderOrder(
-                    layerIDs: Set(composition.layers.map(\.id)),
-                    dependencies: [layer.id: dependencies]
+        for reference in (layer.packageEffects ?? []).filter(\.isEnabled) {
+            let normalizedID = AstraEffectParameterValueBridge.normalizedPackageID(reference.packageID)
+            if let package = nativePackages[normalizedID] {
+                guard package.manifest.version == reference.packageVersion else {
+                    NSLog("Astra skipped package %@ because project version %@ does not match installed version %@.",
+                          reference.packageID, reference.packageVersion, package.manifest.version)
+                    continue
+                }
+                let values = AstraEffectParameterValueBridge.evaluatedValues(
+                    for: reference,
+                    manifest: package.manifest,
+                    atFrame: localFrame
                 )
+                let lookInstance = AstraEffectInstance(
+                    package: package,
+                    parameterOverrides: values,
+                    frame: frame,
+                    compositionFrameCount: compositionFrameCount
+                )
+                let chain: [AstraEffectInstance]
+                do {
+                    chain = try AstraEffectLookChainResolver.resolve(
+                        lookInstance,
+                        availablePackages: Array(nativePackages.values)
+                    )
+                } catch {
+                    NSLog("Astra skipped Look %@: %@", package.manifest.name, error.localizedDescription)
+                    continue
+                }
+                for effectInstance in chain {
+                    do {
+                        let resolved = try await resolveAstraEffectInstance(
+                            effectInstance,
+                            inputImage: inputImage,
+                            atFrame: frame,
+                            layer: layer,
+                            composition: composition,
+                            project: project,
+                            repository: repository,
+                            cache: cache,
+                            depth: depth,
+                            requestID: requestID,
+                            renderScale: renderScale,
+                            usePrecompositionCache: usePrecompositionCache,
+                            isRealTimePlayback: isRealTimePlayback,
+                            textureQuality: textureQuality,
+                            usePreviewProxies: usePreviewProxies,
+                            session: session,
+                            allowTemporalFrames: allowTemporalFrames
+                        )
+                        resolvedNodes.append(resolved)
+                    } catch {
+                        NSLog("Astra skipped native effect %@ during render planning: %@",
+                              effectInstance.package.manifest.name, error.localizedDescription)
+                    }
+                }
+                continue
             }
 
-            let temporalProvider: EffectPackageTemporalFrameClosure?
-            if allowTemporalFrames && layer.source != .adjustment {
-                temporalProvider = EffectPackageTemporalFrameClosure { [weak self] layerID, compositionFrame in
-                    guard let self, layerID == layer.id else {
-                        throw EffectPackageRenderPlanningError.missingTemporalFrame(offset: compositionFrame - frame)
-                    }
-                    let maximumLocalFrame = max(layer.durationFrames - 1, 0)
-                    let localFrame = min(max(compositionFrame - layer.startFrame, 0), maximumLocalFrame)
-                    guard let temporalImage = await self.image(
-                        for: layer,
-                        localFrame: localFrame,
-                        composition: composition,
-                        project: project,
-                        repository: repository,
-                        cache: cache,
-                        depth: depth,
-                        requestID: requestID,
-                        renderScale: renderScale,
-                        usePrecompositionCache: usePrecompositionCache,
-                        isRealTimePlayback: isRealTimePlayback,
-                        textureQuality: textureQuality,
-                        usePreviewProxies: usePreviewProxies
-                    ), let converted = self.coreImage(from: temporalImage) else {
-                        throw EffectPackageRenderPlanningError.missingTemporalFrame(offset: compositionFrame - frame)
-                    }
-                    return converted
-                }
-            } else {
-                temporalProvider = nil
+            guard let legacyPackage = legacyPackages[reference.packageID],
+                  legacyPackage.manifest.supportsVersion(reference.packageVersion) else {
+                NSLog("Astra skipped unavailable effect instance %@", reference.packageID)
+                continue
             }
 
-            let layerProvider = EffectPackageLayerReferenceClosure { [weak self] layerID, compositionFrame in
-                guard let self else {
-                    throw EffectPackageRenderPlanningError.missingLayerDependency(layerID)
+            do {
+                let parameterOverrides = EffectParameterEvaluator.evaluate(
+                    definitions: legacyPackage.manifest.parameters,
+                    baseValues: reference.parameters,
+                    keyframes: reference.keyframes ?? [],
+                    atFrame: localFrame
+                )
+                var typedParameterOverrides = EffectShaderABIV2.evaluatedValues(
+                    definitions: legacyPackage.manifest.typedParameters ?? [],
+                    baseValues: reference.typedParameters ?? [:],
+                    keyframes: reference.keyframes ?? [],
+                    atFrame: localFrame
+                )
+                if legacyPackage.manifest.id == "com.aether.soft-glow",
+                   reference.packageVersion == "2.0.0" || reference.packageVersion == "1.0.0" {
+                    let oldThreshold = typedParameterOverrides["threshold"]?.components?.first
+                        ?? reference.parameters["threshold"]
+                    if let oldThreshold, oldThreshold.isFinite {
+                        typedParameterOverrides["threshold"] = .float(oldThreshold * 100.0)
+                    }
                 }
-                return try await self.renderLayerReferenceImage(
-                    layerID: layerID,
-                    atFrame: compositionFrame,
+                if legacyPackage.manifest.id == "com.aether.builtin.color-invert",
+                   reference.packageVersion != "2.2.0" {
+                    let oldBlend = typedParameterOverrides["blendWithOriginal"]?.components?.first
+                        ?? reference.parameters["blendWithOriginal"]
+                    if let oldBlend, oldBlend.isFinite {
+                        typedParameterOverrides["blendWithOriginal"] = .float(100.0 - min(max(oldBlend, 0.0), 100.0))
+                    }
+                }
+
+                let migrated = try migratedPackage(for: legacyPackage)
+                var astraValues: [String: AstraEffectParameterValue] = [:]
+                for (key, value) in typedParameterOverrides {
+                    guard let definition = legacyPackage.manifest.typedParameters?.first(where: { $0.key == key }),
+                          let kind = AstraEffectParameterKind(rawValue: definition.type.rawValue),
+                          let converted = AstraEffectLegacyMigrator.convert(value, to: kind) else { continue }
+                    astraValues[key] = converted
+                }
+                for (key, value) in parameterOverrides where astraValues[key] == nil {
+                    astraValues[key] = .float(value)
+                }
+                let instance = AstraEffectInstance(
+                    package: migrated,
+                    parameterOverrides: astraValues,
+                    frame: frame,
+                    compositionFrameCount: compositionFrameCount
+                )
+                let resolved = try await resolveAstraEffectInstance(
+                    instance,
+                    inputImage: inputImage,
+                    atFrame: frame,
+                    layer: layer,
                     composition: composition,
                     project: project,
                     repository: repository,
@@ -1032,48 +1119,128 @@ final class TimelineFrameCompositor {
                     isRealTimePlayback: isRealTimePlayback,
                     textureQuality: textureQuality,
                     usePreviewProxies: usePreviewProxies,
-                    session: session
+                    session: session,
+                    allowTemporalFrames: allowTemporalFrames
                 )
-            }
-
-            let resolved = try await EffectPackageRenderHost.resolveInputs(
-                for: plan,
-                temporalLayerID: layer.id,
-                currentFrame: frame,
-                projectID: project.id,
-                compositionID: composition.id,
-                compositionRevision: composition.revision,
-                outputSize: inputImage.extent.size,
-                temporalCache: effectTemporalFrameCache,
-                temporalProvider: temporalProvider,
-                layerProvider: layerProvider
-            )
-            let migrated = try migratedPackage(for: node.package)
-            var astraValues: [String: AstraEffectParameterValue] = [:]
-            for (key, value) in node.typedParameterOverrides {
-                guard let definition = node.package.manifest.typedParameters?.first(where: { $0.key == key }),
-                      let kind = AstraEffectParameterKind(rawValue: definition.type.rawValue),
-                      let converted = AstraEffectLegacyMigrator.convert(value, to: kind) else { continue }
-                astraValues[key] = converted
-            }
-            for (key, value) in node.parameterOverrides where astraValues[key] == nil {
-                astraValues[key] = .float(value)
-            }
-            resolvedNodes.append(AstraEffectInstance(
-                package: migrated,
-                parameterOverrides: astraValues,
-                temporalFrames: resolved.temporalFrames,
-                layerInputs: resolved.layerInputs,
-                frame: frame,
-                compositionFrameCount: compositionFrameCount
-            ))
+                resolvedNodes.append(resolved)
             } catch {
-                NSLog("Astra skipped effect %@ during render planning: %@", node.package.manifest.name, error.localizedDescription)
+                NSLog("Astra skipped legacy effect %@ during compatibility rendering: %@",
+                      reference.packageID, error.localizedDescription)
             }
         }
         return resolvedNodes
     }
 
+    private func resolveAstraEffectInstance(
+        _ instance: AstraEffectInstance,
+        inputImage: CIImage,
+        atFrame frame: Int,
+        layer: TimelineLayer,
+        composition: TimelineComposition,
+        project: EditorProject,
+        repository: ProjectRepository,
+        cache: PreviewFrameCache,
+        depth: Int,
+        requestID: UUID,
+        renderScale: CGFloat,
+        usePrecompositionCache: Bool,
+        isRealTimePlayback: Bool,
+        textureQuality: MetalTextureQuality,
+        usePreviewProxies: Bool,
+        session: EffectLayerRenderSession,
+        allowTemporalFrames: Bool
+    ) async throws -> AstraEffectInstance {
+        let compositionFrameCount = TimelineEngine.timelineDurationFrames(for: composition)
+        let plan = try AstraEffectRenderPlanner.makePlan(
+            package: instance.package,
+            inputExtent: inputImage.extent,
+            requestedOutputBounds: inputImage.extent,
+            frame: frame,
+            compositionFrameCount: compositionFrameCount,
+            typedValues: instance.parameterOverrides
+        )
+        let dependencies = Set(plan.layerReferences.map(\.layerID))
+        if !dependencies.isEmpty {
+            _ = try EffectPackageLayerDependencyGraph.renderOrder(
+                layerIDs: Set(composition.layers.map(\.id)),
+                dependencies: [layer.id: dependencies]
+            )
+        }
+
+        let temporalProvider: EffectPackageTemporalFrameClosure?
+        if allowTemporalFrames && layer.source != .adjustment {
+            temporalProvider = EffectPackageTemporalFrameClosure { [weak self] layerID, compositionFrame in
+                guard let self, layerID == layer.id else {
+                    throw EffectPackageRenderPlanningError.missingTemporalFrame(offset: compositionFrame - frame)
+                }
+                let maximumLocalFrame = max(layer.durationFrames - 1, 0)
+                let localFrame = min(max(compositionFrame - layer.startFrame, 0), maximumLocalFrame)
+                guard let temporalImage = await self.image(
+                    for: layer,
+                    localFrame: localFrame,
+                    composition: composition,
+                    project: project,
+                    repository: repository,
+                    cache: cache,
+                    depth: depth,
+                    requestID: requestID,
+                    renderScale: renderScale,
+                    usePrecompositionCache: usePrecompositionCache,
+                    isRealTimePlayback: isRealTimePlayback,
+                    textureQuality: textureQuality,
+                    usePreviewProxies: usePreviewProxies
+                ), let converted = self.coreImage(from: temporalImage) else {
+                    throw EffectPackageRenderPlanningError.missingTemporalFrame(offset: compositionFrame - frame)
+                }
+                return converted
+            }
+        } else {
+            temporalProvider = nil
+        }
+
+        let layerProvider = EffectPackageLayerReferenceClosure { [weak self] layerID, compositionFrame in
+            guard let self else {
+                throw EffectPackageRenderPlanningError.missingLayerDependency(layerID)
+            }
+            return try await self.renderLayerReferenceImage(
+                layerID: layerID,
+                atFrame: compositionFrame,
+                composition: composition,
+                project: project,
+                repository: repository,
+                cache: cache,
+                depth: depth,
+                requestID: requestID,
+                renderScale: renderScale,
+                usePrecompositionCache: usePrecompositionCache,
+                isRealTimePlayback: isRealTimePlayback,
+                textureQuality: textureQuality,
+                usePreviewProxies: usePreviewProxies,
+                session: session
+            )
+        }
+
+        let resolved = try await EffectPackageRenderHost.resolveInputs(
+            for: plan,
+            temporalLayerID: layer.id,
+            currentFrame: frame,
+            projectID: project.id,
+            compositionID: composition.id,
+            compositionRevision: composition.revision,
+            outputSize: inputImage.extent.size,
+            temporalCache: effectTemporalFrameCache,
+            temporalProvider: temporalProvider,
+            layerProvider: layerProvider
+        )
+        return AstraEffectInstance(
+            package: instance.package,
+            parameterOverrides: instance.parameterOverrides,
+            temporalFrames: resolved.temporalFrames,
+            layerInputs: resolved.layerInputs,
+            frame: frame,
+            compositionFrameCount: compositionFrameCount
+        )
+    }
 
     private func migratedPackage(for package: CompiledEffectPackage) throws -> AstraCompiledEffectPackage {
         packageCacheLock.lock()
@@ -1371,43 +1538,82 @@ final class TimelineFrameCompositor {
         return result
     }
 
+    private func installedAstraPackageSnapshot() -> [String: AstraCompiledEffectPackage] {
+        packageCacheLock.lock()
+        let cached = installedAstraPackagesForCache
+        packageCacheLock.unlock()
+        if let cached { return cached }
+
+        let service = AstraEffectPackageArchiveService()
+        if let resourceURL = Bundle.main.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true) {
+            _ = try? service.installBundledPackages(from: resourceURL)
+        }
+        let loaded = (try? service.installedPackages()) ?? []
+        let packages = Dictionary(uniqueKeysWithValues: loaded.map { ($0.manifest.id, $0) })
+        packageCacheLock.lock()
+        if installedAstraPackagesForCache == nil { installedAstraPackagesForCache = packages }
+        let result = installedAstraPackagesForCache ?? packages
+        packageCacheLock.unlock()
+        return result
+    }
+
+    private func bundledAstraPackageSnapshot() -> [String: AstraCompiledEffectPackage] {
+        installedAstraPackageSnapshot()
+    }
+
     private func packageContractSignature(for composition: TimelineComposition) -> String {
         let installedReferences = composition.layers.flatMap { $0.packageEffects ?? [] }
         let builtInEffects = composition.layers.flatMap { ($0.effects ?? []).filter(\.isEnabled) }
         guard !installedReferences.isEmpty || !builtInEffects.isEmpty else { return "" }
 
-        let installed = installedReferences.isEmpty ? [:] : installedPackageSnapshot()
-        let bundled = builtInEffects.isEmpty ? [:] : bundledPackageSnapshot()
+        let installedAstra = installedReferences.isEmpty ? [:] : installedAstraPackageSnapshot()
+        let installedLegacy = installedReferences.isEmpty ? [:] : installedPackageSnapshot()
+        let bundled = builtInEffects.isEmpty ? [:] : bundledAstraPackageSnapshot()
         var descriptors: [String] = []
 
         for layer in composition.layers {
             for reference in layer.packageEffects ?? [] {
-                guard let package = installed[reference.packageID] else {
+                let normalizedID = AstraEffectParameterValueBridge.normalizedPackageID(reference.packageID)
+                if let package = installedAstra[normalizedID] {
+                    let manifest = package.manifest
+                    let offsets = (manifest.temporal?.frameOffsets ?? []).sorted().map(String.init).joined(separator: ",")
+                    let inputs = (manifest.layerInputs ?? []).map { "\($0.key):\($0.required)" }.joined(separator: ",")
+                    descriptors.append([
+                        "installed-astra", layer.id.uuidString, normalizedID, reference.packageVersion,
+                        manifest.version, package.shaderSHA256 ?? "",
+                        String(manifest.inputPadding ?? 0), String(manifest.outputExpansion ?? 0),
+                        String(manifest.requiresFullFrame == true), offsets, inputs
+                    ].joined(separator: ":"))
+                } else if let package = installedLegacy[reference.packageID] {
+                    let contract = package.manifest.rendering ?? EffectPackageRenderContract()
+                    let offsets = contract.temporalFrameOffsets.sorted().map(String.init).joined(separator: ",")
+                    let inputs = contract.layerInputs.map { "\($0.key):\($0.required)" }.joined(separator: ",")
+                    descriptors.append([
+                        "installed-legacy", layer.id.uuidString, reference.packageID, reference.packageVersion,
+                        package.manifest.version, package.shaderDigest,
+                        String(contract.inputPadding), String(contract.outputExpansion), String(contract.requiresFullFrame == true), offsets, inputs
+                    ].joined(separator: ":"))
+                } else {
                     descriptors.append("installed:\(layer.id):\(reference.packageID):\(reference.packageVersion):unavailable")
-                    continue
                 }
-                let contract = package.manifest.rendering ?? EffectPackageRenderContract()
-                let offsets = contract.temporalFrameOffsets.sorted().map(String.init).joined(separator: ",")
-                let inputs = contract.layerInputs.map { "\($0.key):\($0.required)" }.joined(separator: ",")
-                descriptors.append([
-                    "installed", layer.id.uuidString, reference.packageID, reference.packageVersion,
-                    package.manifest.version, package.shaderDigest,
-                    String(contract.inputPadding), String(contract.outputExpansion), String(contract.requiresFullFrame == true), offsets, inputs
-                ].joined(separator: ":"))
             }
             for effect in (layer.effects ?? []).filter(\.isEnabled) {
-                let packageID = effect.kind.builtInPackageID
+                let packageID = effect.kind.builtInPackageID.replacingOccurrences(
+                    of: "com.aether.",
+                    with: "com.astra."
+                )
                 guard let package = bundled[packageID] else {
                     descriptors.append("builtin:\(layer.id):\(packageID):unavailable")
                     continue
                 }
-                let contract = package.manifest.rendering ?? EffectPackageRenderContract()
-                let offsets = contract.temporalFrameOffsets.sorted().map(String.init).joined(separator: ",")
-                let inputs = contract.layerInputs.map { "\($0.key):\($0.required)" }.joined(separator: ",")
+                let manifest = package.manifest
+                let offsets = (manifest.temporal?.frameOffsets ?? []).sorted().map(String.init).joined(separator: ",")
+                let inputs = (manifest.layerInputs ?? []).map { "\($0.key):\($0.required)" }.joined(separator: ",")
                 descriptors.append([
                     "builtin", layer.id.uuidString, packageID,
-                    package.manifest.version, package.shaderDigest,
-                    String(contract.inputPadding), String(contract.outputExpansion), offsets, inputs
+                    manifest.version, package.shaderSHA256 ?? "",
+                    String(manifest.inputPadding ?? 0), String(manifest.outputExpansion ?? 0),
+                    String(manifest.requiresFullFrame == true), offsets, inputs
                 ].joined(separator: ":"))
             }
         }

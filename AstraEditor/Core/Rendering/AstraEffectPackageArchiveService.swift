@@ -70,7 +70,9 @@ final class AstraEffectPackageArchiveService {
             }
             throw EffectPackageError.fileOperation(error.localizedDescription)
         }
-        return try compile(at: destination)
+        let installed = try compile(at: destination)
+        NotificationCenter.default.post(name: .astraEffectPackagesDidChange, object: nil)
+        return installed
     }
 
     func compile(at packageURL: URL) throws -> AstraCompiledEffectPackage {
@@ -188,6 +190,7 @@ final class AstraEffectPackageArchiveService {
             }
         }
 
+        NotificationCenter.default.post(name: .astraEffectPackagesDidChange, object: nil)
         return try installedPackages()
     }
 
@@ -209,6 +212,7 @@ final class AstraEffectPackageArchiveService {
             }
         }
         try fileManager.removeItem(at: destination)
+        NotificationCenter.default.post(name: .astraEffectPackagesDidChange, object: nil)
     }
 
     private func extractArchive(_ archiveURL: URL, to destination: URL) throws {
@@ -291,7 +295,12 @@ final class AstraEffectPackageArchiveService {
         for resource in referencedResources {
             let resourceURL = packageURL.appendingPathComponent(resource)
             let limit = resource == manifest.previewFile ? Self.maximumPreviewBytes : Self.maximumExpandedBytes
-            _ = try readRegularFile(resourceURL, maximumBytes: limit)
+            let resourceData = try readRegularFile(resourceURL, maximumBytes: limit)
+            if AstraEffectParameterPacker.flatten(manifest.parameters).contains(where: {
+                $0.type == .lut && $0.lutFile == resource
+            }) {
+                _ = try AstraCubeLUT.parse(data: resourceData)
+            }
         }
 
         if manifest.packageKind == .look {

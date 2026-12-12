@@ -28,15 +28,15 @@ Time Displacement is not represented by this discrete temporal array. Posterize 
 
 ## Implementation status
 
-The typed schema and pure manifest validation are implemented. The Astra effect archive service safely extracts .astraeffect ZIP packages, validates package resources, resolves Look dependencies, and compiles every declared Metal kernel. Validation enforces ordered intermediate targets, a target-free final pass, sorted signed temporal offsets, action-only buttons, nested groups, ABI-native typed values, scalar default ranges, and ordered Look tool chains. Ordered multi-pass command encoding, temporal and layer texture binding, and renderer-graph integration are implemented. All 24 bundled effect packages are stored directly as native `.astraeffect` directories with `manifest.json` and `shader.metal`, and are compiled from those assets without the runtime legacy migration adapter. Native external-package management UI, full Look rendering, LUT resource binding, archive adversarial tests, and pixel-parity tests remain separate implementation and verification gates. This document does not claim those systems are complete.
+The native ABI v1 schema, archive validation, atomic installation, multi-pass Metal execution, temporal and layer bindings, and native bundled package conversion are implemented. The 24 bundled effects are stored as `.astraeffect` directories and compiled directly from `manifest.json` and `shader.metal`; bundled rendering does not use the legacy migration adapter.
 
+The Effects panel includes a native package manager for importing, updating by package ID, inspecting, and removing external `.astraeffect` packages. Bundled packages are protected from removal. Imported effect and Look packages can be added to the selected layer. Look packages resolve enabled tools in manifest order, preserve per-tool parameter overrides, and expand each tool into the normal effect execution path so its temporal and layer dependencies are planned independently.
 
-## Runtime integration update
+3D LUT resources use validated `.cube` files. The loader validates 3D dimensions and domain metadata, creates cached `rgba16Float` 3D textures, binds up to eight LUTs at texture indices 74 through 81, and provides domain metadata through buffer index 3. The LUT parameter retains its original parameter-record slot.
 
-The renderer now accepts Astra ABI v1 effect nodes and executes the manifest's ordered pass list through a dedicated Metal executor. Intermediate textures are allocated at each pass scale; temporal frames and layer references are bound through the established texture slots and execution-context layout. Bundled built-in effects are loaded from their native ABI v1 package assets and compiled directly with their declared Astra entry points. No in-memory conversion of bundled legacy packages is performed.
+The test suite includes native package compilation checks, Look-chain ordering and override tests, LUT parser/texture/parameter-packing tests, and GPU pixel comparisons between the previous package renderer and the new Astra renderer for all 24 bundled effects. The pixel comparison allows a maximum per-channel difference of two 8-bit levels. The test is skipped when the test host has no Metal device.
 
-The migration adapter currently maps the existing v2 parameter value types to the v1 typed schema and preserves the established Metal record layout with the v1 header. Advanced v1 resource types such as LUT texture sampling still require a dedicated resource binding implementation. Bundled-effect migration tests must pass before this compatibility route is considered complete.
-
+The legacy adapter remains only as a compatibility route for previously installed user `.aethereffect` packages and existing project references. It is not used to load or render bundled packages. New external packages must use `.astraeffect`.
 
 ## ABI v1 execution context
 

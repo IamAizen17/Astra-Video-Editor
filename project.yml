@@ -59,6 +59,9 @@ targets:
       - path: AstraEffects
         type: folder
         buildPhase: resources
+      - path: AstraEditorTests/Fixtures/LegacyEffects
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: AstraEditor
 schemes:

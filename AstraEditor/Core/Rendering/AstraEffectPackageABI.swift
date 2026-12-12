@@ -128,6 +128,12 @@ struct AstraEffectLookTool: Codable, Equatable, Identifiable {
     let parameters: [String: AstraEffectParameterValue]
 }
 
+struct AstraEffectParameterVisibilityCondition: Codable, Equatable {
+    let parameter: String
+    let equals: String?
+    let isEnabled: Bool?
+}
+
 struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
     let key: String
     let title: String
@@ -145,16 +151,63 @@ struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
     let enableToggle: Bool?
     let curveInterpolation: AstraEffectCurveInterpolation?
     let lutFile: String?
+    let group: String?
+    let visibleWhen: AstraEffectParameterVisibilityCondition?
 
     var id: String { key }
     var isContainer: Bool { type == .group }
+
+    init(
+        key: String,
+        title: String,
+        type: AstraEffectParameterKind,
+        defaultValue: AstraEffectParameterValue?,
+        minimum: Double?,
+        maximum: Double?,
+        step: Double?,
+        unit: String?,
+        animatable: Bool?,
+        interpolation: TimelineInterpolation?,
+        options: [EffectPackageOption]?,
+        children: [AstraEffectParameterDefinition]?,
+        collapsedByDefault: Bool?,
+        enableToggle: Bool?,
+        curveInterpolation: AstraEffectCurveInterpolation?,
+        lutFile: String?,
+        group: String? = nil,
+        visibleWhen: AstraEffectParameterVisibilityCondition? = nil
+    ) {
+        self.key = key
+        self.title = title
+        self.type = type
+        self.defaultValue = defaultValue
+        self.minimum = minimum
+        self.maximum = maximum
+        self.step = step
+        self.unit = unit
+        self.animatable = animatable
+        self.interpolation = interpolation
+        self.options = options
+        self.children = children
+        self.collapsedByDefault = collapsedByDefault
+        self.enableToggle = enableToggle
+        self.curveInterpolation = curveInterpolation
+        self.lutFile = lutFile
+        self.group = group
+        self.visibleWhen = visibleWhen
+    }
 
     func validate(depth: Int = 0, seenKeys: inout Set<String>) throws {
         guard depth <= 8,
               key.range(of: "^[A-Za-z][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil,
               seenKeys.insert(key).inserted,
               !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              title.count <= 80 else {
+              title.count <= 80,
+              group == nil || (!group!.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && group!.count <= 80),
+              visibleWhen == nil || (
+                  visibleWhen!.parameter.range(of: "^[A-Za-z][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil
+                  && ((visibleWhen!.equals == nil) != (visibleWhen!.isEnabled == nil))
+              ) else {
             throw EffectPackageError.invalidPackage("Effect parameter identity, nesting depth or title is invalid.")
         }
 
@@ -240,6 +293,7 @@ struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
             guard defaultValue.validated(for: .gradientCurve), curveInterpolation != nil else { throw invalidValue() }
         case .lut:
             guard let lutFile, Self.isSafeRelativeResourcePath(lutFile),
+                  lutFile.lowercased().hasSuffix(".cube"),
                   defaultValue.validated(for: .lut), defaultValue.string == lutFile else { throw invalidValue() }
         case .qualifier:
             guard defaultValue.validated(for: .qualifier) else { throw invalidValue() }
@@ -356,6 +410,14 @@ struct AstraEffectPackageManifest: Codable, Equatable {
             throw EffectPackageError.invalidPackage("Render bounds or layer input declarations are invalid.")
         }
         try temporal?.validate()
+        let flattenedParameters = Self.flatten(parameters)
+        let declaredKeys = Set(flattenedParameters.map(\.key))
+        guard flattenedParameters.filter({ $0.type == .lut }).count <= AstraEffectLUTBinding.maximumResources,
+              flattenedParameters.allSatisfy({ parameter in
+                  parameter.visibleWhen.map { declaredKeys.contains($0.parameter) } ?? true
+              }) else {
+            throw EffectPackageError.invalidPackage("LUT resource count or parameter visibility references are invalid.")
+        }
         let declaredLayerKeys = Set((layerInputs ?? []).map(\.key))
         let parameterLayerKeys = Set(Self.flatten(parameters).filter { $0.type == .layer }.map(\.key))
         guard declaredLayerKeys == parameterLayerKeys else {

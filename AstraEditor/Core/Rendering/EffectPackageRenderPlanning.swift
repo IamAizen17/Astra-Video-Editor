@@ -190,6 +190,117 @@ enum EffectPackageRenderPlanner {
     }
 }
 
+enum AstraEffectRenderPlanner {
+    static func makePlan(
+        package: AstraCompiledEffectPackage,
+        inputExtent: CGRect,
+        requestedOutputBounds: CGRect,
+        frame: Int,
+        compositionFrameCount: Int,
+        typedValues: [String: AstraEffectParameterValue]
+    ) throws -> EffectPackageRenderPlan {
+        let manifest = package.manifest
+        guard isFiniteNonEmpty(inputExtent), isFiniteNonEmpty(requestedOutputBounds) else {
+            throw EffectPackageRenderPlanningError.invalidExtent
+        }
+        guard compositionFrameCount > 0, frame >= 0, frame < compositionFrameCount else {
+            throw EffectPackageRenderPlanningError.invalidFrame
+        }
+
+        let outputBounds = requestedOutputBounds.integral.insetBy(
+            dx: -CGFloat(manifest.outputExpansion ?? 0),
+            dy: -CGFloat(manifest.outputExpansion ?? 0)
+        )
+        let requiredInput = outputBounds.insetBy(
+            dx: -CGFloat(manifest.inputPadding ?? 0),
+            dy: -CGFloat(manifest.inputPadding ?? 0)
+        ).integral
+        let inputRegion = manifest.requiresFullFrame == true
+            ? inputExtent.integral
+            : requiredInput.intersection(inputExtent.integral)
+        guard isFiniteNonEmpty(outputBounds), isFiniteNonEmpty(inputRegion) else {
+            throw EffectPackageRenderPlanningError.invalidExtent
+        }
+
+        let temporalFrames = (manifest.temporal?.frameOffsets ?? []).sorted().map { offset -> EffectPackageTemporalFrameRequest in
+            let (unboundedFrame, overflow) = frame.addingReportingOverflow(offset)
+            let resolvedFrame = overflow
+                ? (offset < 0 ? 0 : compositionFrameCount - 1)
+                : min(max(unboundedFrame, 0), compositionFrameCount - 1)
+            return EffectPackageTemporalFrameRequest(offset: offset, compositionFrame: resolvedFrame)
+        }
+
+        let definitions = AstraEffectParameterPacker.flatten(manifest.parameters)
+        let layerDefinitions = Dictionary(uniqueKeysWithValues: definitions.filter { $0.type == .layer }.map { ($0.key, $0) })
+        let declaredInputs = Dictionary(uniqueKeysWithValues: (manifest.layerInputs ?? []).map { ($0.key, $0) })
+        guard Set(layerDefinitions.keys) == Set(declaredInputs.keys) else {
+            throw EffectPackageRenderPlanningError.undeclaredLayerReference(
+                key: Set(layerDefinitions.keys).symmetricDifference(Set(declaredInputs.keys)).sorted().first ?? "unknown"
+            )
+        }
+
+        var layerReferences: [EffectPackageLayerReference] = []
+        for input in (manifest.layerInputs ?? []).sorted(by: { $0.key < $1.key }) {
+            let value = typedValues[input.key] ?? layerDefinitions[input.key]?.defaultValue
+            guard let value, value.validated(for: .layer) else {
+                if input.required {
+                    throw EffectPackageRenderPlanningError.missingLayerReference(key: input.key)
+                }
+                continue
+            }
+            guard let rawID = value.string, !rawID.isEmpty else {
+                if input.required {
+                    throw EffectPackageRenderPlanningError.missingLayerReference(key: input.key)
+                }
+                continue
+            }
+            guard let layerID = UUID(uuidString: rawID) else {
+                throw EffectPackageRenderPlanningError.invalidLayerReference(key: input.key)
+            }
+            layerReferences.append(.init(parameterKey: input.key, layerID: layerID, required: input.required))
+        }
+
+        let identity = [
+            manifest.id,
+            manifest.version,
+            package.shaderSHA256 ?? "",
+            rectIdentity(inputExtent.integral),
+            rectIdentity(inputRegion),
+            rectIdentity(outputBounds),
+            String(frame),
+            temporalFrames.map { "\($0.offset):\($0.compositionFrame)" }.joined(separator: ","),
+            layerReferences.map { "\($0.parameterKey):\($0.layerID.uuidString)" }.joined(separator: ",")
+        ].joined(separator: "|")
+        return EffectPackageRenderPlan(
+            inputRegion: inputRegion,
+            outputBounds: outputBounds,
+            sourceExtent: inputExtent.integral,
+            temporalFrames: temporalFrames,
+            layerReferences: layerReferences,
+            cacheIdentity: stableDigest(identity)
+        )
+    }
+
+    private static func isFiniteNonEmpty(_ rect: CGRect) -> Bool {
+        !rect.isNull && !rect.isInfinite &&
+        rect.origin.x.isFinite && rect.origin.y.isFinite &&
+        rect.width.isFinite && rect.height.isFinite &&
+        rect.width > 0 && rect.height > 0
+    }
+
+    private static func rectIdentity(_ rect: CGRect) -> String {
+        [rect.origin.x, rect.origin.y, rect.width, rect.height]
+            .map { String(format: "%.3f", Double($0)) }
+            .joined(separator: ",")
+    }
+
+    private static func stableDigest(_ value: String) -> String {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in value.utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        return String(hash, radix: 16)
+    }
+}
+
 enum EffectPackageLayerDependencyGraph {
     static func renderOrder(
         layerIDs: Set<UUID>,

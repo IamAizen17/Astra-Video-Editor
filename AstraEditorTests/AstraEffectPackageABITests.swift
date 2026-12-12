@@ -1,5 +1,7 @@
 import XCTest
 import Metal
+import CoreGraphics
+import UIKit
 import Metal
 @testable import AstraEditor
 
@@ -154,6 +156,262 @@ final class AstraEffectPackageABITests: XCTestCase {
         XCTAssertEqual(Set(compiled.functions.keys), Set(["horizontal", "vertical"]))
         XCTAssertNotNil(compiled.library)
         XCTAssertNotNil(compiled.shaderSHA256)
+    }
+
+    func testLookChainResolvesEnabledToolsInManifestOrderAndPreservesOverrides() throws {
+        let amount = AstraEffectParameterDefinition(
+            key: "amount", title: "Amount", type: .float,
+            defaultValue: .float(0.25), minimum: 0, maximum: 1, step: 0.01,
+            unit: nil, animatable: true, interpolation: nil, options: nil,
+            children: nil, collapsedByDefault: nil, enableToggle: nil,
+            curveInterpolation: nil, lutFile: nil
+        )
+        func effectPackage(_ id: String) -> AstraCompiledEffectPackage {
+            let manifest = AstraEffectPackageManifest(
+                schemaVersion: 1, shaderContractVersion: 1, packageKind: .effect,
+                id: id, name: id, category: "Test", version: "1.0.0",
+                description: "", shaderFile: "shader.metal", previewFile: nil,
+                passes: [.init(id: "main", entryPoint: "astra_main", scale: 1)],
+                temporal: nil, parameters: [amount], lookTools: nil
+            )
+            return AstraCompiledEffectPackage(
+                manifest: manifest,
+                packageURL: URL(fileURLWithPath: "/tmp/\(id).astraeffect", isDirectory: true),
+                library: nil,
+                functions: [:],
+                shaderSHA256: nil
+            )
+        }
+
+        let first = effectPackage("com.astra.test.first")
+        let disabled = effectPackage("com.astra.test.disabled")
+        let last = effectPackage("com.astra.test.last")
+        let lookManifest = AstraEffectPackageManifest(
+            schemaVersion: 1, shaderContractVersion: 1, packageKind: .look,
+            id: "com.astra.test.look", name: "Test Look", category: "Looks",
+            version: "1.0.0", description: "", shaderFile: nil,
+            previewFile: nil, passes: [], temporal: nil, parameters: [],
+            lookTools: [
+                .init(id: "first", packageID: first.manifest.id, enabled: true, parameters: ["amount": .float(0.4)]),
+                .init(id: "disabled", packageID: disabled.manifest.id, enabled: false, parameters: [:]),
+                .init(id: "last", packageID: last.manifest.id, enabled: true, parameters: ["amount": .float(0.8)])
+            ]
+        )
+        let look = AstraCompiledEffectPackage(
+            manifest: lookManifest,
+            packageURL: URL(fileURLWithPath: "/tmp/look.astraeffect", isDirectory: true),
+            library: nil,
+            functions: [:],
+            shaderSHA256: nil
+        )
+        let instance = AstraEffectInstance(package: look, frame: 7, compositionFrameCount: 20)
+
+        let chain = try AstraEffectLookChainResolver.resolve(
+            instance,
+            availablePackages: [first, disabled, last]
+        )
+
+        XCTAssertEqual(chain.map { $0.package.manifest.id }, [first.manifest.id, last.manifest.id])
+        XCTAssertEqual(chain.map { $0.parameterOverrides["amount"]?.components?.first }, [0.4, 0.8])
+        XCTAssertTrue(chain.allSatisfy { $0.frame == 7 && $0.compositionFrameCount == 20 })
+    }
+
+    func testCubeLUTParserPreservesDomainAndRejectsMalformedResources() throws {
+        let source = """
+        TITLE "Identity"
+        LUT_3D_SIZE 2
+        DOMAIN_MIN 0 0 0
+        DOMAIN_MAX 1 1 1
+        0 0 0
+        1 0 0
+        0 1 0
+        1 1 0
+        0 0 1
+        1 0 1
+        0 1 1
+        1 1 1
+        """
+        let lut = try AstraCubeLUT.parse(data: Data(source.utf8))
+        XCTAssertEqual(lut.size, 2)
+        XCTAssertEqual(lut.domainMin, SIMD3<Float>(0, 0, 0))
+        XCTAssertEqual(lut.domainMax, SIMD3<Float>(1, 1, 1))
+        XCTAssertEqual(lut.values.count, 8)
+        XCTAssertEqual(lut.values[1].x, 1)
+        XCTAssertEqual(lut.values[7].z, 1)
+
+        XCTAssertThrowsError(
+            try AstraCubeLUT.parse(data: Data("LUT_3D_SIZE 3\\n0 0 0".utf8))
+        )
+        XCTAssertThrowsError(
+            try AstraCubeLUT.parse(data: Data("LUT_1D_SIZE 2\\n0 0 0\\n1 1 1".utf8))
+        )
+    }
+
+    func testLUTParameterKeepsItsShaderRecordAndDeclaresItsResource() throws {
+        let parameter = AstraEffectParameterDefinition(
+            key: "lookup", title: "Lookup", type: .lut,
+            defaultValue: .lut("identity.cube"), minimum: nil, maximum: nil,
+            step: nil, unit: nil, animatable: false, interpolation: nil,
+            options: nil, children: nil, collapsedByDefault: nil, enableToggle: nil,
+            curveInterpolation: nil, lutFile: "identity.cube"
+        )
+        let manifest = AstraEffectPackageManifest(
+            schemaVersion: 1, shaderContractVersion: 1, packageKind: .effect,
+            id: "com.astra.test.lut", name: "LUT Test", category: "Test",
+            version: "1.0.0", description: "", shaderFile: "shader.metal",
+            previewFile: nil,
+            passes: [.init(id: "main", entryPoint: "astra_main", scale: 1)],
+            temporal: nil, parameters: [parameter], lookTools: nil
+        )
+        XCTAssertNoThrow(try manifest.validate())
+        let payload = try AstraEffectParameterPacker.pack(
+            manifest: manifest,
+            overrides: [:],
+            layerInputIndices: [:]
+        )
+        XCTAssertGreaterThan(payload.records.count, 8)
+    }
+
+    func testCubeLUTCreatesThreeDimensionalMetalTexture() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("Metal is unavailable on this simulator.")
+        }
+        let source = """
+        LUT_3D_SIZE 2
+        0 0 0
+        1 0 0
+        0 1 0
+        1 1 0
+        0 0 1
+        1 0 1
+        0 1 1
+        1 1 1
+        """
+        let lut = try AstraCubeLUT.parse(data: Data(source.utf8))
+        let texture = try lut.makeTexture(device: device)
+        XCTAssertEqual(texture.textureType, .type3D)
+        XCTAssertEqual(texture.pixelFormat, .rgba16Float)
+        XCTAssertEqual(texture.width, 2)
+        XCTAssertEqual(texture.height, 2)
+        XCTAssertEqual(texture.depth, 2)
+    }
+
+    func testBundledEffectsMatchLegacyPixelOutput() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("Metal is unavailable on this simulator.")
+        }
+        let bundle = Bundle(for: AstraEffectPackageABITests.self)
+        let resourceRoot = try XCTUnwrap(bundle.resourceURL)
+        let legacyRoot = resourceRoot.appendingPathComponent("LegacyEffects", isDirectory: true)
+        let nativeRoot = resourceRoot.appendingPathComponent("AstraEffects", isDirectory: true)
+        let legacyURLs = try FileManager.default.contentsOfDirectory(
+            at: legacyRoot,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ).filter { $0.pathExtension == "aethereffect" }
+        XCTAssertEqual(legacyURLs.count, 24)
+
+        let legacyService = try EffectPackageService(device: device, rootDirectory: legacyRoot)
+        let nativeService = AstraEffectPackageArchiveService()
+        let renderer = MetalEffectRenderer(device: device)
+        let source = try makeParityInputImage()
+
+        for legacyURL in legacyURLs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let name = legacyURL.deletingPathExtension().lastPathComponent
+            let nativeURL = nativeRoot.appendingPathComponent("\(name).astraeffect", isDirectory: true)
+            let legacyPackage = try legacyService.compile(at: legacyURL)
+            let nativePackage = try nativeService.compile(at: nativeURL)
+            let legacyNode = PackageEffectNode(
+                package: legacyPackage,
+                parameterOverrides: [:],
+                typedParameterOverrides: [:],
+                renderPlan: nil,
+                resolvedInputs: nil
+            )
+            let legacyOutput = try XCTUnwrap(renderer.renderThrowing(
+                image: source,
+                effects: [],
+                packageEffects: [legacyNode],
+                backend: .gpu
+            ), "Legacy renderer returned no output for \(name).")
+            let nativeOutput = try XCTUnwrap(renderer.renderThrowing(
+                image: source,
+                effects: [],
+                astraPackageEffects: [
+                    AstraEffectInstance(package: nativePackage, frame: 0, compositionFrameCount: 1)
+                ],
+                backend: .gpu
+            ), "Astra renderer returned no output for \(name).")
+
+            let legacyPixels = try parityPixels(legacyOutput)
+            let nativePixels = try parityPixels(nativeOutput)
+            XCTAssertEqual(legacyPixels.width, nativePixels.width, "Width mismatch for \(name).")
+            XCTAssertEqual(legacyPixels.height, nativePixels.height, "Height mismatch for \(name).")
+            let maximumDelta = zip(legacyPixels.bytes, nativePixels.bytes)
+                .map { abs(Int($0) - Int($1)) }
+                .max() ?? 0
+            XCTAssertLessThanOrEqual(maximumDelta, 2, "Pixel parity failed for \(name): maximum channel delta was \(maximumDelta).")
+        }
+    }
+
+    private func makeParityInputImage() throws -> UIImage {
+        let width = 48
+        let height = 32
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let offset = (y * width + x) * 4
+                pixels[offset] = UInt8(x * 255 / (width - 1))
+                pixels[offset + 1] = UInt8(y * 255 / (height - 1))
+                pixels[offset + 2] = UInt8((x + y) * 255 / (width + height - 2))
+                pixels[offset + 3] = 255
+            }
+        }
+        let data = Data(pixels) as CFData
+        guard let provider = CGDataProvider(data: data),
+              let image = CGImage(
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: false,
+                intent: .defaultIntent
+              ) else {
+            throw NSError(domain: "AstraEffectParity", code: 1)
+        }
+        return UIImage(cgImage: image)
+    }
+
+    private func parityPixels(_ image: UIImage) throws -> (width: Int, height: Int, bytes: [UInt8]) {
+        guard let cgImage = image.cgImage else {
+            throw NSError(domain: "AstraEffectParity", code: 2)
+        }
+        let width = cgImage.width
+        let height = cgImage.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let rendered = bytes.withUnsafeMutableBytes { rawBuffer -> Bool in
+            guard let context = CGContext(
+                data: rawBuffer.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else {
+                return false
+            }
+            context.interpolationQuality = .none
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard rendered else { throw NSError(domain: "AstraEffectParity", code: 3) }
+        return (width, height, bytes)
     }
 
     func testEveryBundledAstraEffectIsNativeAndCompilesWithoutRuntimeMigration() throws {
