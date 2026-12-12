@@ -1,0 +1,256 @@
+import CryptoKit
+import Foundation
+import Metal
+import ZIPFoundation
+
+struct AstraCompiledEffectPackage {
+    let manifest: AstraEffectPackageManifest
+    let packageURL: URL
+    let library: MTLLibrary?
+    let functions: [String: MTLFunction]
+    let shaderSHA256: String?
+}
+
+final class AstraEffectPackageArchiveService {
+    static let maximumArchiveBytes: Int64 = 16 * 1_024 * 1_024
+    static let maximumExpandedBytes: Int64 = 64 * 1_024 * 1_024
+    static let maximumEntries = 128
+    static let maximumManifestBytes: Int64 = 256 * 1_024
+    static let maximumShaderBytes: Int64 = 64 * 1_024
+    static let maximumPreviewBytes: Int64 = 4 * 1_024 * 1_024
+
+    private let fileManager: FileManager
+    private let rootDirectory: URL
+
+    init(rootDirectory: URL? = nil, fileManager: FileManager = .default) {
+        self.fileManager = fileManager
+        self.rootDirectory = rootDirectory ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+            .appendingPathComponent("Library/Application Support/Astra/EffectPackages", isDirectory: true)
+    }
+
+    func install(from archiveURL: URL, replacingExisting: Bool = false) throws -> AstraCompiledEffectPackage {
+        guard archiveURL.pathExtension.lowercased() == "astraeffect" else {
+            throw EffectPackageError.invalidPackage("The package archive must use the .astraeffect extension.")
+        }
+        let attributes = try fileManager.attributesOfItem(atPath: archiveURL.path)
+        guard (attributes[.type] as? FileAttributeType) == .typeRegular,
+              let archiveBytes = (attributes[.size] as? NSNumber)?.int64Value,
+              archiveBytes > 0, archiveBytes <= Self.maximumArchiveBytes else {
+            throw EffectPackageError.invalidPackage("The package archive is empty, not a regular file, or exceeds the 16 MiB compressed limit.")
+        }
+
+        try fileManager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+        let stagingURL = rootDirectory.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: stagingURL, withIntermediateDirectories: false)
+        defer { try? fileManager.removeItem(at: stagingURL) }
+
+        try extractArchive(archiveURL, to: stagingURL)
+        let stagedPackage = try compileDirectory(stagingURL)
+        let destination = rootDirectory.appendingPathComponent(stagedPackage.manifest.id + ".astraeffect", isDirectory: true)
+        let backup = rootDirectory.appendingPathComponent(".backup-\(UUID().uuidString)", isDirectory: true)
+
+        if fileManager.fileExists(atPath: destination.path) && !replacingExisting {
+            throw EffectPackageError.packageAlreadyInstalled(stagedPackage.manifest.id)
+        }
+
+        var movedExisting = false
+        if fileManager.fileExists(atPath: destination.path) {
+            try fileManager.moveItem(at: destination, to: backup)
+            movedExisting = true
+        }
+
+        do {
+            try fileManager.moveItem(at: stagingURL, to: destination)
+            if movedExisting { try? fileManager.removeItem(at: backup) }
+        } catch {
+            if movedExisting, !fileManager.fileExists(atPath: destination.path) {
+                try? fileManager.moveItem(at: backup, to: destination)
+            }
+            throw EffectPackageError.fileOperation(error.localizedDescription)
+        }
+        return try compile(at: destination)
+    }
+
+    func compile(at packageURL: URL) throws -> AstraCompiledEffectPackage {
+        var isDirectory: ObjCBool = false
+        guard packageURL.pathExtension.lowercased() == "astraeffect",
+              fileManager.fileExists(atPath: packageURL.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            throw EffectPackageError.invalidPackage("Installed Astra effects must be extracted .astraeffect package directories.")
+        }
+        return try compileDirectory(packageURL)
+    }
+
+    func installedPackages() throws -> [AstraCompiledEffectPackage] {
+        guard fileManager.fileExists(atPath: rootDirectory.path) else { return [] }
+        let urls = try fileManager.contentsOfDirectory(
+            at: rootDirectory,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )
+        return try urls
+            .filter { $0.pathExtension.lowercased() == "astraeffect" }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            .map { try compile(at: $0) }
+    }
+
+    func remove(packageID: String) throws {
+        guard packageID.range(of: "^[a-z0-9]+(?:[.-][a-z0-9]+)*$", options: .regularExpression) != nil else {
+            throw EffectPackageError.invalidPackage("The package identifier is invalid.")
+        }
+        let destination = rootDirectory.appendingPathComponent(packageID + ".astraeffect", isDirectory: true)
+        guard fileManager.fileExists(atPath: destination.path) else {
+            throw EffectPackageError.packageUnavailable(packageID)
+        }
+        try fileManager.removeItem(at: destination)
+    }
+
+    private func extractArchive(_ archiveURL: URL, to destination: URL) throws {
+        let archive: Archive
+        do {
+            archive = try Archive(url: archiveURL, accessMode: .read)
+        } catch {
+            throw EffectPackageError.invalidPackage("The .astraeffect archive is not a readable ZIP file: \(error.localizedDescription)")
+        }
+
+        let entries = Array(archive)
+        guard !entries.isEmpty, entries.count <= Self.maximumEntries else {
+            throw EffectPackageError.invalidPackage("The package must contain between 1 and \(Self.maximumEntries) entries.")
+        }
+
+        var paths = Set<String>()
+        var expandedBytes: Int64 = 0
+        for entry in entries {
+            let path = entry.path
+            guard Self.isSafeArchivePath(path), paths.insert(path).inserted else {
+                throw EffectPackageError.invalidPackage("The archive contains a duplicate or unsafe resource path.")
+            }
+            guard entry.type == .file || entry.type == .directory else {
+                throw EffectPackageError.invalidPackage("Symbolic links and special ZIP entries are not allowed.")
+            }
+
+            let entryBytes = Int64(entry.uncompressedSize)
+            let (nextTotal, overflow) = expandedBytes.addingReportingOverflow(entryBytes)
+            guard !overflow, entryBytes >= 0, nextTotal <= Self.maximumExpandedBytes else {
+                throw EffectPackageError.invalidPackage("The expanded package exceeds the 64 MiB safety limit.")
+            }
+            expandedBytes = nextTotal
+
+            let relativePath = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let outputURL = destination.appendingPathComponent(relativePath, isDirectory: entry.type == .directory).standardizedFileURL
+            let rootPath = destination.standardizedFileURL.path + "/"
+            guard outputURL.path.hasPrefix(rootPath) else {
+                throw EffectPackageError.invalidPackage("The archive contains a path outside its package directory.")
+            }
+
+            if entry.type == .directory {
+                try fileManager.createDirectory(at: outputURL, withIntermediateDirectories: true)
+            } else {
+                try fileManager.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                do {
+                    try archive.extract(entry, to: outputURL)
+                } catch {
+                    throw EffectPackageError.invalidPackage("Could not extract \(relativePath): \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    private func compileDirectory(_ packageURL: URL) throws -> AstraCompiledEffectPackage {
+        let manifestURL = packageURL.appendingPathComponent("manifest.json")
+        let manifestData = try readRegularFile(manifestURL, maximumBytes: Self.maximumManifestBytes)
+        let manifest: AstraEffectPackageManifest
+        do {
+            manifest = try JSONDecoder().decode(AstraEffectPackageManifest.self, from: manifestData)
+            try manifest.validate()
+        } catch let error as EffectPackageError {
+            throw error
+        } catch {
+            throw EffectPackageError.invalidPackage("manifest.json could not be decoded: \(error.localizedDescription)")
+        }
+
+        var referencedResources = Set<String>()
+        if let previewFile = manifest.previewFile {
+            guard Self.isSafeArchivePath(previewFile) else {
+                throw EffectPackageError.invalidPackage("The preview path is invalid.")
+            }
+            referencedResources.insert(previewFile)
+        }
+        for parameter in Self.flatten(manifest.parameters) {
+            if let lutFile = parameter.lutFile { referencedResources.insert(lutFile) }
+        }
+        for resource in referencedResources {
+            let resourceURL = packageURL.appendingPathComponent(resource)
+            let limit = resource == manifest.previewFile ? Self.maximumPreviewBytes : Self.maximumExpandedBytes
+            _ = try readRegularFile(resourceURL, maximumBytes: limit)
+        }
+
+        guard manifest.packageKind == .effect, let shaderFile = manifest.shaderFile else {
+            return AstraCompiledEffectPackage(
+                manifest: manifest,
+                packageURL: packageURL,
+                library: nil,
+                functions: [:],
+                shaderSHA256: nil
+            )
+        }
+
+        let shaderURL = packageURL.appendingPathComponent(shaderFile)
+        let shaderData = try readRegularFile(shaderURL, maximumBytes: Self.maximumShaderBytes)
+        guard let source = String(data: shaderData, encoding: .utf8), !source.isEmpty else {
+            throw EffectPackageError.invalidPackage("shader.metal must be non-empty UTF-8 source.")
+        }
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw EffectPackageError.missingMetalDevice
+        }
+
+        let library: MTLLibrary
+        do {
+            library = try device.makeLibrary(source: source, options: nil)
+        } catch {
+            throw EffectPackageError.compilationFailed(error.localizedDescription)
+        }
+
+        var functions: [String: MTLFunction] = [:]
+        for pass in manifest.passes {
+            guard let function = library.makeFunction(name: pass.entryPoint),
+                  function.functionType == .kernel else {
+                throw EffectPackageError.invalidPackage("Render pass \(pass.id) does not resolve to a Metal kernel named \(pass.entryPoint).")
+            }
+            functions[pass.id] = function
+        }
+
+        let digest = SHA256.hash(data: shaderData).map { String(format: "%02x", $0) }.joined()
+        return AstraCompiledEffectPackage(
+            manifest: manifest,
+            packageURL: packageURL,
+            library: library,
+            functions: functions,
+            shaderSHA256: digest
+        )
+    }
+
+    private func readRegularFile(_ url: URL, maximumBytes: Int64) throws -> Data {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true,
+              let fileSize = values.fileSize, fileSize > 0, Int64(fileSize) <= maximumBytes else {
+            throw EffectPackageError.invalidPackage("Required package resource is missing, unsafe, empty, or too large: \(url.lastPathComponent).")
+        }
+        return try Data(contentsOf: url, options: [.mappedIfSafe])
+    }
+
+    private static func flatten(_ parameters: [AstraEffectParameterDefinition]) -> [AstraEffectParameterDefinition] {
+        parameters.flatMap { parameter in
+            [parameter] + flatten(parameter.children ?? [])
+        }
+    }
+
+    private static func isSafeArchivePath(_ path: String) -> Bool {
+        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
+              !path.contains("\0"), path.utf8.count <= 240 else { return false }
+        let trimmed = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !trimmed.isEmpty else { return false }
+        return trimmed.split(separator: "/", omittingEmptySubsequences: false)
+            .allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
+    }
+}
