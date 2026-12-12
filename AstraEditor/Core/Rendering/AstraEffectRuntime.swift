@@ -14,6 +14,7 @@ final class AstraEffectPackageCatalogCache {
     static let shared = AstraEffectPackageCatalogCache()
     private let condition = NSCondition()
     private var cachedSnapshot: AstraEffectPackageCatalogSnapshot?
+    private var didInstallBundledPackages = false
     private var isLoading = false
     private var packageChangeObserver: NSObjectProtocol?
 
@@ -48,7 +49,14 @@ final class AstraEffectPackageCatalogCache {
                 legacyPackages = []
                 legacyDiagnostics = [error.localizedDescription]
             }
-            let astraPackages = try AstraEffectPackageArchiveService().installBundledPackages()
+            let archiveService = AstraEffectPackageArchiveService()
+            let astraPackages: [AstraCompiledEffectPackage]
+            if didInstallBundledPackages {
+                astraPackages = try archiveService.installedPackages()
+            } else {
+                astraPackages = try archiveService.installBundledPackages()
+                didInstallBundledPackages = true
+            }
             let snapshot = AstraEffectPackageCatalogSnapshot(
                 legacyPackages: legacyPackages,
                 legacyDiagnostics: legacyDiagnostics,
