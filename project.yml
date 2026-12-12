@@ -56,9 +56,8 @@ targets:
     platform: iOS
     sources:
       - path: AstraEditorTests
-      - path: AstraEffects
-        type: folder
-        buildPhase: resources
+        excludes:
+          - Fixtures/**
       - path: AstraEditorTests/Fixtures/LegacyEffects
         type: folder
         buildPhase: resources

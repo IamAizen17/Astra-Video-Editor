@@ -100,13 +100,13 @@ struct AstraCubeLUT {
     }
 
     func makeTexture(device: MTLDevice) throws -> MTLTexture {
-        let descriptor = MTLTextureDescriptor.texture3DDescriptor(
-            pixelFormat: .rgba16Float,
-            width: size,
-            height: size,
-            depth: size,
-            mipmapped: false
-        )
+        let descriptor = MTLTextureDescriptor()
+        descriptor.textureType = .type3D
+        descriptor.pixelFormat = MTLPixelFormat.rgba16Float
+        descriptor.width = size
+        descriptor.height = size
+        descriptor.depth = size
+        descriptor.mipmapLevelCount = 1
         descriptor.usage = [.shaderRead]
         descriptor.storageMode = .shared
         guard let texture = device.makeTexture(descriptor: descriptor) else {

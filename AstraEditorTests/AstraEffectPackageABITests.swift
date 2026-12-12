@@ -303,7 +303,9 @@ final class AstraEffectPackageABITests: XCTestCase {
         let bundle = Bundle(for: AstraEffectPackageABITests.self)
         let resourceRoot = try XCTUnwrap(bundle.resourceURL)
         let legacyRoot = resourceRoot.appendingPathComponent("LegacyEffects", isDirectory: true)
-        let nativeRoot = resourceRoot.appendingPathComponent("AstraEffects", isDirectory: true)
+        let appBundle = Bundle(for: AstraEffectPackageArchiveService.self)
+        let nativeRoot = try XCTUnwrap(appBundle.resourceURL)
+            .appendingPathComponent("AstraEffects", isDirectory: true)
         let legacyURLs = try FileManager.default.contentsOfDirectory(
             at: legacyRoot,
             includingPropertiesForKeys: nil,
