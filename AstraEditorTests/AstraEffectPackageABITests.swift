@@ -156,30 +156,49 @@ final class AstraEffectPackageABITests: XCTestCase {
         XCTAssertNotNil(compiled.shaderSHA256)
     }
 
-    func testEveryBundledLegacyEffectMigratesAndCompilesAsAstraABIv1() throws {
-        guard let device = MTLCreateSystemDefaultDevice() else {
+    func testEveryBundledAstraEffectIsNativeAndCompilesWithoutRuntimeMigration() throws {
+        guard MTLCreateSystemDefaultDevice() != nil else {
             throw XCTSkip("Metal is unavailable on this simulator.")
         }
         let bundle = Bundle(for: Self.self)
         guard let resourceURL = bundle.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true),
               FileManager.default.fileExists(atPath: resourceURL.path) else {
-            throw XCTSkip("The test bundle does not contain the AstraEffects resource directory.")
+            XCTFail("The test bundle does not contain the AstraEffects resource directory.")
+            return
         }
-        let service = try EffectPackageService(device: device)
-        let legacyPackages = try service.bundledPackages(from: resourceURL)
-        XCTAssertGreaterThanOrEqual(legacyPackages.count, 20, "Expected the complete bundled effect set.")
 
-        var migratedIDs = Set<String>()
-        for legacy in legacyPackages {
-            let migrated = try AstraEffectLegacyMigrator.compile(legacy)
-            XCTAssertEqual(migrated.manifest.shaderContractVersion, 1, legacy.manifest.name)
-            XCTAssertEqual(migrated.manifest.packageKind, .effect, legacy.manifest.name)
-            XCTAssertEqual(migrated.manifest.passes.count, 1, legacy.manifest.name)
-            XCTAssertNotNil(migrated.functions["main"], legacy.manifest.name)
-            XCTAssertTrue(migratedIDs.insert(migrated.manifest.id).inserted, migrated.manifest.id)
-            XCTAssertTrue(migrated.manifest.id.hasPrefix("com.astra."), migrated.manifest.id)
+        let packageURLs = try FileManager.default.contentsOfDirectory(
+            at: resourceURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )
+        .filter { $0.pathExtension == "astraeffect" }
+        .sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+        XCTAssertEqual(packageURLs.count, 24, "Every bundled effect must use the native Astra package format.")
+        XCTAssertFalse(
+            try FileManager.default.contentsOfDirectory(at: resourceURL, includingPropertiesForKeys: nil)
+                .contains(where: { $0.pathExtension == "aethereffect" }),
+            "Bundled legacy Aether effect packages must not remain in the app resources."
+        )
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraNativeEffectsTest-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = AstraEffectPackageArchiveService(rootDirectory: root)
+        var identifiers = Set<String>()
+
+        for packageURL in packageURLs {
+            let compiled = try service.compile(at: packageURL)
+            XCTAssertEqual(compiled.manifest.schemaVersion, 1, compiled.manifest.name)
+            XCTAssertEqual(compiled.manifest.shaderContractVersion, 1, compiled.manifest.name)
+            XCTAssertEqual(compiled.manifest.packageKind, .effect, compiled.manifest.name)
+            XCTAssertEqual(compiled.manifest.passes.count, 1, compiled.manifest.name)
+            XCTAssertNotNil(compiled.functions["main"], compiled.manifest.name)
+            XCTAssertTrue(compiled.manifest.id.hasPrefix("com.astra."), compiled.manifest.id)
+            XCTAssertTrue(identifiers.insert(compiled.manifest.id).inserted, compiled.manifest.id)
         }
-        XCTAssertEqual(migratedIDs.count, legacyPackages.count)
+        XCTAssertEqual(identifiers.count, 24)
     }
 
 }

@@ -6,13 +6,11 @@ import UIKit
 final class MetalEffectRenderer {
     private let deviceManager: MetalDeviceManager
     private let renderEngine = AstraRenderEngine()
-    private let packageService: EffectPackageService?
     private let packageCacheLock = NSLock()
     private var bundledEffectPackages: [String: AstraCompiledEffectPackage]?
 
     init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         deviceManager = MetalDeviceManager(device: device)
-        packageService = try? EffectPackageService(device: device)
     }
 
     var isGPUAvailable: Bool { deviceManager.isGPUAvailable }
@@ -142,23 +140,18 @@ final class MetalEffectRenderer {
         packageCacheLock.unlock()
         if let cached { return cached }
 
-        guard let packageService else {
-            throw EffectPackageError.fileOperation("Bundled effect storage is unavailable.")
+        guard let resourceURL = Bundle.main.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true) else {
+            throw EffectPackageError.fileOperation("Bundled Astra effect resources are unavailable.")
         }
-        let legacyPackages = try packageService.bundledPackages()
-            .filter { $0.manifest.id.hasPrefix("com.aether.builtin.") }
+        let service = AstraEffectPackageArchiveService()
+        let compiledPackages = try service.installBundledPackages(from: resourceURL)
         var packages: [String: AstraCompiledEffectPackage] = [:]
-        for legacy in legacyPackages {
-            do {
-                let package = try AstraEffectLegacyMigrator.compile(legacy)
-                guard packages[package.manifest.id] == nil else {
-                    NSLog("Astra ignored duplicate migrated effect identifier %@", package.manifest.id)
-                    continue
-                }
-                packages[package.manifest.id] = package
-            } catch {
-                NSLog("Astra skipped effect %@ during ABI v1 migration: %@", legacy.manifest.name, error.localizedDescription)
+        for package in compiledPackages where package.manifest.id.hasPrefix("com.astra.") {
+            guard packages[package.manifest.id] == nil else {
+                NSLog("Astra ignored duplicate native effect identifier %@", package.manifest.id)
+                continue
             }
+            packages[package.manifest.id] = package
         }
 
         packageCacheLock.lock()

@@ -103,6 +103,94 @@ final class AstraEffectPackageArchiveService {
         return packages
     }
 
+    func installBundledPackages(from bundledDirectory: URL? = nil) throws -> [AstraCompiledEffectPackage] {
+        guard let sourceDirectory = bundledDirectory
+            ?? Bundle.main.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true) else {
+            return []
+        }
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: sourceDirectory.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            return []
+        }
+
+        try fileManager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+        let sourceURLs = try fileManager.contentsOfDirectory(
+            at: sourceDirectory,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )
+
+        var candidates: [(url: URL, manifest: AstraEffectPackageManifest)] = []
+        for url in sourceURLs where url.pathExtension.lowercased() == "astraeffect" {
+            do {
+                let data = try readRegularFile(
+                    url.appendingPathComponent("manifest.json"),
+                    maximumBytes: Self.maximumManifestBytes
+                )
+                let manifest = try JSONDecoder().decode(AstraEffectPackageManifest.self, from: data)
+                try manifest.validate()
+                candidates.append((url, manifest))
+            } catch {
+                NSLog("Astra skipped invalid bundled package %@: %@", url.lastPathComponent, error.localizedDescription)
+            }
+        }
+
+        candidates.sort {
+            if $0.manifest.packageKind != $1.manifest.packageKind {
+                return $0.manifest.packageKind == .effect
+            }
+            return $0.manifest.id.localizedStandardCompare($1.manifest.id) == .orderedAscending
+        }
+
+        for candidate in candidates {
+            let destination = rootDirectory.appendingPathComponent(
+                candidate.manifest.id + ".astraeffect",
+                isDirectory: true
+            )
+            if candidate.url.standardizedFileURL == destination.standardizedFileURL {
+                continue
+            }
+
+            let staging = rootDirectory.appendingPathComponent(
+                ".bundled-staging-\(UUID().uuidString).astraeffect",
+                isDirectory: true
+            )
+            let backup = rootDirectory.appendingPathComponent(
+                ".bundled-backup-\(UUID().uuidString).astraeffect",
+                isDirectory: true
+            )
+
+            do {
+                try fileManager.copyItem(at: candidate.url, to: staging)
+                _ = try compile(at: staging)
+
+                var movedExisting = false
+                if fileManager.fileExists(atPath: destination.path) {
+                    try fileManager.moveItem(at: destination, to: backup)
+                    movedExisting = true
+                }
+
+                do {
+                    try fileManager.moveItem(at: staging, to: destination)
+                    if movedExisting {
+                        try? fileManager.removeItem(at: backup)
+                    }
+                } catch {
+                    if movedExisting, !fileManager.fileExists(atPath: destination.path) {
+                        try? fileManager.moveItem(at: backup, to: destination)
+                    }
+                    throw error
+                }
+            } catch {
+                try? fileManager.removeItem(at: staging)
+                NSLog("Astra could not install bundled package %@: %@", candidate.manifest.id, error.localizedDescription)
+            }
+        }
+
+        return try installedPackages()
+    }
+
     func remove(packageID: String) throws {
         guard packageID.range(of: "^[a-z0-9]+(?:[.-][a-z0-9]+)*$", options: .regularExpression) != nil else {
             throw EffectPackageError.invalidPackage("The package identifier is invalid.")
