@@ -1,8 +1,24 @@
 import SwiftUI
+import UIKit
+
+enum TimelineTransformOverlayGeometry {
+    static func normalizedAnchorPoint(for transform: TimelineTransform, compositionSize: CGSize) -> CGPoint {
+        let width = max(compositionSize.width, 1)
+        let height = max(compositionSize.height, 1)
+        return CGPoint(x: 0.5 + transform.positionX / width, y: 0.5 - transform.positionY / height)
+    }
+}
+
+@MainActor
+private enum TimelineTransformClipboard {
+    static var transform: TimelineTransform?
+    static var properties: [String: [Double]] = [:]
+}
 
 struct LayerTransformPanel: View {
     let initialTransform: TimelineTransform
     let compositionSize: CGSize
+    let sourceSize: CGSize
     let currentFrame: Int
     let frameRate: Int
     let onSeekFrame: (Int) -> Void
@@ -18,9 +34,10 @@ struct LayerTransformPanel: View {
     @State private var selectedTab = "move"
     @State private var scaleLinked = true
     @State private var skewLinked = false
-    @State private var anchorLinked = false
     @State private var showingGraphEditor = false
     @State private var showingMoreOptions = false
+    @State private var useRotationDial = false
+    @State private var didCommit = false
     @Environment(\.dismiss) private var dismiss
 
     init(
@@ -30,6 +47,7 @@ struct LayerTransformPanel: View {
         frameRate: Int = 30,
         onSeekFrame: @escaping (Int) -> Void = { _ in },
         compositionSize: CGSize,
+        sourceSize: CGSize? = nil,
         onPreviewChange: @escaping (TimelineTransform) -> Void = { _ in },
         onAnchorPointChange: @escaping (CGPoint?) -> Void = { _ in },
         onCancel: @escaping () -> Void = {},
@@ -38,6 +56,7 @@ struct LayerTransformPanel: View {
     ) {
         self.initialTransform = transform
         self.compositionSize = compositionSize
+        self.sourceSize = sourceSize ?? compositionSize
         self.currentFrame = max(currentFrame, 0)
         self.frameRate = min(max(frameRate, 1), 240)
         self.onSeekFrame = onSeekFrame
@@ -79,104 +98,50 @@ struct LayerTransformPanel: View {
         }
     }
 
-    private var readouts: [AstraPropertyPanelReadout] {
-        switch selectedTab {
-        case "move":
-            return [readout("X", transform.positionX, " px"), readout("Y", transform.positionY, " px")]
-        case "rotate":
-            return [readout("Rotation", transform.rotation, "°")]
-        case "scale":
-            return [readout("Scale X", transform.scaleX, "%"), readout("Scale Y", transform.scaleY, "%")]
-        case "skew":
-            return [readout("Skew X", transform.skewX, "°"), readout("Skew Y", transform.skewY, "°")]
-        case "anchor":
-            return [readout("Anchor X", transform.anchorX, ""), readout("Anchor Y", transform.anchorY, "")]
-        default:
-            return [AstraPropertyPanelReadout(id: "skew", title: "Skew", value: "Not available")]
-        }
+    private var activeTitle: String {
+        selectedTab == "anchor" ? "Anchor" : (tabs.first(where: { $0.id == selectedTab })?.title ?? "Transform")
     }
 
-    private var actions: [AstraPropertyPanelAction] {
-        let keyedAtCurrentFrame = activeProperty.map { property in
-            keyframes.contains { $0.property == property && $0.frame == currentFrame }
-        } ?? false
-        return [
-            AstraPropertyPanelAction(
-                id: "keyframe",
-                title: keyedAtCurrentFrame ? "Keyed" : "Keyframe",
-                symbol: keyedAtCurrentFrame ? "diamond.fill" : "diamond",
-                isActive: keyedAtCurrentFrame,
-                isEnabled: activeProperty != nil,
-                action: toggleCurrentAnimation
-            ),
-            AstraPropertyPanelAction(
-                id: "graph",
-                title: "Graph",
-                symbol: "chart.xyaxis.line",
-                isEnabled: activeProperty != nil,
-                action: openGraphEditor
-            ),
-            AstraPropertyPanelAction(
-                id: "more",
-                title: "More",
-                symbol: "ellipsis",
-                action: { showingMoreOptions = true }
-            )
-        ]
+    private var readouts: [AstraPropertyPanelReadout] {
+        switch selectedTab {
+        case "move": return [readout("X", transform.positionX, " px"), readout("Y", transform.positionY, " px")]
+        case "rotate": return [readout("ROTATION", transform.rotation, "°")]
+        case "scale":
+            return scaleLinked
+                ? [readout("UNIFORM SCALE", transform.scaleX, "%")]
+                : [readout("X SCALE", transform.scaleX, "%"), readout("Y SCALE", transform.scaleY, "%")]
+        case "skew": return [readout("X SKEW", transform.skewX, "°"), readout("Y SKEW", transform.skewY, "°")]
+        case "anchor": return [readout("ANCHOR X", transform.anchorX, ""), readout("ANCHOR Y", transform.anchorY, "")]
+        default: return []
+        }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button {
-                    onCancel()
-                    closePanel()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(AstraTheme.secondaryText)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("Back")
-                Spacer()
-                Text("Move & Transform")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(AstraTheme.primaryText)
-                Spacer()
-                Button("Apply") {
-                    onApply(transform, keyframes)
-                    closePanel()
-                }
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(AstraTheme.accent)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            header
+            valueDisplay
             Rectangle().fill(AstraTheme.separator).frame(height: 1)
-
-            AstraPropertyPanel(
-                title: "Transform",
-                readouts: readouts,
-                tabs: tabs,
-                selectedTab: $selectedTab,
-                actions: actions
-            ) {
-                panelContent
+            HStack(spacing: 8) {
+                utilityRail
+                controlSurface
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .layoutPriority(1)
+                modeRail
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(AstraTheme.background.ignoresSafeArea())
         .onChange(of: transform, perform: { updated in
+            didCommit = false
             onPreviewChange(updated)
             updateAnchorPointOverlay(for: updated)
         })
-        .onChange(of: selectedTab, perform: { _ in
-            updateAnchorPointOverlay(for: transform)
-        })
-        .onAppear {
-            updateAnchorPointOverlay(for: transform)
-        }
+        .onChange(of: selectedTab, perform: { _ in updateAnchorPointOverlay(for: transform) })
+        .onAppear { updateAnchorPointOverlay(for: transform) }
         .onDisappear {
+            commitChanges()
             onAnchorPointChange(nil)
         }
         .sheet(isPresented: $showingGraphEditor) {
@@ -186,19 +151,25 @@ struct LayerTransformPanel: View {
                 frameRate: frameRate,
                 initialProperty: activeProperty,
                 onSeekFrame: onSeekFrame,
-                onPreviewChange: { updated in
-                    keyframes = updated
-                    refreshTransformFromKeyframes()
-                },
+                onPreviewChange: { updated in keyframes = updated; refreshTransformFromKeyframes() },
                 onClose: { showingGraphEditor = false },
-                onApply: { updated in
-                    keyframes = updated
-                    refreshTransformFromKeyframes()
-                }
+                onApply: { updated in keyframes = updated; refreshTransformFromKeyframes() }
             )
         }
         .confirmationDialog("More Transform Options", isPresented: $showingMoreOptions, titleVisibility: .visible) {
-            Button("Anchor Point") { selectedTab = "anchor" }
+            Button("Copy \(activeTitle)") { copyCurrentProperty() }
+            Button("Paste \(activeTitle)") { pasteCurrentProperty() }
+                .disabled(TimelineTransformClipboard.properties[activeProperty ?? ""] == nil)
+            Button("Copy All Transform") { TimelineTransformClipboard.transform = transform }
+            Button("Paste All Transform") {
+                if let copied = TimelineTransformClipboard.transform { transform = copied }
+            }
+            .disabled(TimelineTransformClipboard.transform == nil)
+            if selectedTab == "scale" {
+                Button("Fit to Comp") { setScaleMode(.fit) }
+                Button("Stretch to Comp") { setScaleMode(.stretch) }
+                Button("Fill to Comp") { setScaleMode(.fill) }
+            }
             Button("Reset Current Property", role: .destructive) { resetCurrentProperty() }
             Button("Reset All Transform", role: .destructive) { transform = .identity }
             Button("Cancel", role: .cancel) {}
@@ -206,8 +177,133 @@ struct LayerTransformPanel: View {
         .preferredColorScheme(.dark)
     }
 
+    private var header: some View {
+        ZStack {
+            Text("MOVE & TRANSFORM")
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .tracking(1)
+                .foregroundStyle(AstraTheme.primaryText)
+            HStack {
+                Button(action: closePanel) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AstraTheme.secondaryText)
+                        .frame(width: 36, height: 34)
+                }
+                .accessibilityLabel("Close transform panel")
+                Spacer()
+                Button(action: closePanel) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AstraTheme.accent)
+                        .frame(width: 36, height: 34)
+                }
+                .accessibilityLabel("Finish transform editing")
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 40)
+        .background(AstraTheme.background)
+    }
+
+    private var valueDisplay: some View {
+        HStack(spacing: 0) {
+            ForEach(readouts) { item in
+                VStack(spacing: 3) {
+                    Text(item.title)
+                        .font(.system(size: 7, weight: .bold, design: .monospaced))
+                        .tracking(0.7)
+                        .foregroundStyle(AstraTheme.subtleText)
+                    Text(item.value)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(AstraTheme.accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background(AstraTheme.surface)
+        .overlay(alignment: .bottom) { Rectangle().fill(AstraTheme.separator).frame(height: 0.7) }
+    }
+
+    private var utilityRail: some View {
+        VStack(spacing: 13) {
+            railAction("Keyframe", symbol: keyframeIsActive ? "diamond.fill" : "diamond", active: keyframeIsActive) { toggleCurrentAnimation() }
+            railAction("Graph", symbol: "chart.xyaxis.line", active: false) { openGraphEditor() }
+            railAction("More", symbol: "ellipsis", active: false) { showingMoreOptions = true }
+            Spacer(minLength: 0)
+        }
+        .frame(width: 42)
+        .padding(.top, 4)
+    }
+
+    private var keyframeIsActive: Bool {
+        guard let property = activeProperty else { return false }
+        return keyframes.contains { $0.property == property && $0.frame == currentFrame }
+    }
+
+    private func railAction(_ title: String, symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
+                Text(title.uppercased())
+                    .font(.system(size: 6, weight: .bold, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(active ? AstraTheme.accent : AstraTheme.secondaryText)
+            .frame(width: 40, height: 42)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var modeRail: some View {
+        VStack(spacing: 7) {
+            ForEach(tabs) { tab in
+                Button {
+                    selectedTab = tab.id
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: tab.symbol).font(.system(size: 15, weight: .semibold))
+                        Text(tab.title.uppercased())
+                            .font(.system(size: 6, weight: .bold, design: .monospaced))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(selectedTab == tab.id || (tab.id == "move" && selectedTab == "anchor") ? AstraTheme.accent : AstraTheme.secondaryText)
+                    .frame(width: 54, height: 43)
+                    .background(
+                        selectedTab == tab.id || (tab.id == "move" && selectedTab == "anchor")
+                            ? AstraTheme.accent.opacity(0.12) : AstraTheme.surface,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(selectedTab == tab.id || (tab.id == "move" && selectedTab == "anchor") ? AstraTheme.accent.opacity(0.5) : AstraTheme.separator, lineWidth: 0.7)
+                    }
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture(count: 2).onEnded {
+                    guard tab.id == "move" else { return }
+                    selectedTab = selectedTab == "anchor" ? "move" : "anchor"
+                    UISelectionFeedbackGenerator().selectionChanged()
+                })
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(width: 58)
+        .padding(.top, 4)
+    }
+
     @ViewBuilder
-    private var panelContent: some View {
+    private var controlSurface: some View {
         switch selectedTab {
         case "move":
             AstraTrackpad(
@@ -219,17 +315,40 @@ struct LayerTransformPanel: View {
                     if !editing { commitKeyframe(property: "position", values: [transform.positionX, transform.positionY]) }
                 }
             )
-        case "rotate":
-            AstraRulerSlider(
-                title: "Rotation",
-                value: $transform.rotation,
-                range: -360...360,
-                step: 0.1,
-                suffix: "°",
+        case "anchor":
+            AstraTrackpad(
+                x: $transform.anchorX,
+                y: $transform.anchorY,
+                xRange: 0...1,
+                yRange: 0...1,
                 onEditingChanged: { editing in
-                    if !editing { commitKeyframe(property: "rotation", values: [transform.rotation]) }
+                    if !editing { commitKeyframe(property: "anchor", values: [transform.anchorX, transform.anchorY]) }
                 }
             )
+        case "rotate":
+            VStack(spacing: 7) {
+                HStack(spacing: 6) {
+                    controlStyleButton("SLIDER", active: !useRotationDial) { useRotationDial = false }
+                    controlStyleButton("DIAL", active: useRotationDial) { useRotationDial = true }
+                }
+                if useRotationDial {
+                    AstraRotationDial(value: $transform.rotation, range: -360...360) { editing in
+                        if !editing { commitKeyframe(property: "rotation", values: [transform.rotation]) }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    AstraRulerSlider(
+                        title: "Rotation",
+                        value: $transform.rotation,
+                        range: -360...360,
+                        step: 0.1,
+                        suffix: "°",
+                        onEditingChanged: { editing in
+                            if !editing { commitKeyframe(property: "rotation", values: [transform.rotation]) }
+                        }
+                    )
+                }
+            }
         case "scale":
             AstraPairedRulerSlider(
                 title: "Scale",
@@ -237,7 +356,7 @@ struct LayerTransformPanel: View {
                 secondTitle: "Y Scale",
                 firstValue: $transform.scaleX,
                 secondValue: $transform.scaleY,
-                range: 0...400,
+                range: 0...800,
                 step: 0.1,
                 suffix: "%",
                 isLinked: $scaleLinked,
@@ -260,59 +379,83 @@ struct LayerTransformPanel: View {
                     if !editing { commitKeyframe(property: "skew", values: [transform.skewX, transform.skewY]) }
                 }
             )
-        case "anchor":
-            AstraPairedRulerSlider(
-                title: "Anchor Point",
-                firstTitle: "Anchor X",
-                secondTitle: "Anchor Y",
-                firstValue: $transform.anchorX,
-                secondValue: $transform.anchorY,
-                range: 0...1,
-                step: 0.001,
-                isLinked: $anchorLinked,
-                onEditingChanged: { editing in
-                    if !editing { commitKeyframe(property: "anchor", values: [transform.anchorX, transform.anchorY]) }
-                }
-            )
         default:
             EmptyView()
         }
     }
 
-    private func updateAnchorPointOverlay(for value: TimelineTransform) {
-        guard selectedTab == "anchor" else {
-            onAnchorPointChange(nil)
-            return
+    private func controlStyleButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                .foregroundStyle(active ? AstraTheme.accent : AstraTheme.secondaryText)
+                .padding(.horizontal, 10)
+                .frame(height: 25)
+                .background(active ? AstraTheme.accent.opacity(0.13) : AstraTheme.elevated, in: Capsule())
         }
-        let width = max(compositionSize.width, 1)
-        let height = max(compositionSize.height, 1)
-        onAnchorPointChange(CGPoint(
-            x: min(max(0.5 + value.positionX / width, 0), 1),
-            y: min(max(0.5 + value.positionY / height, 0), 1)
-        ))
+        .buttonStyle(.plain)
+    }
+
+    private func updateAnchorPointOverlay(for value: TimelineTransform) {
+        guard selectedTab == "anchor" else { onAnchorPointChange(nil); return }
+        onAnchorPointChange(TimelineTransformOverlayGeometry.normalizedAnchorPoint(for: value, compositionSize: compositionSize))
     }
 
     private func closePanel() {
+        commitChanges()
         onAnchorPointChange(nil)
         if let onClose { onClose() } else { dismiss() }
+    }
+
+    private func commitChanges() {
+        guard !didCommit else { return }
+        onApply(transform, keyframes)
+        didCommit = true
     }
 
     private func readout(_ title: String, _ value: Double, _ suffix: String) -> AstraPropertyPanelReadout {
         AstraPropertyPanelReadout(id: title, title: title, value: "\(value.formatted(.number.precision(.fractionLength(0...2))))\(suffix)")
     }
 
-    private func toggleCurrentAnimation() {
+    private func copyCurrentProperty() {
         guard let property = activeProperty else { return }
-        if let existing = keyframes.first(where: { $0.property == property && $0.frame == currentFrame }) {
-            keyframes.removeAll { $0.id == existing.id }
-        } else {
-            keyframes = TimelineGraphEngine.addKeyframe(
-                keyframes,
-                property: property,
-                frame: currentFrame,
-                values: activeValues,
-                interpolation: .easeInOut
-            )
+        TimelineTransformClipboard.properties[property] = activeValues
+    }
+
+    private func pasteCurrentProperty() {
+        guard let property = activeProperty, let values = TimelineTransformClipboard.properties[property] else { return }
+        switch property {
+        case "position": if values.count > 1 { transform.positionX = values[0]; transform.positionY = values[1] }
+        case "rotation": if let value = values.first { transform.rotation = value }
+        case "scale": if values.count > 1 { transform.scaleX = values[0]; transform.scaleY = values[1] }
+        case "skew": if values.count > 1 { transform.skewX = values[0]; transform.skewY = values[1] }
+        case "anchor": if values.count > 1 { transform.anchorX = values[0]; transform.anchorY = values[1] }
+        default: break
+        }
+    }
+
+    private enum CompScaleMode { case fit, stretch, fill }
+
+    private func setScaleMode(_ mode: CompScaleMode) {
+        let sourceWidth = max(sourceSize.width, 1)
+        let sourceHeight = max(sourceSize.height, 1)
+        let widthScale = compositionSize.width / sourceWidth * 100
+        let heightScale = compositionSize.height / sourceHeight * 100
+        switch mode {
+        case .fit:
+            let scale = min(widthScale, heightScale)
+            transform.scaleX = scale
+            transform.scaleY = scale
+            scaleLinked = true
+        case .fill:
+            let scale = max(widthScale, heightScale)
+            transform.scaleX = scale
+            transform.scaleY = scale
+            scaleLinked = true
+        case .stretch:
+            transform.scaleX = widthScale
+            transform.scaleY = heightScale
+            scaleLinked = false
         }
     }
 
@@ -325,6 +468,16 @@ struct LayerTransformPanel: View {
         case "skew": return [initialTransform.skewX, initialTransform.skewY]
         default: return activeValues
         }
+    }
+
+    private func toggleCurrentAnimation() {
+        guard let property = activeProperty else { return }
+        if let existing = keyframes.first(where: { $0.property == property && $0.frame == currentFrame }) {
+            keyframes.removeAll { $0.id == existing.id }
+        } else {
+            keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: property, frame: currentFrame, values: activeValues, interpolation: .easeInOut)
+        }
+        didCommit = false
     }
 
     private func openGraphEditor() {
@@ -360,23 +513,84 @@ struct LayerTransformPanel: View {
         guard let property = activeProperty else { return }
         let values = initialValues(for: property)
         switch property {
-        case "position": transform.positionX = values[0]; transform.positionY = values[1]
-        case "rotation": transform.rotation = values[0]
-        case "scale": transform.scaleX = values[0]; transform.scaleY = values[1]
-        case "anchor": transform.anchorX = values[0]; transform.anchorY = values[1]
-        case "skew": transform.skewX = values[0]; transform.skewY = values[1]
+        case "position": if values.count > 1 { transform.positionX = values[0]; transform.positionY = values[1] }
+        case "rotation": if let value = values.first { transform.rotation = value }
+        case "scale": if values.count > 1 { transform.scaleX = values[0]; transform.scaleY = values[1] }
+        case "anchor": if values.count > 1 { transform.anchorX = values[0]; transform.anchorY = values[1] }
+        case "skew": if values.count > 1 { transform.skewX = values[0]; transform.skewY = values[1] }
         default: break
         }
     }
 
     private func commitKeyframe(property: String, values: [Double]) {
         guard autoKeyframeEnabled || keyframes.contains(where: { $0.property == property }) else { return }
-        keyframes = TimelineGraphEngine.addKeyframe(
-            keyframes,
-            property: property,
-            frame: currentFrame,
-            values: values,
-            interpolation: .easeInOut
-        )
+        keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: property, frame: currentFrame, values: values, interpolation: .easeInOut)
+        didCommit = false
+    }
+}
+
+private struct AstraRotationDial: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var onEditingChanged: ((Bool) -> Void)? = nil
+    @State private var startAngle: Double?
+    @State private var startValue = 0.0
+
+    var body: some View {
+        GeometryReader { geometry in
+            let diameter = min(geometry.size.width, geometry.size.height, 170)
+            let angle = value * .pi / 180
+            ZStack {
+                Circle().fill(AstraTheme.surface)
+                Circle().stroke(AstraTheme.separator, lineWidth: 1).padding(8)
+                ForEach(0..<36, id: \.self) { tick in
+                    Capsule()
+                        .fill(tick.isMultiple(of: 3) ? AstraTheme.secondaryText : AstraTheme.separator)
+                        .frame(width: 1.5, height: tick.isMultiple(of: 3) ? 8 : 4)
+                        .offset(y: -diameter / 2 + 8)
+                        .rotationEffect(.degrees(Double(tick) * 10))
+                }
+                Capsule().fill(AstraTheme.accent)
+                    .frame(width: 3, height: diameter * 0.28)
+                    .offset(y: -diameter * 0.16)
+                    .rotationEffect(.radians(angle))
+                Circle().fill(AstraTheme.elevated).frame(width: diameter * 0.48)
+                    .overlay {
+                        VStack(spacing: 2) {
+                            Text(value.formatted(.number.precision(.fractionLength(1))))
+                                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(AstraTheme.primaryText)
+                            Text("DEGREES")
+                                .font(.system(size: 7, weight: .bold, design: .monospaced))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                        }
+                    }
+            }
+            .frame(width: diameter, height: diameter)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Circle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                        let currentAngle = atan2(gesture.location.y - center.y, gesture.location.x - center.x)
+                        if startAngle == nil {
+                            startAngle = currentAngle
+                            startValue = value
+                            onEditingChanged?(true)
+                        }
+                        guard let startAngle else { return }
+                        var delta = currentAngle - startAngle
+                        if delta > .pi { delta -= 2 * .pi }
+                        if delta < -.pi { delta += 2 * .pi }
+                        value = min(max(startValue + delta * 180 / .pi, range.lowerBound), range.upperBound)
+                    }
+                    .onEnded { _ in
+                        startAngle = nil
+                        onEditingChanged?(false)
+                    }
+            )
+        }
     }
 }

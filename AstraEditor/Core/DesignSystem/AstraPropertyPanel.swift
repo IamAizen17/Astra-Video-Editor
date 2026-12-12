@@ -181,14 +181,13 @@ struct AstraTrackpad: View {
     @State private var isDragging = false
     @State private var dragStartX = 0.0
     @State private var dragStartY = 0.0
+    @State private var dragOffset = CGSize.zero
 
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
-            let normalizedX = min(max((x - xRange.lowerBound) / max(xRange.upperBound - xRange.lowerBound, 0.0001), 0), 1)
-            let normalizedY = min(max((y - yRange.lowerBound) / max(yRange.upperBound - yRange.lowerBound, 0.0001), 0), 1)
             ZStack(alignment: .bottomTrailing) {
-                RoundedRectangle(cornerRadius: 7)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(AstraTheme.surface)
                     .overlay {
                         Canvas { context, canvasSize in
@@ -201,27 +200,42 @@ struct AstraTrackpad: View {
                                 grid.move(to: CGPoint(x: 0, y: y))
                                 grid.addLine(to: CGPoint(x: canvasSize.width, y: y))
                             }
-                            context.stroke(grid, with: .color(AstraTheme.separator), lineWidth: 1)
+                            context.stroke(grid, with: .color(AstraTheme.separator.opacity(0.48)), lineWidth: 0.7)
                             var axes = Path()
-                            axes.move(to: CGPoint(x: canvasSize.width / 2, y: 0))
-                            axes.addLine(to: CGPoint(x: canvasSize.width / 2, y: canvasSize.height))
-                            axes.move(to: CGPoint(x: 0, y: canvasSize.height / 2))
-                            axes.addLine(to: CGPoint(x: canvasSize.width, y: canvasSize.height / 2))
-                            context.stroke(axes, with: .color(AstraTheme.secondaryText.opacity(0.55)), lineWidth: 1)
+                            axes.move(to: CGPoint(x: canvasSize.midX, y: 0))
+                            axes.addLine(to: CGPoint(x: canvasSize.midX, y: canvasSize.height))
+                            axes.move(to: CGPoint(x: 0, y: canvasSize.midY))
+                            axes.addLine(to: CGPoint(x: canvasSize.width, y: canvasSize.midY))
+                            context.stroke(axes, with: .color(AstraTheme.secondaryText.opacity(0.62)), lineWidth: 1)
+                            var corners = Path()
+                            let inset: CGFloat = 9
+                            let length: CGFloat = 15
+                            for point in [
+                                CGPoint(x: inset, y: inset),
+                                CGPoint(x: canvasSize.width - inset, y: inset),
+                                CGPoint(x: inset, y: canvasSize.height - inset),
+                                CGPoint(x: canvasSize.width - inset, y: canvasSize.height - inset)
+                            ] {
+                                let dx: CGFloat = point.x < canvasSize.midX ? 1 : -1
+                                let dy: CGFloat = point.y < canvasSize.midY ? 1 : -1
+                                corners.move(to: point)
+                                corners.addLine(to: CGPoint(x: point.x + dx * length, y: point.y))
+                                corners.move(to: point)
+                                corners.addLine(to: CGPoint(x: point.x, y: point.y + dy * length))
+                            }
+                            context.stroke(corners, with: .color(AstraTheme.secondaryText.opacity(0.55)), lineWidth: 1.2)
                         }
-                    }
-                    .overlay {
-                        Text("Slide here to move the layer")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(AstraTheme.secondaryText.opacity(0.8))
-                            .allowsHitTesting(false)
                     }
                     .overlay {
                         Circle()
                             .fill(AstraTheme.accent)
-                            .frame(width: 13, height: 13)
+                            .frame(width: 14, height: 14)
                             .overlay(Circle().stroke(AstraTheme.background, lineWidth: 2))
-                            .position(x: normalizedX * size.width, y: (1 - normalizedY) * size.height)
+                            .shadow(color: AstraTheme.accent.opacity(0.35), radius: 5)
+                            .position(
+                                x: min(max(size.width / 2 + dragOffset.width, 9), size.width - 9),
+                                y: min(max(size.height / 2 + dragOffset.height, 9), size.height - 9)
+                            )
                     }
                     .contentShape(Rectangle())
                     .gesture(
@@ -233,33 +247,48 @@ struct AstraTrackpad: View {
                                     dragStartY = y
                                     onEditingChanged?(true)
                                 }
-                                let sensitivity = fineMode ? 0.2 : 1.0
-                                let xDelta = Double(gesture.translation.width / max(size.width, 1)) * (xRange.upperBound - xRange.lowerBound) * sensitivity
-                                let yDelta = Double(gesture.translation.height / max(size.height, 1)) * (yRange.upperBound - yRange.lowerBound) * sensitivity
+                                let sensitivity = fineMode ? 0.1 : 1.0
+                                let width = max(size.width - 18, 1)
+                                let height = max(size.height - 18, 1)
+                                let xDelta = Double(gesture.translation.width / width) * (xRange.upperBound - xRange.lowerBound) * sensitivity
+                                let yDelta = Double(gesture.translation.height / height) * (yRange.upperBound - yRange.lowerBound) * sensitivity
                                 x = min(max(dragStartX + xDelta, xRange.lowerBound), xRange.upperBound)
                                 y = min(max(dragStartY - yDelta, yRange.lowerBound), yRange.upperBound)
+                                dragOffset = CGSize(
+                                    width: min(max(gesture.translation.width, -width / 2), width / 2),
+                                    height: min(max(gesture.translation.height, -height / 2), height / 2)
+                                )
                             }
                             .onEnded { _ in
                                 isDragging = false
+                                withAnimation(.spring(response: 0.22, dampingFraction: 0.72)) {
+                                    dragOffset = .zero
+                                }
                                 onEditingChanged?(false)
                             }
                     )
 
                 Button {
                     fineMode.toggle()
+                    UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
-                    Text(fineMode ? "FINE ON" : "FINE")
-                        .font(.system(size: 8, weight: .bold, design: .monospaced))
-                        .foregroundStyle(fineMode ? AstraTheme.background : AstraTheme.accent)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(fineMode ? AstraTheme.accent : AstraTheme.elevated, in: Capsule())
+                    HStack(spacing: 5) {
+                        Image(systemName: "scope").font(.system(size: 10, weight: .bold))
+                        Text(fineMode ? "FINE ON" : "FINE")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    }
+                    .foregroundStyle(fineMode ? AstraTheme.background : AstraTheme.primaryText)
+                    .padding(.horizontal, 11)
+                    .frame(height: 30)
+                    .background(fineMode ? AstraTheme.accent : AstraTheme.elevated, in: Capsule())
+                    .overlay(Capsule().stroke(AstraTheme.separator, lineWidth: 0.8))
                 }
                 .buttonStyle(.plain)
-                .padding(8)
+                .padding(10)
+                .zIndex(2)
             }
         }
-        .frame(minHeight: 145)
+        .frame(minHeight: 150)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Position trackpad")
     }
@@ -287,6 +316,7 @@ struct AstraPairedRulerSlider: View {
                 Button {
                     isLinked.toggle()
                     if isLinked { secondValue = firstValue }
+                    UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
                     Label(isLinked ? "Linked" : "Unlinked", systemImage: isLinked ? "link" : "link.slash")
                         .font(.system(size: 9, weight: .semibold))
@@ -294,15 +324,20 @@ struct AstraPairedRulerSlider: View {
                 }
                 .buttonStyle(.plain)
             }
-            HStack(spacing: 12) {
-                AstraRulerSlider(title: firstTitle, value: Binding(
-                    get: { firstValue },
-                    set: { firstValue = $0; if isLinked { secondValue = $0 } }
-                ), range: range, step: step, suffix: suffix, onEditingChanged: onEditingChanged)
-                AstraRulerSlider(title: secondTitle, value: Binding(
-                    get: { secondValue },
-                    set: { secondValue = $0; if isLinked { firstValue = $0 } }
-                ), range: range, step: step, suffix: suffix, onEditingChanged: onEditingChanged)
+            if isLinked {
+                AstraRulerSlider(
+                    title: title,
+                    value: Binding(get: { firstValue }, set: { firstValue = $0; secondValue = $0 }),
+                    range: range,
+                    step: step,
+                    suffix: suffix,
+                    onEditingChanged: onEditingChanged
+                )
+            } else {
+                HStack(spacing: 12) {
+                    AstraRulerSlider(title: firstTitle, value: $firstValue, range: range, step: step, suffix: suffix, onEditingChanged: onEditingChanged)
+                    AstraRulerSlider(title: secondTitle, value: $secondValue, range: range, step: step, suffix: suffix, onEditingChanged: onEditingChanged)
+                }
             }
         }
     }
