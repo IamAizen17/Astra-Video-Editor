@@ -416,6 +416,18 @@ final class AstraEffectPackageABITests: XCTestCase {
         return (width, height, bytes)
     }
 
+    func testImportedAstraEffectsCannotClaimBundledIdentifierNamespace() throws {
+        XCTAssertThrowsError(
+            try AstraEffectPackageArchiveService.validateImportedIdentifier("com.astra.builtin.fake-effect")
+        )
+        XCTAssertThrowsError(
+            try AstraEffectPackageArchiveService.validateImportedIdentifier("com.astra.builtin.")
+        )
+        XCTAssertNoThrow(
+            try AstraEffectPackageArchiveService.validateImportedIdentifier("com.astra.community.custom-effect")
+        )
+    }
+
     func testBundledAstraPackagesInstallOnFirstLoadAndRemainDiscoverable() throws {
         guard MTLCreateSystemDefaultDevice() != nil else {
             throw XCTSkip("Metal is unavailable on this simulator.")

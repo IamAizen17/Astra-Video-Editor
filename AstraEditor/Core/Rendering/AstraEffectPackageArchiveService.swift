@@ -18,6 +18,15 @@ final class AstraEffectPackageArchiveService {
     static let maximumManifestBytes: Int64 = 256 * 1_024
     static let maximumShaderBytes: Int64 = 64 * 1_024
     static let maximumPreviewBytes: Int64 = 4 * 1_024 * 1_024
+    static let reservedBuiltInIdentifierPrefix = "com.astra.builtin."
+
+    static func validateImportedIdentifier(_ identifier: String) throws {
+        guard !identifier.hasPrefix(reservedBuiltInIdentifierPrefix) else {
+            throw EffectPackageError.invalidPackage(
+                "The identifier namespace com.astra.builtin.* is reserved for effects bundled into the app build."
+            )
+        }
+    }
 
     private let fileManager: FileManager
     private let rootDirectory: URL
@@ -48,6 +57,7 @@ final class AstraEffectPackageArchiveService {
 
         try extractArchive(archiveURL, to: stagingURL)
         let stagedPackage = try compileDirectory(stagingURL)
+        try Self.validateImportedIdentifier(stagedPackage.manifest.id)
         guard !bundledPackageIDs().contains(stagedPackage.manifest.id) else {
             throw EffectPackageError.invalidPackage("The identifier \(stagedPackage.manifest.id) is reserved for a bundled Astra effect.")
         }

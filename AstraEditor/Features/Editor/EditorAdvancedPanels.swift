@@ -1142,7 +1142,7 @@ struct EffectsPanel: View {
     let onChange: ([TimelineEffect]) -> Void
     let onPackageChange: ([TimelinePackageEffect]) -> Void
     let onPackageLibraryChanged: () -> Void
-    let onPreviewControlPointChange: (CGPoint?) -> Void
+    let onAnchorPointChange: (CGPoint?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var stack: [TimelineEffect] = []
     @State private var packageStack: [TimelinePackageEffect] = []
@@ -1243,7 +1243,7 @@ struct EffectsPanel: View {
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
                         selectedEffectID = nil
                         selectedPackageEffectID = nil
-                        onPreviewControlPointChange(nil)
+                        onAnchorPointChange(nil)
                     }
                 }
         )
@@ -1368,7 +1368,7 @@ struct EffectsPanel: View {
                     if selectedEffectID != nil || selectedPackageEffectID != nil {
                         selectedEffectID = nil
                         selectedPackageEffectID = nil
-                        onPreviewControlPointChange(nil)
+                        onAnchorPointChange(nil)
                     } else {
                         dismiss()
                     }
@@ -1485,7 +1485,7 @@ struct EffectsPanel: View {
                             .buttonStyle(.plain)
                             Button {
                                 selectedEffectID = effect.id
-                                onPreviewControlPointChange(nil)
+                                onAnchorPointChange(nil)
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: effect.kind.symbol).font(.system(size: 14)).foregroundStyle(AstraTheme.accent)
@@ -1533,7 +1533,7 @@ struct EffectsPanel: View {
                                 Button {
                                     selectedEffectID = nil
                                     selectedPackageEffectID = effect.id
-                                    onPreviewControlPointChange(nil)
+                                    onAnchorPointChange(nil)
                                 } label: {
                                     HStack(spacing: 10) {
                                         Image(systemName: "shippingbox.fill").font(.system(size: 14)).foregroundStyle(AstraTheme.accent)
@@ -2012,7 +2012,7 @@ struct EffectsPanel: View {
                             ? .point(updated[0], updated[1])
                             : .point3D(updated[0], updated[1], updated[2])
                         setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: next)
-                        onPreviewControlPointChange(normalizedEffectControlPoint(updated[0], updated[1]))
+                        onAnchorPointChange(normalizedEffectControlPoint(updated[0], updated[1]))
                     }
                 }
             case .lut:
@@ -2069,7 +2069,7 @@ struct EffectsPanel: View {
             if (parameter.type == .point || parameter.type == .point3D),
                let components = value.components,
                components.count >= 2 {
-                onPreviewControlPointChange(normalizedEffectControlPoint(components[0], components[1]))
+                onAnchorPointChange(normalizedEffectControlPoint(components[0], components[1]))
             }
         }
     }
@@ -2495,7 +2495,7 @@ struct EffectsPanel: View {
                                     next[index] = value
                                     let typed = parameter.type == .point ? EffectParameterValue.point(next[0], next[1]) : EffectParameterValue.point3D(next[0], next[1], next[2])
                                     setTypedPackageParameter(effect.id, parameter: parameter, value: typed, atFrame: localFrame)
-                                    onPreviewControlPointChange(normalizedEffectControlPoint(next[0], next[1]))
+                                    onAnchorPointChange(normalizedEffectControlPoint(next[0], next[1]))
                                 }
                             ), format: .number.precision(.fractionLength(0...2)))
                             .keyboardType(.decimalPad)
@@ -2563,7 +2563,7 @@ struct EffectsPanel: View {
             if (parameter.type == .point || parameter.type == .point3D),
                let components = current?.components,
                components.count >= 2 {
-                onPreviewControlPointChange(normalizedEffectControlPoint(components[0], components[1]))
+                onAnchorPointChange(normalizedEffectControlPoint(components[0], components[1]))
             }
         }
     }

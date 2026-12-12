@@ -7,6 +7,7 @@ struct LayerTransformPanel: View {
     let frameRate: Int
     let onSeekFrame: (Int) -> Void
     let onPreviewChange: (TimelineTransform) -> Void
+    let onAnchorPointChange: (CGPoint?) -> Void
     let onCancel: () -> Void
     let onClose: (() -> Void)?
     let onApply: (TimelineTransform, [TimelineKeyframe]) -> Void
@@ -30,6 +31,7 @@ struct LayerTransformPanel: View {
         onSeekFrame: @escaping (Int) -> Void = { _ in },
         compositionSize: CGSize,
         onPreviewChange: @escaping (TimelineTransform) -> Void = { _ in },
+        onAnchorPointChange: @escaping (CGPoint?) -> Void = { _ in },
         onCancel: @escaping () -> Void = {},
         onClose: (() -> Void)? = nil,
         onApply: @escaping (TimelineTransform, [TimelineKeyframe]) -> Void
@@ -40,6 +42,7 @@ struct LayerTransformPanel: View {
         self.frameRate = min(max(frameRate, 1), 240)
         self.onSeekFrame = onSeekFrame
         self.onPreviewChange = onPreviewChange
+        self.onAnchorPointChange = onAnchorPointChange
         self.onCancel = onCancel
         self.onClose = onClose
         self.onApply = onApply
@@ -163,7 +166,19 @@ struct LayerTransformPanel: View {
             }
         }
         .background(AstraTheme.background.ignoresSafeArea())
-        .onChange(of: transform, perform: onPreviewChange)
+        .onChange(of: transform) { updated in
+            onPreviewChange(updated)
+            updateAnchorPointOverlay(for: updated)
+        }
+        .onChange(of: selectedTab) { _ in
+            updateAnchorPointOverlay(for: transform)
+        }
+        .onAppear {
+            updateAnchorPointOverlay(for: transform)
+        }
+        .onDisappear {
+            onAnchorPointChange(nil)
+        }
         .sheet(isPresented: $showingGraphEditor) {
             TimelineGraphEditorPanel(
                 keyframes: keyframes,
@@ -264,7 +279,21 @@ struct LayerTransformPanel: View {
         }
     }
 
+    private func updateAnchorPointOverlay(for value: TimelineTransform) {
+        guard selectedTab == "anchor" else {
+            onAnchorPointChange(nil)
+            return
+        }
+        let width = max(compositionSize.width, 1)
+        let height = max(compositionSize.height, 1)
+        onAnchorPointChange(CGPoint(
+            x: min(max(0.5 + value.positionX / width, 0), 1),
+            y: min(max(0.5 + value.positionY / height, 0), 1)
+        ))
+    }
+
     private func closePanel() {
+        onAnchorPointChange(nil)
         if let onClose { onClose() } else { dismiss() }
     }
 
