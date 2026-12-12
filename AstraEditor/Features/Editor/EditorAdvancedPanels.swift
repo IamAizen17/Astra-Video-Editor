@@ -1960,28 +1960,24 @@ struct EffectsPanel: View {
                 let components = value.components ?? Array(repeating: 0, count: count)
                 ForEach(0..<count, id: \.self) { index in
                     let component = components.indices.contains(index) ? components[index] : 0
-                    HStack(spacing: 8) {
-                        Text(["X", "Y", "Z"][index])
-                            .font(.system(size: 8, weight: .bold, design: .monospaced))
-                            .foregroundStyle(AstraTheme.secondaryText)
-                            .frame(width: 14)
-                        Slider(value: Binding(
-                            get: { component },
-                            set: { newValue in
-                                var updated = components
-                                if updated.count < count { updated = Array(repeating: 0, count: count) }
-                                updated[index] = newValue
-                                let next: AstraEffectParameterValue = count == 2
-                                    ? .point(updated[0], updated[1])
-                                    : .point3D(updated[0], updated[1], updated[2])
-                                setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: next)
-                                onPreviewControlPointChange(normalizedEffectControlPoint(updated[0], updated[1]))
-                            }
-                        ), in: -1...1)
-                        Text(component.formatted(.number.precision(.fractionLength(2))))
-                            .font(.system(size: 8, design: .monospaced))
-                            .foregroundStyle(AstraTheme.secondaryText)
-                            .frame(width: 34, alignment: .trailing)
+                    let axis = ["X", "Y", "Z"][index]
+                    EffectParameterControl(
+                        parameter: EffectParameterDefinition(
+                            key: "\(parameter.key)_\(axis.lowercased())",
+                            title: "\(parameter.title) · \(axis)",
+                            range: -1...1,
+                            step: parameter.step ?? 0.01
+                        ),
+                        value: component
+                    ) { newValue in
+                        var updated = components
+                        if updated.count < count { updated = Array(repeating: 0, count: count) }
+                        updated[index] = newValue
+                        let next: AstraEffectParameterValue = count == 2
+                            ? .point(updated[0], updated[1])
+                            : .point3D(updated[0], updated[1], updated[2])
+                        setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: next)
+                        onPreviewControlPointChange(normalizedEffectControlPoint(updated[0], updated[1]))
                     }
                 }
             case .lut:
@@ -2552,17 +2548,34 @@ struct EffectsPanel: View {
         atFrame frame: Int
     ) {
         updatePackage(id) { effect in
-            if parameter.supportsAnimation, effect.keyframes?.contains(where: { $0.property == parameter.key }) == true {
+            let hasAnimation = effect.keyframes?.contains { $0.property == parameter.key } ?? false
+            if parameter.supportsAnimation && (hasAnimation || autoKeyframeEnabled) {
+                var keyframes = effect.keyframes ?? []
+                if frame > 0,
+                   !keyframes.contains(where: { $0.property == parameter.key && $0.frame == 0 }),
+                   let baseValue = effect.typedParameters?[parameter.key] ?? parameter.defaultValue {
+                    let baseComponents = typedKeyframeComponents(baseValue, parameter: parameter)
+                    if !baseComponents.isEmpty {
+                        keyframes = TimelineGraphEngine.addKeyframe(
+                            keyframes,
+                            property: parameter.key,
+                            frame: 0,
+                            values: baseComponents,
+                            interpolation: parameter.interpolation ?? .linear
+                        )
+                    }
+                }
                 let components = typedKeyframeComponents(value, parameter: parameter)
                 guard !components.isEmpty else { return }
                 let discrete = parameter.type == .boolean || parameter.type == .enumeration
-                effect.keyframes = TimelineGraphEngine.addKeyframe(
-                    effect.keyframes ?? [],
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
                     property: parameter.key,
                     frame: frame,
                     values: components,
                     interpolation: parameter.interpolation ?? (discrete ? .hold : .linear)
                 )
+                effect.keyframes = keyframes.isEmpty ? nil : keyframes
             } else {
                 var values = effect.typedParameters ?? [:]
                 values[parameter.key] = value
