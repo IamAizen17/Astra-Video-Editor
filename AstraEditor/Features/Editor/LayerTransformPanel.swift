@@ -27,12 +27,15 @@ struct LayerTransformPanel: View {
     let onAnchorPointChange: (CGPoint?) -> Void
     let anchorPointResolver: ((TimelineTransform, [TimelineKeyframe]) -> CGPoint?)?
     let onClose: (() -> Void)?
-    let onApply: (TimelineTransform, [TimelineKeyframe], TimelineTransform) -> Void
+    let onApply: (TimelineTransform, [TimelineKeyframe]) -> Void
 
     @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
+    @State private var committedTransform: TimelineTransform
     @State private var keyframes: [TimelineKeyframe]
     @State private var transform: TimelineTransform
     @State private var lastPreviewedTransform: TimelineTransform
+    @State private var suppressNextTransformPreview = false
+    @State private var hasUserEdits = false
     @State private var selectedTab = "move"
     @State private var scaleLinked = true
     @State private var skewLinked = false
@@ -57,7 +60,7 @@ struct LayerTransformPanel: View {
         onAnchorPointChange: @escaping (CGPoint?) -> Void = { _ in },
         anchorPointResolver: ((TimelineTransform, [TimelineKeyframe]) -> CGPoint?)? = nil,
         onClose: (() -> Void)? = nil,
-        onApply: @escaping (TimelineTransform, [TimelineKeyframe], TimelineTransform) -> Void
+        onApply: @escaping (TimelineTransform, [TimelineKeyframe]) -> Void
     ) {
         _initialTransform = State(initialValue: transform)
         self.layerName = layerName
@@ -71,6 +74,7 @@ struct LayerTransformPanel: View {
         self.anchorPointResolver = anchorPointResolver
         self.onClose = onClose
         self.onApply = onApply
+        _committedTransform = State(initialValue: transform)
         _transform = State(initialValue: transform)
         _keyframes = State(initialValue: keyframes)
         _lastPreviewedTransform = State(initialValue: transform)
@@ -142,16 +146,22 @@ struct LayerTransformPanel: View {
         }
         .background(AstraTheme.background.ignoresSafeArea())
         .onChange(of: transform, perform: { updated in
+            if suppressNextTransformPreview {
+                suppressNextTransformPreview = false
+                updateAnchorPointOverlay(for: updated)
+                return
+            }
+            committedTransform = updated
+            hasUserEdits = true
             didCommit = false
             let keyframesForPreview = previewKeyframes(for: updated)
             if keyframesForPreview != keyframes { keyframes = keyframesForPreview }
-            onPreviewChange(updated, keyframesForPreview)
+            onPreviewChange(committedTransform, keyframesForPreview)
             updateAnchorPointOverlay(for: updated, keyframes: keyframesForPreview)
         })
         .onChange(of: selectedTab, perform: { _ in updateAnchorPointOverlay(for: transform) })
         .onChange(of: currentFrame, perform: { _ in
             refreshTransformFromKeyframes()
-            onPreviewChange(transform, keyframes)
             updateAnchorPointOverlay(for: transform)
         })
         .onAppear { updateAnchorPointOverlay(for: transform) }
@@ -169,14 +179,18 @@ struct LayerTransformPanel: View {
                 onPreviewChange: { updated in
                     keyframes = updated
                     refreshTransformFromKeyframes()
-                    onPreviewChange(transform, keyframes)
+                    hasUserEdits = true
+                    didCommit = false
+                    onPreviewChange(committedTransform, keyframes)
                     updateAnchorPointOverlay(for: transform)
                 },
                 onClose: { showingGraphEditor = false },
                 onApply: { updated in
                     keyframes = updated
                     refreshTransformFromKeyframes()
-                    onPreviewChange(transform, keyframes)
+                    hasUserEdits = true
+                    didCommit = false
+                    onPreviewChange(committedTransform, keyframes)
                     updateAnchorPointOverlay(for: transform)
                 }
             )
@@ -498,8 +512,8 @@ struct LayerTransformPanel: View {
     }
 
     private func commitChanges() {
-        guard !didCommit else { return }
-        onApply(transform, keyframes, initialTransform)
+        guard hasUserEdits, !didCommit else { return }
+        onApply(committedTransform, keyframes)
         didCommit = true
     }
 
@@ -572,8 +586,9 @@ struct LayerTransformPanel: View {
         } else {
             keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: property, frame: currentFrame, values: activeValues, interpolation: .easeInOut)
         }
+        hasUserEdits = true
         didCommit = false
-        onPreviewChange(transform, keyframes)
+        onPreviewChange(committedTransform, keyframes)
         updateAnchorPointOverlay(for: transform)
     }
 
@@ -588,24 +603,28 @@ struct LayerTransformPanel: View {
                 keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: property, frame: currentFrame, values: activeValues, interpolation: .easeInOut)
             }
         }
-        onPreviewChange(transform, keyframes)
+        hasUserEdits = true
+        didCommit = false
+        onPreviewChange(committedTransform, keyframes)
         updateAnchorPointOverlay(for: transform)
         showingGraphEditor = true
     }
 
     private func refreshTransformFromKeyframes() {
-        let position = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "position", at: currentFrame, fallback: [transform.positionX, transform.positionY])
-        let rotation = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "rotation", at: currentFrame, fallback: [transform.rotation])
-        let scale = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "scale", at: currentFrame, fallback: [transform.scaleX, transform.scaleY])
-        let anchor = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "anchor", at: currentFrame, fallback: [transform.anchorX, transform.anchorY])
-        let skew = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "skew", at: currentFrame, fallback: [transform.skewX, transform.skewY])
-        let opacity = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "opacity", at: currentFrame, fallback: [transform.opacity])
+        let previous = transform
+        let position = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "position", at: currentFrame, fallback: [committedTransform.positionX, committedTransform.positionY])
+        let rotation = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "rotation", at: currentFrame, fallback: [committedTransform.rotation])
+        let scale = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "scale", at: currentFrame, fallback: [committedTransform.scaleX, committedTransform.scaleY])
+        let anchor = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "anchor", at: currentFrame, fallback: [committedTransform.anchorX, committedTransform.anchorY])
+        let skew = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "skew", at: currentFrame, fallback: [committedTransform.skewX, committedTransform.skewY])
+        let opacity = TimelineGraphEngine.evaluate(keyframes: keyframes, property: "opacity", at: currentFrame, fallback: [committedTransform.opacity])
         if position.count > 1 { transform.positionX = position[0]; transform.positionY = position[1] }
         if let value = rotation.first { transform.rotation = value }
         if scale.count > 1 { transform.scaleX = scale[0]; transform.scaleY = scale[1] }
         if anchor.count > 1 { transform.anchorX = anchor[0]; transform.anchorY = anchor[1] }
         if skew.count > 1 { transform.skewX = skew[0]; transform.skewY = skew[1] }
         if let value = opacity.first { transform.opacity = value }
+        if previous != transform { suppressNextTransformPreview = true }
         lastPreviewedTransform = transform
     }
 
@@ -630,8 +649,9 @@ struct LayerTransformPanel: View {
     private func commitKeyframe(property: String, values: [Double]) {
         guard autoKeyframeEnabled || keyframes.contains(where: { $0.property == property }) else { return }
         keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: property, frame: currentFrame, values: values, interpolation: .easeInOut)
+        hasUserEdits = true
         didCommit = false
-        onPreviewChange(transform, keyframes)
+        onPreviewChange(committedTransform, keyframes)
         updateAnchorPointOverlay(for: transform)
     }
 }

@@ -1625,8 +1625,8 @@ struct EditorWorkspaceView: View {
                     )
                 },
                 onClose: { showingTransformSettings = false },
-                onApply: { updatedTransform, editedKeyframes, baseline in
-                    updateSelectedLayerTransform(updatedTransform, editedKeyframes, baseline: baseline)
+                onApply: { updatedTransform, editedKeyframes in
+                    updateSelectedLayerTransform(updatedTransform, editedKeyframes)
                 }
             )
         } else if showingShapeSettings,
@@ -4019,53 +4019,14 @@ struct EditorWorkspaceView: View {
 
     private func updateSelectedLayerTransform(
         _ transform: TimelineTransform,
-        _ editedKeyframes: [TimelineKeyframe],
-        baseline: TimelineTransform? = nil
+        _ editedKeyframes: [TimelineKeyframe]
     ) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
-        let previous = baseline ?? layer.transform
-        let localFrame = max(currentFrame - layer.startFrame, 0)
-        var keyframes = editedKeyframes
-
-        func shouldKeyframe(_ property: String, changed: Bool) -> Bool {
-            changed && (autoKeyframeEnabled || keyframes.contains(where: { $0.property == property }))
-        }
-        if shouldKeyframe("anchor", changed: previous.anchorX != transform.anchorX || previous.anchorY != transform.anchorY) {
-            keyframes = TimelineGraphEngine.addKeyframe(
-                keyframes, property: "anchor", frame: localFrame,
-                values: [transform.anchorX, transform.anchorY], interpolation: .easeInOut
-            )
-        }
-        if shouldKeyframe("position", changed: previous.positionX != transform.positionX || previous.positionY != transform.positionY) {
-            keyframes = TimelineGraphEngine.addKeyframe(
-                keyframes, property: "position", frame: localFrame,
-                values: [transform.positionX, transform.positionY], interpolation: .easeInOut
-            )
-        }
-        if shouldKeyframe("scale", changed: previous.scaleX != transform.scaleX || previous.scaleY != transform.scaleY) {
-            keyframes = TimelineGraphEngine.addKeyframe(
-                keyframes, property: "scale", frame: localFrame,
-                values: [transform.scaleX, transform.scaleY], interpolation: .easeInOut
-            )
-        }
-        if shouldKeyframe("rotation", changed: previous.rotation != transform.rotation) {
-            keyframes = TimelineGraphEngine.addKeyframe(
-                keyframes, property: "rotation", frame: localFrame,
-                values: [transform.rotation], interpolation: .easeInOut
-            )
-        }
-        if shouldKeyframe("opacity", changed: previous.opacity != transform.opacity) {
-            keyframes = TimelineGraphEngine.addKeyframe(
-                keyframes, property: "opacity", frame: localFrame,
-                values: [transform.opacity], interpolation: .easeInOut
-            )
-        }
-
         layer.transform = transform
-        layer.keyframes = keyframes.sorted {
+        layer.keyframes = editedKeyframes.sorted {
             $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame
         }
         project.compositions[compositionIndex].layers[layerIndex] = layer
