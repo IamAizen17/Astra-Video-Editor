@@ -87,22 +87,22 @@ struct AstraEffectParameterValue: Codable, Equatable {
         guard type == expected else { return false }
         switch expected {
         case .float, .angle:
-            return components?.count == 1 && components?.allSatisfy(\\.isFinite) == true
+            return components?.count == 1 && components?.allSatisfy(\.isFinite) == true
         case .integer:
             return integer != nil
         case .boolean:
             return boolean != nil
         case .color, .qualifier:
-            return components?.count == 4 && components?.allSatisfy(\\.isFinite) == true
+            return components?.count == 4 && components?.allSatisfy(\.isFinite) == true
         case .point:
-            return components?.count == 2 && components?.allSatisfy(\\.isFinite) == true
+            return components?.count == 2 && components?.allSatisfy(\.isFinite) == true
         case .point3D:
-            return components?.count == 3 && components?.allSatisfy(\\.isFinite) == true
+            return components?.count == 3 && components?.allSatisfy(\.isFinite) == true
         case .enumeration:
             return string?.isEmpty == false
         case .path, .gradientCurve:
             guard let points, (2...256).contains(points.count),
-                  points.allSatisfy({ $0.count == 2 && $0.allSatisfy(\\.isFinite) && (0...1).contains($0[0]) }),
+                  points.allSatisfy({ $0.count == 2 && $0.allSatisfy(\.isFinite) && (0...1).contains($0[0]) }),
                   zip(points, points.dropFirst()).allSatisfy({ $0.0[0] < $0.1[0] }) else { return false }
             if expected == .path {
                 return points.allSatisfy { (0...1).contains($0[1]) }
@@ -189,6 +189,7 @@ struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
         }
 
         if let minimum, let maximum {
+            guard [.float, .integer, .angle].contains(type) else { throw invalidValue() }
             let scalar: Double?
             switch type {
             case .float, .angle:
@@ -219,27 +220,25 @@ struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
         case .point3D:
             guard defaultValue.validated(for: .point3D) else { throw invalidValue() }
         case .enumeration:
-            guard defaultValue.validated(for: .enumeration), !(options ?? []).isEmpty,
-                  (options ?? []).contains(where: { $0.id == defaultValue.string }) else { throw invalidValue() }
+            let declaredOptions = options ?? []
+            guard defaultValue.validated(for: .enumeration), !declaredOptions.isEmpty,
+                  declaredOptions.count <= 128,
+                  Set(declaredOptions.map(\.id)).count == declaredOptions.count,
+                  declaredOptions.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 64 && !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.title.count <= 80 }),
+                  declaredOptions.contains(where: { $0.id == defaultValue.string }) else { throw invalidValue() }
         case .path:
             guard defaultValue.validated(for: .path) else { throw invalidValue() }
         case .layer:
             guard defaultValue.validated(for: .layer) else { throw invalidValue() }
         case .gradientCurve:
-            guard let points = defaultValue.points, (2...256).contains(points.count),
-                  points.allSatisfy({ $0.count == 2 && $0.allSatisfy(\.isFinite) && (0...1).contains($0[0]) }),
-                  zip(points, points.dropFirst()).allSatisfy({ $0.0[0] < $0.1[0] }),
-                  curveInterpolation != nil else { throw invalidValue() }
+            guard defaultValue.validated(for: .gradientCurve), curveInterpolation != nil else { throw invalidValue() }
         case .lut:
             guard let lutFile, Self.isSafeRelativeResourcePath(lutFile),
-                  defaultValue.string == lutFile else { throw invalidValue() }
+                  defaultValue.validated(for: .lut), defaultValue.string == lutFile else { throw invalidValue() }
         case .qualifier:
-            guard defaultValue.type == .color, defaultValue.components?.count == 4,
-                  defaultValue.components?.allSatisfy(\.isFinite) == true else { throw invalidValue() }
+            guard defaultValue.validated(for: .qualifier) else { throw invalidValue() }
         case .channelSelector:
-            let channels = Set(["rgba", "luminance", "red", "green", "blue", "alpha"])
-            guard defaultValue.type == .enumeration, let channel = defaultValue.string,
-                  channels.contains(channel) else { throw invalidValue() }
+            guard defaultValue.validated(for: .channelSelector) else { throw invalidValue() }
         case .group, .button:
             throw invalidValue()
         }
@@ -324,7 +323,7 @@ struct AstraEffectPackageManifest: Codable, Equatable {
             }
         case .look:
             guard let lookTools, !lookTools.isEmpty, lookTools.count <= 64,
-                  Set(lookTools.map(\\.id)).count == lookTools.count,
+                  Set(lookTools.map(\.id)).count == lookTools.count,
                   lookTools.allSatisfy({
                       $0.id.range(of: "^[A-Za-z][A-Za-z0-9_-]{0,63}$", options: .regularExpression) != nil &&
                       $0.packageID.range(of: "^[a-z0-9]+(?:[.-][a-z0-9]+)*$", options: .regularExpression) != nil &&

@@ -73,8 +73,8 @@ final class EffectPackageABIv3Tests: XCTestCase {
             ]
         )
         XCTAssertNoThrow(try look.validate())
-        XCTAssertEqual(look.lookTools?.map(\\.id), ["diffusion", "vignette", "color"])
-        XCTAssertEqual(look.lookTools?.map(\\.enabled), [true, false, true])
+        XCTAssertEqual(look.lookTools?.map(\.id), ["diffusion", "vignette", "color"])
+        XCTAssertEqual(look.lookTools?.map(\.enabled), [true, false, true])
     }
 
     func testTypedParameterRejectsDefaultOutsideDeclaredRange() throws {
