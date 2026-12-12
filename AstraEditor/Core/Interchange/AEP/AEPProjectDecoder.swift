@@ -405,7 +405,7 @@ struct AEPProjectDecoder {
 
         return (0..<count).map { index in
             let offset = index * size
-            let raw = data.subdata(in: offset..<(offset + size))
+            let raw = data[offset..<(offset + size)]
             let ticks = AEPContainerReader.int32BE(raw, 0)
             let flag6 = AEPContainerReader.uint8(raw, 6)
             let flag7 = AEPContainerReader.uint8(raw, 7)
