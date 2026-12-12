@@ -313,7 +313,7 @@ final class AstraEffectPackageABITests: XCTestCase {
         ).filter { $0.pathExtension == "aethereffect" }
         XCTAssertEqual(legacyURLs.count, 24)
 
-        let legacyService = try EffectPackageService(device: device, rootDirectory: legacyRoot)
+        let legacyService = try EffectPackageService(rootDirectory: legacyRoot, device: device)
         let nativeService = AstraEffectPackageArchiveService()
         let renderer = MetalEffectRenderer(device: device)
         let source = try makeParityInputImage()
