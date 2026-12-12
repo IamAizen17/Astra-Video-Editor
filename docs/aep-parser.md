@@ -45,7 +45,7 @@ The original input buffer remains attached to the parsed snapshot. Unknown recor
 | `parT` | Declared parameter count, match name, parameter type code/name, parameter name, observed numeric fields and raw 148-byte `pard` records | Parameter fields are forensic hypotheses; unknown fields remain raw |
 | `EfdG`, `EfDf` | Effect-instance group counts | Full layer effect-instance association and conversion are not yet implemented |
 | Marker records | Marker-related record counts and `ADBE Marker` match-name detection | Marker timing/name/value conversion remains incomplete |
-| `btdk` | Opaque source bytes retained | PostScript-like text-document decoding is not implemented in Swift |
+| `btdk` | Safely tokenized PostScript-like dictionaries, arrays, strings, names, numbers, booleans and escaped/UTF-16BE strings; text, fonts, paragraph runs and character-style summaries | Text layout is a hypothesis validated on 19 supplied documents; original bytes remain preserved and no embedded code is executed |
 
 The 128-byte keyframe decoder distinguishes the observed vector and spatial layouts using the spatial flag byte. Unknown layouts are never coerced into scalar/vector values. Each decoded keyframe retains its raw record bytes.
 
@@ -63,7 +63,7 @@ The 128-byte keyframe decoder distinguishes the observed vector and spatial layo
 
 ## Validation
 
-The native parser has nine synthetic regression tests covering:
+The native parser has ten synthetic regression tests covering:
 
 1. RIFX header, nested chunk tree, unknown payload offsets and trailing bytes.
 2. Composition and layer reconstruction, little-endian `iide`, frame rate and timing.
@@ -78,7 +78,7 @@ The Foundation-only parser core was compiled and tested with Swift 6.2.1 on Linu
 
 - AEPX/XML project parsing.
 - Full footage path, proxy and external dependency resolution.
-- Complete effect definition/parameter and effect-instance decoding.
+- Complete effect-instance association and conversion; parameter field semantics beyond observed offsets.
 - Text-document/PostScript parsing, fonts and text style conversion.
 - Marker value conversion.
 - Masks, mattes, blend-mode names, time stretch, solo/lock/shy and all layer switches.
