@@ -33,7 +33,7 @@ struct AstraEffectRenderPass: Codable, Equatable, Identifiable {
 }
 
 struct AstraEffectTemporalContract: Codable, Equatable {
-    static let maximumArrayDepth = 64
+    static let maximumArrayDepth = 33
 
     let maximumFrames: Int
     let frameOffsets: [Int]?
@@ -44,12 +44,16 @@ struct AstraEffectTemporalContract: Codable, Equatable {
         }
         if let frameOffsets {
             guard frameOffsets.count <= maximumFrames,
-                  frameOffsets.allSatisfy({ $0 != 0 }),
+                  frameOffsets.allSatisfy({ $0 != 0 && abs($0) <= maximumFrames }),
                   frameOffsets == frameOffsets.sorted(),
                   Set(frameOffsets).count == frameOffsets.count else {
                 throw EffectPackageError.invalidPackage("Temporal offsets must be unique, non-zero and within the declared array depth.")
             }
         }
+    }
+
+    private static func flatten(_ definitions: [AstraEffectParameterDefinition]) -> [AstraEffectParameterDefinition] {
+        definitions.flatMap { $0.type == .group ? flatten($0.children ?? []) : [$0] }
     }
 }
 
@@ -350,6 +354,12 @@ struct AstraEffectPackageManifest: Codable, Equatable {
                   !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.title.count <= 80
               }) else {
             throw EffectPackageError.invalidPackage("Render bounds or layer input declarations are invalid.")
+        }
+        try temporal?.validate()
+        let declaredLayerKeys = Set((layerInputs ?? []).map(\.key))
+        let parameterLayerKeys = Set(Self.flatten(parameters).filter { $0.type == .layer }.map(\.key))
+        guard declaredLayerKeys == parameterLayerKeys else {
+            throw EffectPackageError.invalidPackage("Every layer parameter must have exactly one matching layer input declaration.")
         }
         switch packageKind {
         case .effect:

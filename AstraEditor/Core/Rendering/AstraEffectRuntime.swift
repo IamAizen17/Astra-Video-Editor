@@ -113,7 +113,7 @@ enum AstraEffectParameterPacker {
         case .point3D: return value.components.flatMap { $0.count == 3 ? .point3D($0[0], $0[1], $0[2]) : nil }
         case .enumeration: return value.string.map(EffectParameterValue.enumeration)
         case .path: return value.points.map(EffectParameterValue.path)
-        case .layer: return .layer(value.string)
+        case .layer: return .layer(value.string ?? "")
         case .group, .button: return nil
         }
     }
@@ -252,7 +252,10 @@ final class AstraMetalPackageEffectExecutor {
         }
         guard let finalTexture = outputTextures.last else { return image }
         for texture in outputTextures.dropLast() { pool.recycle(texture) }
-        _ = requestedOutputBounds
+        if let requestedOutputBounds {
+            outputImage = outputImage.cropped(to: requestedOutputBounds.integral)
+        }
+        _ = finalTexture
         return outputImage
     }
     private func applyAsync(
