@@ -1625,7 +1625,7 @@ struct EditorWorkspaceView: View {
                     )
                 },
                 onCancel: {
-                    previewSelectedLayerTransform(layer.transform)
+                    previewSelectedLayerTransform(layer.transform, keyframes: layer.keyframes)
                     anchorPointCrosshair = nil
                 },
                 onClose: { showingTransformSettings = false },
