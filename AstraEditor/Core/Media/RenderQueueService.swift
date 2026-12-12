@@ -35,6 +35,8 @@ struct RenderQueueJob: Codable, Identifiable, Equatable {
     var state: RenderQueueState
     var progress: Double
     var errorMessage: String?
+    var photoSaveErrorMessage: String? = nil
+    var photoSavedAt: Date? = nil
     var startedAt: Date?
     var finishedAt: Date?
     var progressUpdatedAt: Date? = nil
@@ -222,7 +224,9 @@ final class RenderQueueService: ObservableObject {
             let processedJobs = jobs.filter { processedJobIDs.contains($0.id) }
             let hasPendingJobs = jobs.contains { $0.state == .queued || $0.state == .rendering }
             if !isPaused, !waitingForForeground, !hasPendingJobs {
-                if processedJobs.contains(where: { $0.state == .failed }) {
+                if processedJobs.contains(where: { $0.photoSaveErrorMessage != nil }) {
+                    AppFeedbackCenter.shared.presentError("Render queue finished", "One or more videos could not be saved to Photos. Use Save to Photos on the completed queue item.")
+                } else if processedJobs.contains(where: { $0.state == .failed }) {
                     AppFeedbackCenter.shared.presentError("Render queue finished with errors", "One or more queued renders failed. Review the render queue for details.")
                 } else if processedJobs.contains(where: { $0.state == .done }) {
                     AppFeedbackCenter.shared.presentSuccess("Render queue complete", "All queued renders finished successfully.")
@@ -266,8 +270,9 @@ final class RenderQueueService: ObservableObject {
                 if UserDefaults.standard.object(forKey: "astra.export.autoSaveToPhotos") as? Bool ?? true {
                     do {
                         try await VideoPhotoLibraryService.saveVideo(at: completedURL)
+                        markPhotoSaved(jobID)
                     } catch {
-                        AppFeedbackCenter.shared.presentError("Render saved locally", "The render completed, but saving it to Photos failed: \(error.localizedDescription)")
+                        recordPhotoSaveFailure(jobID, message: error.localizedDescription)
                     }
                 }
                 guard let currentIndex = jobs.firstIndex(where: { $0.id == jobID }) else { continue }
@@ -312,6 +317,19 @@ final class RenderQueueService: ObservableObject {
             activeJobID = nil
             persist()
         }
+    }
+
+    func markPhotoSaved(_ jobID: UUID) {
+        guard let index = jobs.firstIndex(where: { $0.id == jobID }) else { return }
+        jobs[index].photoSavedAt = Date()
+        jobs[index].photoSaveErrorMessage = nil
+        persist()
+    }
+
+    private func recordPhotoSaveFailure(_ jobID: UUID, message: String) {
+        guard let index = jobs.firstIndex(where: { $0.id == jobID }) else { return }
+        jobs[index].photoSaveErrorMessage = message
+        persist()
     }
 
     private func resumeAfterBackgroundExpiration() {
