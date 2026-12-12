@@ -35,7 +35,7 @@ enum AstraEffectExecutionContextV1 {
               plan.outputBounds.width > 0, plan.outputBounds.height > 0 else {
             throw EffectPackageError.invalidPackage("Astra ABI v1 render dimensions must be positive.")
         }
-        let base = try AstraEffectExecutionContextV1.pack(plan, layerInputCount: layerInputCount)
+        let base = try EffectPackageExecutionContextV2.pack(plan, layerInputCount: layerInputCount)
         let scale = SIMD4<Float>(
             Float(plan.inputRegion.width / plan.outputBounds.width),
             Float(plan.inputRegion.height / plan.outputBounds.height),
