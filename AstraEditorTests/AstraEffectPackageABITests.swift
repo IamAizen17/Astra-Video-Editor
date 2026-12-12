@@ -156,4 +156,30 @@ final class AstraEffectPackageABITests: XCTestCase {
         XCTAssertNotNil(compiled.shaderSHA256)
     }
 
+    func testEveryBundledLegacyEffectMigratesAndCompilesAsAstraABIv1() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw XCTSkip("Metal is unavailable on this simulator.")
+        }
+        let bundle = Bundle(for: Self.self)
+        guard let resourceURL = bundle.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true),
+              FileManager.default.fileExists(atPath: resourceURL.path) else {
+            throw XCTSkip("The test bundle does not contain the AstraEffects resource directory.")
+        }
+        let service = try EffectPackageService(device: device)
+        let legacyPackages = try service.bundledPackages(from: resourceURL)
+        XCTAssertGreaterThanOrEqual(legacyPackages.count, 20, "Expected the complete bundled effect set.")
+
+        var migratedIDs = Set<String>()
+        for legacy in legacyPackages {
+            let migrated = try AstraEffectLegacyMigrator.compile(legacy)
+            XCTAssertEqual(migrated.manifest.shaderContractVersion, 1, legacy.manifest.name)
+            XCTAssertEqual(migrated.manifest.packageKind, .effect, legacy.manifest.name)
+            XCTAssertEqual(migrated.manifest.passes.count, 1, legacy.manifest.name)
+            XCTAssertNotNil(migrated.functions["main"], legacy.manifest.name)
+            XCTAssertTrue(migratedIDs.insert(migrated.manifest.id).inserted, migrated.manifest.id)
+            XCTAssertTrue(migrated.manifest.id.hasPrefix("com.astra."), migrated.manifest.id)
+        }
+        XCTAssertEqual(migratedIDs.count, legacyPackages.count)
+    }
+
 }

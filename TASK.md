@@ -1073,7 +1073,9 @@ The prior incremental timeline UI is now a foundation only. Rebuild around a sin
 - [x] Add success/error sound and haptic feedback for project import/export and render completion/failure, with a Settings toggle. Render-queue completion feedback is emitted by the queue service so it still works when its panel is closed.
 - [x] Decode imported project packages once and reuse the decoded project/media payload when the user confirms import.
 - [x] Create the new Astra effect ABI v1 schema, typed parameter values, ordered render passes, Look tool chains, validation, secure ZIP extraction, resource checks, and Metal kernel compilation.
-- [ ] Implement multi-pass Metal command encoding, temporal/layer texture binding, and RenderGraph integration.
+- [x] Implement ordered multi-pass Metal command encoding, pass-scale intermediate textures, temporal/layer texture slots, and RenderGraph integration. Physical-device performance and parity remain to be verified.
 - [ ] Wire .astraeffect package import and management UI to the new archive service.
-- [ ] Port current effect packages without changing their rendered output; run the full existing effect suite and pixel-parity checks.
+- [ ] Migrate and compile every bundled effect through the Astra ABI v1 adapter; run the full existing effect suite and pixel-parity checks.
 - [ ] Run the latest iOS simulator build and full test suite after the final ABI/runtime changes.
+
+- [ ] Complete Astra ABI v1 custom-package import, all bundled effect migrations, LUT resource bindings, and reference-frame pixel-parity tests.

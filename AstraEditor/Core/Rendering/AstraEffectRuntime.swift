@@ -287,6 +287,9 @@ final class AstraMetalPackageEffectExecutor {
 
 enum AstraEffectLegacyMigrator {
     static func compile(_ package: CompiledEffectPackage) throws -> AstraCompiledEffectPackage {
+        guard package.manifest.shaderContractVersion == 2 else {
+            throw EffectPackageError.unsupportedShaderContract(package.manifest.shaderContractVersion)
+        }
         let sourceURL = package.packageURL.appendingPathComponent(package.manifest.shaderFile)
         var source = try String(contentsOf: sourceURL, encoding: .utf8)
         source = source

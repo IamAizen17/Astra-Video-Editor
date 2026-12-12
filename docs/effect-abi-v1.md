@@ -29,3 +29,10 @@ Time Displacement is not represented by this discrete temporal array. Posterize 
 ## Implementation status
 
 The typed schema and pure manifest validation are implemented. The Astra effect archive service safely extracts .astraeffect ZIP packages, validates package resources, resolves Look dependencies, and compiles every declared Metal kernel. Validation enforces ordered intermediate targets, a target-free final pass, sorted signed temporal offsets, action-only buttons, nested groups, ABI-native typed values, scalar default ranges, and ordered Look tool chains. Multi-pass command encoding, temporal and layer texture binding, renderer-graph integration, effect migration, Look rendering, package conversion, archive adversarial tests, and pixel-parity tests remain separate implementation gates. This document does not claim those systems are complete.
+
+
+## Runtime integration update
+
+The renderer now accepts Astra ABI v1 effect nodes and executes the manifest's ordered pass list through a dedicated Metal executor. Intermediate textures are allocated at each pass scale; temporal frames and layer references are bound through the established texture slots and execution-context layout. Built-in and layer-attached legacy package instances are converted in memory to ABI v1 manifests and recompiled with the Astra entry point, retaining their parameter definitions, frame inputs and existing package-version behavior.
+
+The migration adapter currently maps the existing v2 parameter value types to the v1 typed schema and preserves the established Metal record layout with the v1 header. Advanced v1 resource types such as LUT texture sampling still require a dedicated resource binding implementation. Bundled-effect migration tests must pass before this compatibility route is considered complete.
