@@ -40,7 +40,7 @@ struct AstraEffectTemporalContract: Codable, Equatable {
 
     func validate() throws {
         guard (0...Self.maximumArrayDepth).contains(maximumFrames) else {
-            throw EffectPackageError.invalidPackage("Temporal array depth must be between 0 and 64.")
+            throw EffectPackageError.invalidPackage("Temporal array depth must be between 0 and 33.")
         }
         if let frameOffsets {
             guard frameOffsets.count <= maximumFrames,
@@ -52,9 +52,6 @@ struct AstraEffectTemporalContract: Codable, Equatable {
         }
     }
 
-    private static func flatten(_ definitions: [AstraEffectParameterDefinition]) -> [AstraEffectParameterDefinition] {
-        definitions.flatMap { $0.type == .group ? flatten($0.children ?? []) : [$0] }
-    }
 }
 
 struct AstraEffectCurvePoint: Codable, Equatable {
@@ -406,5 +403,9 @@ struct AstraEffectPackageManifest: Codable, Equatable {
         for parameter in parameters {
             try parameter.validate(seenKeys: &keys)
         }
+    }
+
+    private static func flatten(_ definitions: [AstraEffectParameterDefinition]) -> [AstraEffectParameterDefinition] {
+        definitions.flatMap { $0.type == .group ? flatten($0.children ?? []) : [$0] }
     }
 }
