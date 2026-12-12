@@ -150,10 +150,10 @@ final class ProjectStore: ObservableObject {
             project.modifiedAt = Date()
             let projectID = project.id
             try await Task.detached(priority: .utility) {
-                for (relativePath, mediaData) in package.mediaFiles {
-                    let destination = MediaImporter.projectMediaURL(projectID: projectID, relativePath: relativePath)
+                for media in package.mediaFiles {
+                    let destination = MediaImporter.projectMediaURL(projectID: projectID, relativePath: media.relativePath)
                     try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try mediaData.write(to: destination, options: .atomic)
+                    try media.loadData().write(to: destination, options: .atomic)
                 }
             }.value
             projects.insert(project, at: 0)
