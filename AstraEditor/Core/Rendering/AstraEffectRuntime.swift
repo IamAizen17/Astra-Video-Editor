@@ -218,7 +218,7 @@ final class AstraMetalPackageEffectExecutor {
             }
             outputTextures.append(output)
             textures[1] = output
-            let bounds = CGRect(x: outputBounds.minX, y: outputBounds.minY, width: width, height: height)
+            let bounds = CGRect(x: outputBounds.minX, y: outputBounds.minY, width: CGFloat(width), height: CGFloat(height))
             let temporalRequests = offsets.map { offset in
                 EffectPackageTemporalFrameRequest(
                     offset: offset,
