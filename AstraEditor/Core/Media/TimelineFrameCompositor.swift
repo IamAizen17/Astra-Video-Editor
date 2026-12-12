@@ -801,7 +801,6 @@ final class TimelineFrameCompositor {
         packageCacheLock.lock()
         compiledPackages = nil
         migratedAstraPackages.removeAll()
-        bundledPackagesForCache = nil
         packageCacheLock.unlock()
         Self.signatureLock.lock()
         Self.signatureCache.removeAll(keepingCapacity: true)
