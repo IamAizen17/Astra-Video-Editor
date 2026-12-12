@@ -222,7 +222,7 @@ struct AEPProjectSnapshot: Encodable {
         let chunk = chunks[chunkIndex]
         let lower = max(0, min(chunk.payloadOffset, originalData.count))
         let upper = max(lower, min(lower + chunk.actualLength, originalData.count))
-        return originalData.subdata(in: lower..<upper)
+        return originalData[lower..<upper]
     }
 
     private enum CodingKeys: String, CodingKey {
