@@ -1995,7 +1995,7 @@ final class TimelineFrameCompositor {
               let width = asset.pixelWidth,
               let height = asset.pixelHeight,
               width > 0, height > 0 else { return nil }
-        return CGSize(width: width, height: height)
+        return CGSize(width: CGFloat(width), height: CGFloat(height))
     }
 
     private func sourceRenderSize(for asset: MediaAsset, composition: TimelineComposition, renderScale: CGFloat) -> CGSize {
