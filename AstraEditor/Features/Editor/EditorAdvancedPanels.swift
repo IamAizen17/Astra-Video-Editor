@@ -876,8 +876,16 @@ struct CompositionExportPanel: View {
         lastProgress = 0
         smoothedSecondsPerProgress = nil
         let settings = makeSettings()
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Astra-\(UUID().uuidString).mp4")
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let renderDirectory = documentsDirectory.appendingPathComponent("Astra Renders", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: renderDirectory, withIntermediateDirectories: true)
+        } catch {
+            errorMessage = "Could not prepare render storage: \(error.localizedDescription)"
+            return
+        }
+        let url = renderDirectory.appendingPathComponent("Astra-\(UUID().uuidString).mp4")
         Task {
             do {
                 let completedURL = try await service.export(
