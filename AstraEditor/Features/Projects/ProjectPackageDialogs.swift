@@ -57,7 +57,9 @@ struct ProjectPackageImportSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     overviewCard
                     detailsSection("PROJECT SETTINGS") {
+                        detailRow("Project ID", project.id.uuidString)
                         detailRow("Resolution", "\(project.width) × \(project.height)")
+                        detailRow("Aspect preset", project.aspectPreset)
                         detailRow("Aspect ratio", project.aspectRatioLabel)
                         detailRow("Frame rate", "\(project.frameRate) FPS")
                         detailRow("Duration", durationLabel(project.duration))
@@ -68,8 +70,11 @@ struct ProjectPackageImportSheet: View {
                         detailRow("Motion blur", project.previewSettings.motionBlurEnabled ? "Enabled" : "Disabled")
                         detailRow("Shutter angle / phase", "\(project.previewSettings.shutterAngle)° / \(project.previewSettings.shutterPhase)°")
                         detailRow("Samples per frame", "\(project.previewSettings.samplesPerFrame)")
+                        detailRow("Center exposure", "\(project.previewSettings.centerExposure)")
                         detailRow("Adaptive limits", "\(project.previewSettings.adaptiveLimits)")
+                        detailRow("Lock composition scale", project.previewSettings.lockCompositionScale ? "Enabled" : "Disabled")
                         detailRow("Video proxies", project.previewSettings.useVideoProxies ? "Enabled" : "Disabled")
+                        detailRow("Effect preview source", project.previewSettings.effectPreviewSource)
                         detailRow("Clip snapping", project.editingSettings.clipSnapping ? "Enabled" : "Disabled")
                         detailRow("Keyframe all layers", project.editingSettings.keyframeAllLayers ? "Enabled" : "Disabled")
                         detailRow("Magnetic timeline", project.editingSettings.magneticTimeline ? "Enabled" : "Disabled")
@@ -79,6 +84,7 @@ struct ProjectPackageImportSheet: View {
                         ForEach(project.compositions) { composition in
                             VStack(alignment: .leading, spacing: 7) {
                                 Text(composition.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                                detailRow("Composition ID", composition.id.uuidString)
                                 detailRow("Dimensions", "\(composition.width) × \(composition.height)")
                                 detailRow("Frame rate", "\(composition.frameRate) FPS")
                                 detailRow("Duration", durationLabel(Double(composition.durationFrames) / Double(max(composition.frameRate, 1))))
@@ -99,7 +105,64 @@ struct ProjectPackageImportSheet: View {
                         detailRow("Markers", "\(project.markers.count)")
                         detailRow("Total compositions", "\(project.compositions.count)")
                         detailRow("Total layers", "\(allLayers.count)")
+                        detailRow("Root composition ID", project.rootCompositionID.uuidString)
                         detailRow("Root composition", project.compositions.first(where: { $0.id == project.rootCompositionID })?.name ?? "Missing")
+                    }
+                    if !project.media.isEmpty {
+                        detailsSection("MEDIA ASSETS") {
+                            ForEach(project.media) { asset in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(asset.originalName).font(.system(size: 11, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                                    detailRow("Asset ID", asset.id.uuidString)
+                                    detailRow("Kind", asset.kind.rawValue)
+                                    detailRow("Relative path", asset.relativePath)
+                                    detailRow("Imported", asset.importedAt.formatted(date: .abbreviated, time: .shortened))
+                                    detailRow("Label colour", asset.labelColor)
+                                    detailRow("Composition ID", asset.compositionID?.uuidString ?? "None")
+                                    detailRow("Shape", asset.shape.map { String(describing: $0) } ?? "None")
+                                    detailRow("Text content", asset.textContent ?? "None")
+                                    detailRow("Preview proxy", asset.previewProxyPath ?? "None")
+                                }
+                                .padding(9)
+                                .background(AstraTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+                            }
+                        }
+                    }
+                    if !project.clips.isEmpty {
+                        detailsSection("PROJECT TIMELINE CLIPS") {
+                            ForEach(project.clips) { clip in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text("Clip \(clip.id.uuidString.prefix(8))").font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                                    detailRow("Clip ID", clip.id.uuidString)
+                                    detailRow("Media ID", clip.mediaID.uuidString)
+                                    detailRow("Track index", "\(clip.trackIndex)")
+                                    detailRow("Start frame", "\(clip.startFrame)")
+                                    detailRow("Source start frame", "\(clip.sourceStartFrame)")
+                                    detailRow("Duration / end", "\(clip.durationFrames) / \(clip.endFrame) frames")
+                                    detailRow("Playback rate", "\(clip.playbackRate)")
+                                    detailRow("Reversed / hold frame", "\(clip.reversesPlayback) / \(clip.holdsSourceFrame)")
+                                    detailRow("Source duration", clip.sourceDurationFrames.map(String.init) ?? "Unbounded")
+                                }
+                                .padding(9)
+                                .background(AstraTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+                            }
+                        }
+                    }
+                    if !project.markers.isEmpty {
+                        detailsSection("TIMELINE MARKERS") {
+                            ForEach(project.markers) { marker in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(marker.title.isEmpty ? "Marker" : marker.title)
+                                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                                    detailRow("Marker ID", marker.id.uuidString)
+                                    detailRow("Frame", "\(marker.frame)")
+                                    detailRow("Time", TimelineTimebase.timecode(for: marker.frame, frameRate: project.frameRate))
+                                    detailRow("Colour", marker.color)
+                                }
+                                .padding(9)
+                                .background(AstraTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+                            }
+                        }
                     }
                     Text("Review the imported structure before adding it to your project library. Media files are copied only when included in this package.")
                         .font(.system(size: 10))
@@ -174,12 +237,16 @@ struct ProjectPackageImportSheet: View {
             ("Skew", "\(t.skewX)°, \(t.skewY)°"),
             ("Blend mode", layer.blendMode?.title ?? "Normal"),
             ("Keyframes", "\(layer.keyframes.count)"),
+            ("Keyframe records", String(describing: layer.keyframes)),
             ("Time-remap keyframes", "\(layer.timeRemapKeyframes?.count ?? 0)"),
+            ("Time-remap records", String(describing: layer.timeRemapKeyframes ?? [])),
             ("Time-remap interpolation", layer.timeRemapInterpolation?.rawValue ?? "None"),
             ("Clips", "\(layer.clips.count)"),
+            ("Clip records", String(describing: layer.clips)),
             ("Text animators", "\(layer.textAnimators?.count ?? 0)"),
-            ("Built-in effects", (layer.effects ?? []).map { "\($0.kind.title) [\($0.isEnabled ? "On" : "Off")] \($0.parameters)" }.joined(separator: "; ").ifEmpty("None")),
-            ("Package effects", (layer.packageEffects ?? []).map { String(describing: $0) }.joined(separator: "; ").ifEmpty("None")),
+            ("Text animator records", String(describing: layer.textAnimators ?? [])),
+            ("Built-in effects", String(describing: layer.effects ?? [])),
+            ("Package effects", String(describing: layer.packageEffects ?? [])),
             ("Audio settings", layer.audioSettings.map { String(describing: $0) } ?? "None"),
             ("Shape properties", layer.shape.map { String(describing: $0) } ?? "None"),
             ("Text content", layer.text ?? "None"),
