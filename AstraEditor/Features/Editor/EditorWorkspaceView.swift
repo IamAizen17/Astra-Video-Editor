@@ -474,11 +474,7 @@ struct EditorWorkspaceView: View {
         .sheet(isPresented: $showingVectorDrawing) {
             vectorDrawingSheet
         }
-        .sheet(isPresented: $showingEffectsPanel, onDismiss: {
-            anchorPointCrosshair = nil
-        }) {
-            effectsSheet
-        }
+        
         .sheet(isPresented: $showingTimeRemapEditor) {
             if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
                 let orderedClips = layer.clips.sorted { $0.startFrame < $1.startFrame }
@@ -647,7 +643,7 @@ struct EditorWorkspaceView: View {
                     compactWorkspace(geometry: geometry)
                 }
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, isPropertyPanelPresented ? min(max(geometry.size.height * 0.38, 280), 400) : 8)
 
             if !isPropertyPanelPresented {
                 bottomDock
@@ -660,7 +656,7 @@ struct EditorWorkspaceView: View {
             if isPropertyPanelPresented {
                 propertyPanelOverlay
                     .frame(maxWidth: .infinity)
-                    .frame(height: min(max(geometry.size.height * 0.44, 320), 470))
+                    .frame(height: min(max(geometry.size.height * 0.38, 280), 400))
                     .background(AstraTheme.background)
                     .ignoresSafeArea(edges: .bottom)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1184,6 +1180,7 @@ struct EditorWorkspaceView: View {
                     compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey,
                     frameRate: activeComposition?.frameRate ?? project.frameRate,
                     jitterScenario: activeCompositionPreviewJitterScenario,
+                    anchorPointCrosshair: anchorPointCrosshair,
                     cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
                     textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
                     isIsolatedLayerMode: layerSolo && selectedAssetID != nil,
@@ -1320,7 +1317,11 @@ struct EditorWorkspaceView: View {
                         onChange: updateSelectedLayerEffects,
                         onPackageChange: updateSelectedLayerPackageEffects,
                         onPackageLibraryChanged: { frameCompositor.reloadInstalledEffectPackages() },
-                        onAnchorPointChange: { anchorPointCrosshair = $0 }
+                        onAnchorPointChange: { anchorPointCrosshair = $0 },
+                        onClose: {
+                            showingEffectsPanel = false
+                            anchorPointCrosshair = nil
+                        }
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -1338,8 +1339,6 @@ struct EditorWorkspaceView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(AstraTheme.background.opacity(0.96))
         }
-        .presentationDetents([.height(380)])
-        .presentationDragIndicator(.visible)
     }
 
     private var moreToolsSheet: some View {
@@ -1576,13 +1575,15 @@ struct EditorWorkspaceView: View {
     }
 
     private var isPropertyPanelPresented: Bool {
-        showingTransformSettings || showingShapeSettings || showingTextSettings ||
+        showingEffectsPanel || showingTransformSettings || showingShapeSettings || showingTextSettings ||
         showingAppearanceSettings || showingBlendSettings || showingGraphEditor
     }
 
     @ViewBuilder
     private var propertyPanelOverlay: some View {
-        if showingTransformSettings,
+        if showingEffectsPanel {
+            effectsSheet
+        } else if showingTransformSettings,
            let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
            let composition = activeComposition {
             LayerTransformPanel(
@@ -1594,6 +1595,13 @@ struct EditorWorkspaceView: View {
                     seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: composition.frameRate))
                 },
                 compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
+                sourceSize: layer.shape.map { CGSize(width: $0.width, height: $0.height) }
+                    ?? layer.sourceMediaID.flatMap { id in project.media.first(where: { $0.id == id }) }
+                        .flatMap { asset in
+                            guard let width = asset.pixelWidth, let height = asset.pixelHeight else { return nil }
+                            return CGSize(width: width, height: height)
+                        }
+                    ?? CGSize(width: composition.width, height: composition.height),
                 onPreviewChange: previewSelectedLayerTransform,
                 onAnchorPointChange: { anchorPointCrosshair = $0 },
                 onCancel: {
@@ -3989,7 +3997,7 @@ struct EditorWorkspaceView: View {
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         project.compositions[compositionIndex].layers[layerIndex].transform = transform
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreview(idle: false)
+        refreshCompositionPreviewForEffectParameterChange()
     }
 
     private func updateSelectedLayerTransform(
