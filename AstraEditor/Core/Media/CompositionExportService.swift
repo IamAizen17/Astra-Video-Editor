@@ -137,7 +137,8 @@ final class CompositionExportService: ObservableObject {
         repository: ProjectRepository,
         outputURL: URL,
         settings: CompositionExportSettings? = nil,
-        onProgress: (@MainActor (Double) -> Void)? = nil
+        onProgress: (@MainActor (Double) -> Void)? = nil,
+        framePacingNanoseconds: UInt64 = 0
     ) async throws -> URL {
         guard !isExporting else {
             throw CompositionExportError.writerSetupFailed("Another export is already running.")
@@ -340,6 +341,11 @@ final class CompositionExportService: ObservableObject {
 
                 progress = Double(outputFrame + 1) / Double(frameCount) * videoProgressWeight
                 onProgress?(progress)
+                if framePacingNanoseconds > 0 {
+                    try await Task.sleep(nanoseconds: framePacingNanoseconds)
+                } else {
+                    await Task.yield()
+                }
             }
 
             videoInput.markAsFinished()
