@@ -223,6 +223,8 @@ final class CompositionExportService: ObservableObject {
             }
             memoryMonitor.restoreAfterExport(memoryRegistrationIDs)
             memoryMonitor.unregister(exportRegistration)
+            exportCache.clearMemory()
+            exportCompositor.releaseResources()
             isExporting = false
             activeWriter = nil
             activeAudioExportSession = nil
