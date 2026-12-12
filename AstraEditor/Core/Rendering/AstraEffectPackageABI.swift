@@ -44,7 +44,7 @@ struct AstraEffectTemporalContract: Codable, Equatable {
         }
         if let frameOffsets {
             guard frameOffsets.count <= maximumFrames,
-                  frameOffsets.allSatisfy({ $0 != 0 && abs($0) <= maximumFrames }),
+                  frameOffsets.allSatisfy({ $0 != 0 && $0 != Int.min && abs($0) <= maximumFrames }),
                   frameOffsets == frameOffsets.sorted(),
                   Set(frameOffsets).count == frameOffsets.count else {
                 throw EffectPackageError.invalidPackage("Temporal offsets must be unique, non-zero and within the declared array depth.")

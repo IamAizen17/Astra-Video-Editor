@@ -175,11 +175,13 @@ final class MetalEffectRenderer {
         var result: [String: AstraEffectParameterValue] = [:]
         for definition in AstraEffectParameterPacker.flatten(manifest.parameters) {
             guard let number = animated[definition.key], number.isFinite else { continue }
+            let bounded = min(max(number, definition.minimum ?? -Double.greatestFiniteMagnitude),
+                              definition.maximum ?? Double.greatestFiniteMagnitude)
             switch definition.type {
-            case .float: result[definition.key] = .float(number)
-            case .angle: result[definition.key] = .angle(number)
-            case .integer: result[definition.key] = .integer(Int(number.rounded()))
-            case .boolean: result[definition.key] = .boolean(number >= 0.5)
+            case .float: result[definition.key] = .float(bounded)
+            case .angle: result[definition.key] = .angle(bounded)
+            case .integer: result[definition.key] = .integer(Int(bounded.rounded()))
+            case .boolean: result[definition.key] = .boolean(bounded >= 0.5)
             default: break
             }
         }
