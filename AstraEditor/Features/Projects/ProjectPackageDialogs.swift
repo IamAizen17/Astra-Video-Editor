@@ -56,115 +56,34 @@ struct ProjectPackageImportSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     overviewCard
-                    detailsSection("PROJECT SETTINGS") {
-                        detailRow("Project ID", project.id.uuidString)
+                    detailsSection("PROJECT INFORMATION") {
+                        detailRow("Project name", project.name)
                         detailRow("Resolution", "\(project.width) × \(project.height)")
-                        detailRow("Aspect preset", project.aspectPreset)
-                        detailRow("Aspect ratio", project.aspectRatioLabel)
                         detailRow("Frame rate", "\(project.frameRate) FPS")
-                        detailRow("Duration", durationLabel(project.duration))
-                        detailRow("Background", project.backgroundHex)
-                        detailRow("Created", project.createdAt.formatted(date: .abbreviated, time: .shortened))
-                        detailRow("Modified", project.modifiedAt.formatted(date: .abbreviated, time: .shortened))
-                        detailRow("Preview quality", project.previewSettings.quality)
-                        detailRow("Motion blur", project.previewSettings.motionBlurEnabled ? "Enabled" : "Disabled")
-                        detailRow("Shutter angle / phase", "\(project.previewSettings.shutterAngle)° / \(project.previewSettings.shutterPhase)°")
-                        detailRow("Samples per frame", "\(project.previewSettings.samplesPerFrame)")
-                        detailRow("Center exposure", "\(project.previewSettings.centerExposure)")
-                        detailRow("Adaptive limits", "\(project.previewSettings.adaptiveLimits)")
-                        detailRow("Lock composition scale", project.previewSettings.lockCompositionScale ? "Enabled" : "Disabled")
-                        detailRow("Video proxies", project.previewSettings.useVideoProxies ? "Enabled" : "Disabled")
-                        detailRow("Effect preview source", project.previewSettings.effectPreviewSource)
-                        detailRow("Clip snapping", project.editingSettings.clipSnapping ? "Enabled" : "Disabled")
-                        detailRow("Keyframe all layers", project.editingSettings.keyframeAllLayers ? "Enabled" : "Disabled")
-                        detailRow("Magnetic timeline", project.editingSettings.magneticTimeline ? "Enabled" : "Disabled")
-                        detailRow("Remove empty gaps", project.editingSettings.removeEmptyGaps ? "Enabled" : "Disabled")
+                        detailRow("Compositions", "\(project.compositions.count)")
+                        detailRow("Media files", "\(packagedMediaCount) included")
                     }
-                    detailsSection("COMPOSITIONS") {
-                        ForEach(project.compositions) { composition in
-                            VStack(alignment: .leading, spacing: 7) {
-                                Text(composition.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                                detailRow("Composition ID", composition.id.uuidString)
-                                detailRow("Dimensions", "\(composition.width) × \(composition.height)")
-                                detailRow("Frame rate", "\(composition.frameRate) FPS")
-                                detailRow("Duration", durationLabel(Double(composition.durationFrames) / Double(max(composition.frameRate, 1))))
-                                detailRow("Revision", "\(composition.revision)")
-                                detailRow("Layers", "\(composition.layers.count)")
-                                ForEach(composition.layers.sorted { $0.trackIndex < $1.trackIndex }) { layer in
-                                    layerCard(layer)
-                                }
-                            }
-                            .padding(10)
-                            .background(AstraTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 11))
-                        }
-                    }
-                    detailsSection("PROJECT CONTENTS") {
-                        detailRow("Media assets", "\(project.media.count)")
-                        detailRow("Packaged media files", "\(packagedMediaCount)")
-                        detailRow("Timeline clips", "\(project.clips.count)")
-                        detailRow("Markers", "\(project.markers.count)")
-                        detailRow("Total compositions", "\(project.compositions.count)")
-                        detailRow("Total layers", "\(allLayers.count)")
-                        detailRow("Root composition ID", project.rootCompositionID.uuidString)
-                        detailRow("Root composition", project.compositions.first(where: { $0.id == project.rootCompositionID })?.name ?? "Missing")
-                    }
-                    if !project.media.isEmpty {
-                        detailsSection("MEDIA ASSETS") {
-                            ForEach(project.media) { asset in
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(asset.originalName).font(.system(size: 11, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                                    detailRow("Asset ID", asset.id.uuidString)
-                                    detailRow("Kind", asset.kind.rawValue)
-                                    detailRow("Relative path", asset.relativePath)
-                                    detailRow("Imported", asset.importedAt.formatted(date: .abbreviated, time: .shortened))
-                                    detailRow("Label colour", asset.labelColor)
-                                    detailRow("Composition ID", asset.compositionID?.uuidString ?? "None")
-                                    detailRow("Shape", asset.shape.map { String(describing: $0) } ?? "None")
-                                    detailRow("Text content", asset.textContent ?? "None")
-                                    detailRow("Preview proxy", asset.previewProxyPath ?? "None")
-                                }
-                                .padding(9)
-                                .background(AstraTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+                    if project.media.isEmpty || packagedMediaCount == 0 {
+                        HStack(alignment: .top, spacing: 11) {
+                            Image(systemName: "photo.on.rectangle.angled")
+                                .font(.system(size: 19, weight: .medium))
+                                .foregroundStyle(AstraTheme.accent)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("No media included")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(AstraTheme.primaryText)
+                                Text("You can add media after importing. Select the empty media layer and choose Replace to pick a source file.")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(AstraTheme.secondaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
+                        .padding(13)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 13))
+                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(AstraTheme.separator, lineWidth: 1))
                     }
-                    if !project.clips.isEmpty {
-                        detailsSection("PROJECT TIMELINE CLIPS") {
-                            ForEach(project.clips) { clip in
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text("Clip \(clip.id.uuidString.prefix(8))").font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                                    detailRow("Clip ID", clip.id.uuidString)
-                                    detailRow("Media ID", clip.mediaID.uuidString)
-                                    detailRow("Track index", "\(clip.trackIndex)")
-                                    detailRow("Start frame", "\(clip.startFrame)")
-                                    detailRow("Source start frame", "\(clip.sourceStartFrame)")
-                                    detailRow("Duration / end", "\(clip.durationFrames) / \(clip.endFrame) frames")
-                                    detailRow("Playback rate", "\(clip.playbackRate)")
-                                    detailRow("Reversed / hold frame", "\(clip.reversesPlayback) / \(clip.holdsSourceFrame)")
-                                    detailRow("Source duration", clip.sourceDurationFrames.map(String.init) ?? "Unbounded")
-                                }
-                                .padding(9)
-                                .background(AstraTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
-                            }
-                        }
-                    }
-                    if !project.markers.isEmpty {
-                        detailsSection("TIMELINE MARKERS") {
-                            ForEach(project.markers) { marker in
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(marker.title.isEmpty ? "Marker" : marker.title)
-                                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                                    detailRow("Marker ID", marker.id.uuidString)
-                                    detailRow("Frame", "\(marker.frame)")
-                                    detailRow("Time", TimelineTimebase.timecode(for: marker.frame, frameRate: project.frameRate))
-                                    detailRow("Colour", marker.color)
-                                }
-                                .padding(9)
-                                .background(AstraTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
-                            }
-                        }
-                    }
-                    Text("Review the imported structure before adding it to your project library. Media files are copied only when included in this package.")
+                    Text("Only the project structure and included media will be imported.")
                         .font(.system(size: 10))
                         .foregroundStyle(AstraTheme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
