@@ -20,6 +20,14 @@ struct AstraEffectRenderPass: Codable, Equatable, Identifiable {
     let id: String
     let entryPoint: String
     let scale: Double
+    let target: String?
+
+    init(id: String, entryPoint: String, scale: Double, target: String? = nil) {
+        self.id = id
+        self.entryPoint = entryPoint
+        self.scale = scale
+        self.target = target
+    }
 
     var isFullResolution: Bool { scale == 1 }
 }
@@ -37,6 +45,7 @@ struct AstraEffectTemporalContract: Codable, Equatable {
         if let frameOffsets {
             guard frameOffsets.count <= maximumFrames,
                   frameOffsets.allSatisfy({ $0 != 0 }),
+                  frameOffsets == frameOffsets.sorted(),
                   Set(frameOffsets).count == frameOffsets.count else {
                 throw EffectPackageError.invalidPackage("Temporal offsets must be unique, non-zero and within the declared array depth.")
             }
@@ -79,8 +88,17 @@ struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
             throw EffectPackageError.invalidPackage("Effect parameter identity, nesting depth or title is invalid.")
         }
 
+        if type == .button {
+            guard defaultValue == nil, children == nil, minimum == nil, maximum == nil, step == nil,
+                  options == nil, curveInterpolation == nil, lutFile == nil else {
+                throw EffectPackageError.invalidPackage("A button is an action control and cannot declare a shader value or child parameters.")
+            }
+            return
+        }
+
         if type == .group {
-            guard defaultValue == nil, let children, !children.isEmpty, children.count <= 128 else {
+            guard defaultValue == nil, let children, !children.isEmpty, children.count <= 128,
+                  minimum == nil, maximum == nil, step == nil, options == nil, curveInterpolation == nil, lutFile == nil else {
                 throw EffectPackageError.invalidPackage("A group must contain 1 to 128 child parameter definitions and no shader value.")
             }
             for child in children {
@@ -99,6 +117,21 @@ struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
             }
         } else if minimum != nil || maximum != nil || step != nil {
             throw EffectPackageError.invalidPackage("Parameter numeric bounds must be declared together.")
+        }
+
+        if let minimum, let maximum {
+            let scalar: Double?
+            switch type {
+            case .float, .angle:
+                scalar = defaultValue.components?.first
+            case .integer:
+                scalar = defaultValue.integer.map(Double.init)
+            default:
+                scalar = nil
+            }
+            if let scalar {
+                guard scalar.isFinite, scalar >= minimum, scalar <= maximum else { throw invalidValue() }
+            }
         }
 
         switch type {
@@ -195,6 +228,20 @@ struct AstraEffectPackageManifest: Codable, Equatable {
                   $0.scale.isFinite && (0.0625...1).contains($0.scale)
               }) else {
             throw EffectPackageError.invalidPackage("Render passes must be unique, ordered, named kernels with scales from 1/16 to 1.")
+        }
+        var intermediateTargets = Set<String>()
+        for (index, pass) in passes.enumerated() {
+            if index == passes.count - 1 {
+                guard pass.target == nil else {
+                    throw EffectPackageError.invalidPackage("The final render pass must write directly to the requested output.")
+                }
+            } else {
+                guard let target = pass.target,
+                      target.range(of: "^[A-Za-z][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil,
+                      intermediateTargets.insert(target).inserted else {
+                    throw EffectPackageError.invalidPackage("Every non-final render pass must declare a unique intermediate target.")
+                }
+            }
         }
         if let previewFile, previewFile != "preview.png" {
             throw EffectPackageError.invalidPackage("The preview resource must be preview.png.")

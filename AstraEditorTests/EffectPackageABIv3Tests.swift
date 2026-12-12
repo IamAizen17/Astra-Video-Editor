@@ -7,6 +7,7 @@ final class EffectPackageABIv3Tests: XCTestCase {
         XCTAssertThrowsError(try AstraEffectTemporalContract(maximumFrames: 65, frameOffsets: []).validate())
         XCTAssertThrowsError(try AstraEffectTemporalContract(maximumFrames: 2, frameOffsets: [-2, -1, 1]).validate())
         XCTAssertThrowsError(try AstraEffectTemporalContract(maximumFrames: 2, frameOffsets: [-1, -1]).validate())
+        XCTAssertThrowsError(try AstraEffectTemporalContract(maximumFrames: 3, frameOffsets: [1, -1]).validate())
     }
 
     func testPassesAreOrderedAndHaveBoundedScale() throws {
@@ -16,14 +17,26 @@ final class EffectPackageABIv3Tests: XCTestCase {
             version: "1.0.0", description: "", shaderFile: "shader.metal",
             previewFile: nil,
             passes: [
-                .init(id: "horizontal", entryPoint: "horizontalPass", scale: 0.5),
+                .init(id: "horizontal", entryPoint: "horizontalPass", scale: 0.5, target: "horizontalTexture"),
                 .init(id: "vertical", entryPoint: "verticalPass", scale: 0.5)
             ],
             temporal: nil, parameters: []
         )
         XCTAssertNoThrow(try manifest.validate())
-        let invalid = AstraEffectRenderPass(id: "bad", entryPoint: "badPass", scale: 2)
-        XCTAssertEqual(invalid.scale, 2)
+        let invalidScale = AstraEffectRenderPass(id: "bad", entryPoint: "badPass", scale: 2)
+        XCTAssertEqual(invalidScale.scale, 2)
+        let invalidTarget = AstraEffectPackageManifest(
+            schemaVersion: 1, shaderContractVersion: 1, packageKind: .effect,
+            id: "com.astra.test.invalid-target", name: "Invalid Target", category: "Test",
+            version: "1.0.0", description: "", shaderFile: "shader.metal",
+            previewFile: nil,
+            passes: [
+                .init(id: "first", entryPoint: "firstPass", scale: 1, target: "shared"),
+                .init(id: "last", entryPoint: "lastPass", scale: 1, target: "shared")
+            ],
+            temporal: nil, parameters: []
+        )
+        XCTAssertThrowsError(try invalidTarget.validate())
     }
 
     func testHierarchicalGroupsValidateUniqueDescendantKeys() throws {
@@ -44,5 +57,18 @@ final class EffectPackageABIv3Tests: XCTestCase {
         var keys = Set<String>()
         XCTAssertNoThrow(try group.validate(seenKeys: &keys))
         XCTAssertEqual(keys, ["blur", "radius"])
+    }
+
+    func testButtonParameterIsActionOnlyAndDoesNotRequireShaderDefault() throws {
+        let button = AstraEffectParameterDefinition(
+            key: "reset", title: "Reset", type: .button,
+            defaultValue: nil, minimum: nil, maximum: nil, step: nil,
+            unit: nil, animatable: false, interpolation: nil, options: nil,
+            children: nil, collapsedByDefault: nil, enableToggle: nil,
+            curveInterpolation: nil, lutFile: nil
+        )
+        var keys = Set<String>()
+        XCTAssertNoThrow(try button.validate(seenKeys: &keys))
+        XCTAssertEqual(keys, ["reset"])
     }
 }
