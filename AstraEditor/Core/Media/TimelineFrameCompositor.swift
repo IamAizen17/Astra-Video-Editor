@@ -141,11 +141,9 @@ final class TimelineFrameCompositor {
     private var mediaDimensionsCache: [UUID: CGSize] = [:]
     private var compiledPackages: [String: CompiledEffectPackage]?
     private var migratedAstraPackages: [String: AstraCompiledEffectPackage] = [:]
-    private var bundledPackagesForCache: [String: CompiledEffectPackage]?
     private var bundledAstraPackagesForCache: [String: AstraCompiledEffectPackage]?
     private var installedAstraPackagesForCache: [String: AstraCompiledEffectPackage]?
     private var packageChangeObserver: NSObjectProtocol?
-    private let packageService = try? EffectPackageService()
     private let effectTemporalFrameCache = EffectPackageTemporalFrameCache()
     init() {
         packageChangeObserver = NotificationCenter.default.addObserver(
@@ -157,7 +155,6 @@ final class TimelineFrameCompositor {
             self.packageCacheLock.lock()
             self.compiledPackages = nil
             self.migratedAstraPackages.removeAll()
-            self.bundledPackagesForCache = nil
             self.bundledAstraPackagesForCache = nil
             self.installedAstraPackagesForCache = nil
             self.packageCacheLock.unlock()
@@ -1530,17 +1527,7 @@ final class TimelineFrameCompositor {
     }
 
     private func bundledPackageSnapshot() -> [String: CompiledEffectPackage] {
-        packageCacheLock.lock()
-        let cached = bundledPackagesForCache
-        packageCacheLock.unlock()
-        if let cached { return cached }
-        guard let packageService, let loaded = try? packageService.bundledPackages() else { return [:] }
-        let packages = Dictionary(uniqueKeysWithValues: loaded.map { ($0.manifest.id, $0) })
-        packageCacheLock.lock()
-        if bundledPackagesForCache == nil { bundledPackagesForCache = packages }
-        let result = bundledPackagesForCache ?? packages
-        packageCacheLock.unlock()
-        return result
+        installedPackageSnapshot()
     }
 
     private func installedAstraPackageSnapshot() -> [String: AstraCompiledEffectPackage] {
