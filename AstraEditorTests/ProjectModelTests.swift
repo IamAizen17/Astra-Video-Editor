@@ -21,6 +21,26 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertTrue(decoded.mediaFiles.isEmpty)
     }
 
+    func testProjectPackageWithoutMediaPreservesReplaceableMediaLayers() throws {
+        var project = EditorProject.make(name: "Missing Footage")
+        let asset = MediaAsset(originalName: "Footage.mov", relativePath: "Media/Footage.mov", kind: .video)
+        project.media = [asset]
+        var layer = TimelineLayer(name: "Footage", trackIndex: 0, source: .media, durationFrames: 30)
+        layer.sourceMediaID = asset.id
+        project.compositions[0].layers = [layer]
+        project.clips = [TimelineClip(mediaID: asset.id, trackIndex: 0, durationFrames: 30)]
+
+        let data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [])
+        let decoded = try ProjectPackageService.decode(data)
+
+        XCTAssertTrue(decoded.mediaFiles.isEmpty)
+        XCTAssertEqual(decoded.project.media.count, 1)
+        XCTAssertEqual(decoded.project.media.first?.relativePath, "")
+        XCTAssertEqual(decoded.project.compositions[0].layers.count, 1)
+        XCTAssertEqual(decoded.project.compositions[0].layers.first?.sourceMediaID, asset.id)
+        XCTAssertEqual(decoded.project.clips.count, 1)
+    }
+
     func testEncodedProjectPackageRejectsCorruption() throws {
         let project = EditorProject.make(name: "Encoded")
         var data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [])
