@@ -1,0 +1,31 @@
+# Astra Effect Package ABI v1
+
+This document defines the clean-break Astra effect format. It is the first Astra ABI, not a compatibility revision of the retired Aether ABI.
+
+## Package container
+
+The public package extension is `.astraeffect`. A package is a ZIP archive containing `manifest.json`, `shader.metal`, optional `preview.png`, and any declared resource files such as 3D LUTs. Archive paths must be relative, normalized, unique, and may not contain parent traversal. The archive reader must enforce compressed and expanded byte limits before extraction. Installation is staged and atomic.
+
+The Swift manifest model is introduced in `EffectPackageABIv3.swift`. Its schema and shader contract versions are both 1. The manifest's ordered `passes` list is the render graph. Each pass has a unique ID, entry point, and scale in [1/16, 1]. The first pass receives the package input; later passes receive the previous pass output. Every pass also receives the immutable original source texture. The host owns intermediate texture allocation and releases intermediates after command-buffer completion.
+
+A missing `passes` field in a package manifest is normalized to one pass named `main` using the package's declared legacy entry point. This is a manifest decoding rule for one-pass packages, not support for the old Aether package extension or old shader ABI.
+
+## Temporal access
+
+Temporal dependencies use one `texture2d_array<half>` binding. Layer order is ascending signed frame offset; negative offsets are past frames and positive offsets are future frames. The current source is not stored in the temporal array and remains available as the original-source binding. The manifest declares the maximum requested array depth, hard-capped at 64. The host resolves and deduplicates composition frames, applies the declared order, and passes the actual populated count and offset-to-layer table in the render context. Required missing frames fail the render. The host may reject an allocation that exceeds the per-render memory budget; it must not silently drop required layers.
+
+## Parameters
+
+Groups are recursive containers, with ordered children, independent collapse state, and an optional enable toggle. Group enable state gates descendants without changing their values. Gradient curves use ordered normalized control points and either linear or smooth interpolation; the host evaluates them into a 1D LUT. A 3D LUT is a validated package resource and is uploaded as a 3D texture. Qualifiers carry a target color and explicit tolerance/softness values. Channel selectors are restricted to RGBA, luminance, red, green, blue, and alpha.
+
+## Look packages
+
+A Look is an ordered list of tool instances. Each tool owns a parameter group and an enabled flag. Disabled tools are omitted from the render graph, connecting the previous enabled output directly to the next enabled input. Reordering changes render order and cache identity. The first supported tool set is Optical Diffusion, Lens Vignette, and Colorista. No other tool is considered implemented until its control model is independently researched and recorded.
+
+## Deferred work and non-goals
+
+Time Displacement is not represented by this discrete temporal array. Posterize Time is clip scheduling, not a shader effect. Neither belongs in this ABI.
+
+## Implementation status
+
+The typed schema and pure manifest validation are the first implementation slice. Runtime ZIP loading, Metal pass execution, temporal array population, effect migration, Look rendering, package conversion, and pixel-parity tests remain separate implementation gates. This document does not claim those systems are complete.
