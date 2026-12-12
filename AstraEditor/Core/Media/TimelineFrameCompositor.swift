@@ -143,6 +143,7 @@ final class TimelineFrameCompositor {
     private var bundledAstraPackagesForCache: [String: AstraCompiledEffectPackage]?
     private var installedAstraPackagesForCache: [String: AstraCompiledEffectPackage]?
     private var packageChangeObserver: NSObjectProtocol?
+    private let packageService = try? EffectPackageService()
     private let effectTemporalFrameCache = EffectPackageTemporalFrameCache()
     init() {
         packageChangeObserver = NotificationCenter.default.addObserver(
