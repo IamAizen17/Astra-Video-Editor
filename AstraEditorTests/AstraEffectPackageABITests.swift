@@ -427,7 +427,7 @@ final class AstraEffectPackageABITests: XCTestCase {
         }
 
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AstraFirstLoadEffectsTest-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("AstraFirstLoadEffectsTest-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
         let service = AstraEffectPackageArchiveService(rootDirectory: root)
@@ -437,7 +437,7 @@ final class AstraEffectPackageABITests: XCTestCase {
         let secondLoad = try service.installBundledPackages(from: resourceURL)
         XCTAssertEqual(secondLoad.count, 24, "Bundled effect installation must be idempotent.")
         XCTAssertEqual(try service.installedPackages().count, 24, "Installed effects must be discoverable after installation.")
-        XCTAssertEqual(Set(secondLoad.map(\\.manifest.id)).count, 24, "Installed package identifiers must be unique.")
+        XCTAssertEqual(Set(secondLoad.map(\.manifest.id)).count, 24, "Installed package identifiers must be unique.")
     }
 
     func testEveryBundledAstraEffectIsNativeAndCompilesWithoutRuntimeMigration() throws {
