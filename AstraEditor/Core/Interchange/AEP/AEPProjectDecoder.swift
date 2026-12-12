@@ -268,8 +268,9 @@ struct AEPProjectDecoder {
         let flags = AEPContainerReader.uint32BE(layerData, 36)
         let qualityCode = AEPContainerReader.uint16BE(layerData, 4)
         let blendModeCode = AEPContainerReader.uint32BE(layerData, 96)
-        let flagInterpretations = layerFlagDefinitions.compactMap { bit, name, description, confidence in
-            flags.map { ($0 & bit) != 0 ? AEPFlagInterpretation(id: bit, name: name, description: description, confidence: confidence) : nil } ?? nil
+        let flagInterpretations = layerFlagDefinitions.compactMap { definition -> AEPFlagInterpretation? in
+            guard let flags, (flags & definition.0) != 0 else { return nil }
+            return AEPFlagInterpretation(id: definition.0, name: definition.1, description: definition.2, confidence: definition.3)
         }
         let knownFlagMask = layerFlagDefinitions.reduce(UInt32(0)) { $0 | $1.0 }
         let unresolvedWords = [8, 96, 108, 140, 144, 148, 152, 156].reduce(into: [String: UInt32]()) { result, offset in
