@@ -413,7 +413,8 @@ final class ProjectStore: ObservableObject {
                 projects.sort { $0.modifiedAt > $1.modifiedAt }
             }
             do {
-                if !updated.media.contains(where: { $0.relativePath == asset.relativePath }) {
+                if !asset.relativePath.isEmpty,
+                   !updated.media.contains(where: { $0.relativePath == asset.relativePath }) {
                     try repository.deleteMedia(asset, from: project.id)
                 }
                 lastError = nil
