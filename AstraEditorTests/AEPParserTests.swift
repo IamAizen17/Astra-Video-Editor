@@ -144,6 +144,7 @@ final class AEPParserTests: XCTestCase {
         let definition = try XCTUnwrap(snapshot.effectDefinitions.first)
         XCTAssertEqual(snapshot.effectDefinitionCount, 1)
         XCTAssertEqual(definition.declaredParameterCount, 1)
+        XCTAssertEqual(definition.parameterCountMatches, true)
         let decoded = try XCTUnwrap(definition.parameters.first)
         XCTAssertEqual(decoded.matchName, "ADBE Gaussian Blur")
         XCTAssertEqual(decoded.parameterTypeCode, 1)
