@@ -406,7 +406,7 @@ final class TimelineFrameCompositor {
                     composite = try await effectRenderer.renderImageThrowing(
                         image: composite,
                         effects: layer.effects ?? [],
-                        packageEffects: packageEffects,
+                        astraPackageEffects: packageEffects,
                         atFrame: max(frame - layer.startFrame, 0),
                         textureQuality: textureQuality,
                         requestedOutputBounds: bounds
@@ -622,7 +622,7 @@ final class TimelineFrameCompositor {
                     composite = try await effectRenderer.renderImageThrowing(
                         image: composite,
                         effects: layer.effects ?? [],
-                        packageEffects: packageEffects,
+                        astraPackageEffects: packageEffects,
                         atFrame: max(frame - layer.startFrame, 0),
                         textureQuality: textureQuality,
                         requestedOutputBounds: bounds

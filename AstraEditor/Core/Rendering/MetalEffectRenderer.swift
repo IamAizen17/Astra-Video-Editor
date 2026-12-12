@@ -42,13 +42,14 @@ final class MetalEffectRenderer {
         backend: RenderingBackend = .automatic,
         textureQuality: MetalTextureQuality = .preview
     ) -> UIImage? {
-        try? renderThrowing(image: image, effects: effects, packageEffects: packageEffects, atFrame: atFrame, backend: backend, textureQuality: textureQuality)
+        try? renderThrowing(image: image, effects: effects, packageEffects: packageEffects, astraPackageEffects: astraPackageEffects, atFrame: atFrame, backend: backend, textureQuality: textureQuality)
     }
 
     func renderThrowing(
         image: UIImage,
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
+        astraPackageEffects: [AstraEffectInstance] = [],
         atFrame: Int = 0,
         backend: RenderingBackend = .automatic,
         textureQuality: MetalTextureQuality = .preview,
@@ -70,13 +71,14 @@ final class MetalEffectRenderer {
         image: CIImage,
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
+        astraPackageEffects: [AstraEffectInstance] = [],
         atFrame: Int = 0,
         backend: RenderingBackend = .automatic,
         textureQuality: MetalTextureQuality = .preview,
         requestedOutputBounds: CGRect? = nil
     ) async throws -> CIImage {
         let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
-        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context, atFrame: atFrame)
+        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, astraPackageEffects: astraPackageEffects, context: context, atFrame: atFrame)
         return try await renderEngine.renderImageThrowing(
             input: image,
             graph: graph,
