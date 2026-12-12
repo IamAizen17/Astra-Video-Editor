@@ -5,11 +5,11 @@
 - [x] Implement a Foundation-only Swift RIFX/LIST reader with 256 MiB file cap, 500,000 chunk cap and bounded nesting depth; preserve unknown bytes, opaque `btdk` data and trailing bytes.
 - [x] Decode observed project items, compositions, `Layr` layer metadata/timing, property names, cdat candidates, known scalar/vector/spatial keyframe layouts and `parT` effect parameter definitions.
 - [x] Add the SwiftUI AEP Parser Lab with file selection, diagnostics, chunk-tree inspection and JSON report export.
-- [x] Add nine synthetic parser tests; all nine pass in a temporary Swift 6.2.1/Linux package harness.
+- [x] Add ten synthetic parser tests; all ten pass in a temporary Swift 6.2.1/Linux package harness.
 - [x] Update project import UI to open the AEP Parser Lab instead of presenting AEP conversion as available.
 - [ ] Run XcodeGen validation and the full iOS Simulator build/test workflow on `feature/swift-aep-parser`.
 - [ ] Compare Swift output against the three original AEP fixtures and the Python reference parser. The fixture files were not available in the current workspace during this implementation.
-- [ ] Complete text-document, marker, effect-definition/instance, footage dependency and shape-path decoding.
+- [ ] Complete marker values, effect-instance association, footage/proxy resolution, shape-path geometry and remaining text-engine style keys.
 - [ ] Define the versioned AEP-to-Astra intermediate representation and implement transactional conversion into editable Astra projects.
 - [ ] Add AEPX as an independent reader sharing the same intermediate representation.
 
