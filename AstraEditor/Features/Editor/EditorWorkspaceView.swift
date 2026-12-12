@@ -3114,7 +3114,7 @@ struct EditorWorkspaceView: View {
         let prefetchGeneration = UUID()
         compositionPrefetchGeneration = prefetchGeneration
 
-        compositionPrefetchTask = Task(priority: .utility) { @MainActor in
+        compositionPrefetchTask = Task(priority: idle ? .utility : .userInitiated) { @MainActor in
             let coalescingDelay: UInt64 = idle && cacheEnabled ? 120_000_000 : 0
             try? await Task.sleep(nanoseconds: coalescingDelay)
             guard !Task.isCancelled, compositionPrefetchGeneration == prefetchGeneration, project.id == projectID else {
