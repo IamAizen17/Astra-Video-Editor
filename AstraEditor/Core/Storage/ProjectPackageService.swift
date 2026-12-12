@@ -129,10 +129,9 @@ enum ProjectPackageService {
             }
             packagedMedia = mediaFiles
         } else {
-            packagedProject.media.removeAll()
-            packagedProject.clips.removeAll()
-            for index in packagedProject.compositions.indices {
-                packagedProject.compositions[index].layers.removeAll { $0.source == .media }
+            for index in packagedProject.media.indices {
+                packagedProject.media[index].relativePath = ""
+                packagedProject.media[index].previewProxyPath = nil
             }
             packagedMedia = []
         }
@@ -177,7 +176,12 @@ enum ProjectPackageService {
             }
         }
         let packagedPaths = Set(seenPaths)
-        guard payload.project.media.allSatisfy({ packagedPaths.contains($0.relativePath) }) else {
+        guard payload.project.media.allSatisfy({ asset in
+            if asset.relativePath.isEmpty {
+                return [.video, .image, .audio, .unknown].contains(asset.kind)
+            }
+            return packagedPaths.contains(asset.relativePath)
+        }) else {
             throw ProjectPackageError.missingMedia
         }
         var importedProject = payload.project
