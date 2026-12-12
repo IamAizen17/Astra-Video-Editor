@@ -33,6 +33,7 @@ struct LayerTransformPanel: View {
     @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
     @State private var keyframes: [TimelineKeyframe]
     @State private var transform: TimelineTransform
+    @State private var lastPreviewedTransform: TimelineTransform
     @State private var selectedTab = "move"
     @State private var scaleLinked = true
     @State private var skewLinked = false
@@ -75,6 +76,7 @@ struct LayerTransformPanel: View {
         self.onApply = onApply
         _transform = State(initialValue: transform)
         _keyframes = State(initialValue: keyframes)
+        _lastPreviewedTransform = State(initialValue: transform)
         _scaleLinked = State(initialValue: abs(transform.scaleX - transform.scaleY) < 0.0001)
     }
 
@@ -144,8 +146,9 @@ struct LayerTransformPanel: View {
         .background(AstraTheme.background.ignoresSafeArea())
         .onChange(of: transform, perform: { updated in
             didCommit = false
-            onPreviewChange(updated, keyframes)
-            updateAnchorPointOverlay(for: updated)
+            let previewKeyframes = previewKeyframes(for: updated)
+            onPreviewChange(updated, previewKeyframes)
+            updateAnchorPointOverlay(for: updated, keyframes: previewKeyframes)
         })
         .onChange(of: selectedTab, perform: { _ in updateAnchorPointOverlay(for: transform) })
         .onAppear { updateAnchorPointOverlay(for: transform) }
@@ -433,11 +436,53 @@ struct LayerTransformPanel: View {
         .buttonStyle(.plain)
     }
 
-    private func updateAnchorPointOverlay(for value: TimelineTransform) {
+    private func updateAnchorPointOverlay(for value: TimelineTransform, keyframes overlayKeyframes: [TimelineKeyframe]? = nil) {
         guard selectedTab == "anchor" else { onAnchorPointChange(nil); return }
-        let point = anchorPointResolver?(value, keyframes)
+        let point = anchorPointResolver?(value, overlayKeyframes ?? keyframes)
             ?? TimelineTransformOverlayGeometry.normalizedAnchorPoint(for: value, compositionSize: compositionSize)
         onAnchorPointChange(point)
+    }
+
+    private func previewKeyframes(for updated: TimelineTransform) -> [TimelineKeyframe] {
+        var result = keyframes
+
+        func add(_ property: String, changed: Bool, values: [Double]) {
+            guard changed,
+                  autoKeyframeEnabled || keyframes.contains(where: { $0.property == property }) else { return }
+            result = TimelineGraphEngine.addKeyframe(
+                result,
+                property: property,
+                frame: currentFrame,
+                values: values,
+                interpolation: .easeInOut
+            )
+        }
+
+        add(
+            "position",
+            changed: lastPreviewedTransform.positionX != updated.positionX || lastPreviewedTransform.positionY != updated.positionY,
+            values: [updated.positionX, updated.positionY]
+        )
+        add(
+            "anchor",
+            changed: lastPreviewedTransform.anchorX != updated.anchorX || lastPreviewedTransform.anchorY != updated.anchorY,
+            values: [updated.anchorX, updated.anchorY]
+        )
+        add("rotation", changed: lastPreviewedTransform.rotation != updated.rotation, values: [updated.rotation])
+        add(
+            "scale",
+            changed: lastPreviewedTransform.scaleX != updated.scaleX || lastPreviewedTransform.scaleY != updated.scaleY,
+            values: [updated.scaleX, updated.scaleY]
+        )
+        add(
+            "skew",
+            changed: lastPreviewedTransform.skewX != updated.skewX || lastPreviewedTransform.skewY != updated.skewY,
+            values: [updated.skewX, updated.skewY]
+        )
+        add("opacity", changed: lastPreviewedTransform.opacity != updated.opacity, values: [updated.opacity])
+
+        lastPreviewedTransform = updated
+        return result
     }
 
     private func closePanel() {
