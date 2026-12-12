@@ -17,6 +17,7 @@ private enum TimelineTransformClipboard {
 
 struct LayerTransformPanel: View {
     let initialTransform: TimelineTransform
+    let layerName: String
     let compositionSize: CGSize
     let sourceSize: CGSize
     let currentFrame: Int
@@ -47,6 +48,7 @@ struct LayerTransformPanel: View {
         frameRate: Int = 30,
         onSeekFrame: @escaping (Int) -> Void = { _ in },
         compositionSize: CGSize,
+        layerName: String = "Layer",
         sourceSize: CGSize? = nil,
         onPreviewChange: @escaping (TimelineTransform) -> Void = { _ in },
         onAnchorPointChange: @escaping (CGPoint?) -> Void = { _ in },
@@ -55,6 +57,7 @@ struct LayerTransformPanel: View {
         onApply: @escaping (TimelineTransform, [TimelineKeyframe]) -> Void
     ) {
         self.initialTransform = transform
+        self.layerName = layerName
         self.compositionSize = compositionSize
         self.sourceSize = sourceSize ?? compositionSize
         self.currentFrame = max(currentFrame, 0)
@@ -179,10 +182,17 @@ struct LayerTransformPanel: View {
 
     private var header: some View {
         ZStack {
-            Text("MOVE & TRANSFORM")
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .tracking(1)
-                .foregroundStyle(AstraTheme.primaryText)
+            VStack(spacing: 1) {
+                Text(layerName.uppercased())
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .tracking(0.7)
+                    .foregroundStyle(AstraTheme.accent)
+                    .lineLimit(1)
+                Text("MOVE & TRANSFORM")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(0.9)
+                    .foregroundStyle(AstraTheme.primaryText)
+            }
             HStack {
                 Button(action: closePanel) {
                     Image(systemName: "chevron.down")
@@ -238,7 +248,7 @@ struct LayerTransformPanel: View {
             railAction("More", symbol: "ellipsis", active: false) { showingMoreOptions = true }
             Spacer(minLength: 0)
         }
-        .frame(width: 42)
+        .frame(width: 58)
         .padding(.top, 4)
     }
 

@@ -1595,6 +1595,7 @@ struct EditorWorkspaceView: View {
                     seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: composition.frameRate))
                 },
                 compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
+                layerName: layer.name,
                 sourceSize: layer.shape.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) }
                     ?? layer.sourceMediaID.flatMap { id in project.media.first(where: { $0.id == id }) }
                         .flatMap { asset in
