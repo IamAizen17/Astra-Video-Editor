@@ -60,11 +60,11 @@ struct AstraEffectCurvePoint: Codable, Equatable {
 
 struct AstraEffectParameterValue: Codable, Equatable {
     let type: AstraEffectParameterKind
-    var components: [Double]?
-    var integer: Int?
-    var boolean: Bool?
-    var string: String?
-    var points: [[Double]]?
+    var components: [Double]? = nil
+    var integer: Int? = nil
+    var boolean: Bool? = nil
+    var string: String? = nil
+    var points: [[Double]]? = nil
 
     static func float(_ value: Double) -> Self { .init(type: .float, components: [value]) }
     static func integer(_ value: Int) -> Self { .init(type: .integer, integer: value) }
@@ -159,7 +159,8 @@ struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
 
         if type == .button {
             guard defaultValue == nil, children == nil, minimum == nil, maximum == nil, step == nil,
-                  options == nil, curveInterpolation == nil, lutFile == nil else {
+                  unit == nil, animatable != true, interpolation == nil, options == nil,
+                  collapsedByDefault == nil, enableToggle == nil, curveInterpolation == nil, lutFile == nil else {
                 throw EffectPackageError.invalidPackage("A button is an action control and cannot declare a shader value or child parameters.")
             }
             return
@@ -167,7 +168,8 @@ struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
 
         if type == .group {
             guard defaultValue == nil, let children, !children.isEmpty, children.count <= 128,
-                  minimum == nil, maximum == nil, step == nil, options == nil, curveInterpolation == nil, lutFile == nil else {
+                  minimum == nil, maximum == nil, step == nil, unit == nil, animatable == nil,
+                  interpolation == nil, options == nil, curveInterpolation == nil, lutFile == nil else {
                 throw EffectPackageError.invalidPackage("A group must contain 1 to 128 child parameter definitions and no shader value.")
             }
             for child in children {
