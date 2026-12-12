@@ -89,12 +89,20 @@ struct AEPKeyframe: Codable {
     let timeFrames: Double?
     let interpolationIn: String
     let interpolationOut: String
+    let flag6: UInt8?
+    let flag7: UInt8?
     let layout: String
+    let layoutStatus: String
     let values: [Double]
     let inSpeed: [Double]
     let inInfluence: [Double]
     let outSpeed: [Double]
     let outInfluence: [Double]
+    let spatialSlot0: Double?
+    let spatialDistanceToNext: Double?
+    let inTangent: [Double]
+    let outTangent: [Double]
+    let influenceValuesValid: Bool?
     let rawData: Data
     let numericValuesValid: Bool
 }
