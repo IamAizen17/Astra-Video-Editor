@@ -17,7 +17,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 7) {
                             Image(systemName: "circle.grid.3x3.fill").foregroundStyle(AstraTheme.accent)
-                            Text("AETHER EDITOR")
+                            Text("ASTRA - VIDEO EDITOR")
                                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                                 .tracking(2.2)
                                 .foregroundStyle(AstraTheme.accent)
