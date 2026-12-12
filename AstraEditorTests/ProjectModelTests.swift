@@ -39,6 +39,15 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertEqual(decoded.project.compositions[0].layers.count, 1)
         XCTAssertEqual(decoded.project.compositions[0].layers.first?.sourceMediaID, asset.id)
         XCTAssertEqual(decoded.project.clips.count, 1)
+
+        let reExported = try ProjectPackageService.encode(
+            project: decoded.project,
+            includeMedia: true,
+            mediaFiles: []
+        )
+        let reDecoded = try ProjectPackageService.decode(reExported)
+        XCTAssertEqual(reDecoded.project.media.first?.relativePath, "")
+        XCTAssertEqual(reDecoded.project.compositions[0].layers.count, 1)
     }
 
     func testEncodedProjectPackageRejectsCorruption() throws {
