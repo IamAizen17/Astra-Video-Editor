@@ -10,7 +10,8 @@ The current milestone is **binary inspection and semantic extraction**, not conv
 
 - `Core/Interchange/AEP/AEPParserModels.swift`: resource limits, chunk records, project-item models, composition timing, layers, property trees and keyframes.
 - `Core/Interchange/AEP/AEPContainerReader.swift`: bounds-checked big-endian primitives and iterative RIFX/LIST traversal.
-- `Core/Interchange/AEP/AEPProjectDecoder.swift`: semantic reconstruction of project items, compositions, layers, property groups, static value candidates and supported keyframe layouts.
+- `Core/Interchange/AEP/AEPProjectDecoder.swift`: semantic reconstruction of project items, compositions, layers, property groups, static value candidates, effect parameter tables and supported keyframe layouts.
+- `Core/Interchange/AEP/AEPTextDocumentDecoder.swift`: bounded PostScript-like tokenizer/parser and text/font/paragraph/character-style summary decoder.
 - `Features/Projects/AEPParserLabView.swift`: SwiftUI file selection, parser diagnostics, project summary, expandable chunk tree and JSON report export.
 - `AstraEditorTests/AEPParserTests.swift`: synthetic binary fixtures and parser regression tests.
 
@@ -63,7 +64,7 @@ The 128-byte keyframe decoder distinguishes the observed vector and spatial layo
 
 ## Validation
 
-The native parser has ten synthetic regression tests covering:
+The native parser has eleven synthetic regression tests covering:
 
 1. RIFX header, nested chunk tree, unknown payload offsets and trailing bytes.
 2. Composition and layer reconstruction, little-endian `iide`, frame rate and timing.
