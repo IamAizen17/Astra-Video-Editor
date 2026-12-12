@@ -2001,11 +2001,11 @@ final class TimelineFrameCompositor {
     private func sourceRenderSize(for asset: MediaAsset, composition: TimelineComposition, renderScale: CGFloat) -> CGSize {
         let sourceWidth = CGFloat(asset.pixelWidth ?? composition.width)
         let sourceHeight = CGFloat(asset.pixelHeight ?? composition.height)
-        let sourceMaximumDimension = max(sourceWidth, sourceHeight, 1)
+        let sourceMaximumDimension = max(max(sourceWidth, sourceHeight), 1)
         let decodeScale = min(max(renderScale, 0.01), 4096 / sourceMaximumDimension)
         return CGSize(
-            width: max(CGFloat(composition.width) * renderScale, sourceWidth * decodeScale, 1),
-            height: max(CGFloat(composition.height) * renderScale, sourceHeight * decodeScale, 1)
+            width: max(max(CGFloat(composition.width) * renderScale, sourceWidth * decodeScale), 1),
+            height: max(max(CGFloat(composition.height) * renderScale, sourceHeight * decodeScale), 1)
         )
     }
 
