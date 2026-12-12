@@ -137,7 +137,12 @@ struct ProjectRepository {
         do {
             try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
             let paths = Set(mediaFiles.map(\.relativePath))
-            guard project.media.allSatisfy({ paths.contains($0.relativePath) }) else {
+            guard project.media.allSatisfy({ asset in
+                if asset.relativePath.isEmpty {
+                    return [.video, .image, .audio, .unknown].contains(asset.kind)
+                }
+                return paths.contains(asset.relativePath)
+            }) else {
                 throw ProjectPackageError.missingMedia
             }
             for item in mediaFiles {
