@@ -264,7 +264,7 @@ struct LayerTransformPanel: View {
     }
 
     private var modeRail: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 5) {
             ForEach(tabs) { tab in
                 Button {
                     selectedTab = tab.id
@@ -278,7 +278,7 @@ struct LayerTransformPanel: View {
                             .minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(selectedTab == tab.id || (tab.id == "move" && selectedTab == "anchor") ? AstraTheme.accent : AstraTheme.secondaryText)
-                    .frame(width: 54, height: 43)
+                    .frame(width: 54, height: 37)
                     .background(
                         selectedTab == tab.id || (tab.id == "move" && selectedTab == "anchor")
                             ? AstraTheme.accent.opacity(0.12) : AstraTheme.surface,
