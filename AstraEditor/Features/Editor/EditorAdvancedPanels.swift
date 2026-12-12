@@ -670,14 +670,17 @@ struct CompositionExportPanel: View {
             Button {
                 saveToPhotos(url)
             } label: {
-                Label(isSaving ? "Saving…" : "Save to Photos", systemImage: "photo.badge.plus")
+                Label(
+                    isSaving ? "Saving…" : ((saveMessage == "Saved to Photos." || saveMessage == "Automatically saved to Photos.") ? "Saved to Photos" : "Save to Photos"),
+                    systemImage: "photo.badge.plus"
+                )
                     .font(.system(size: 12, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(13)
                     .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                     .foregroundStyle(AstraTheme.primaryText)
             }
-            .disabled(isSaving)
+            .disabled(isSaving || saveMessage == "Saved to Photos." || saveMessage == "Automatically saved to Photos.")
             if let saveMessage {
                 Text(saveMessage)
                     .font(.system(size: 10, weight: .medium))
