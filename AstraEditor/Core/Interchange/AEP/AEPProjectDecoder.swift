@@ -3,6 +3,12 @@ import Foundation
 struct AEPProjectDecoder {
     private static let itemTypes: [UInt16: String] = [1: "folder", 4: "composition", 7: "footage"]
     private static let layerTypes: [UInt32: String] = [0: "AV", 1: "Light (unverified)", 2: "Camera", 3: "Text", 4: "Shape"]
+    private static let effectParameterTypes: [UInt32: String] = [
+        0: "LAYER", 1: "SLIDER", 2: "FIX_SLIDER", 3: "ANGLE", 4: "CHECKBOX", 5: "COLOR",
+        6: "POINT", 7: "POPUP", 8: "CUSTOM", 9: "NO_DATA", 10: "FLOAT_SLIDER",
+        11: "ARBITRARY", 12: "PATH", 13: "GROUP_START", 14: "GROUP_END", 15: "BUTTON",
+        16: "RESERVED", 17: "POINT_3D"
+    ]
     private static let interpolationNames: [UInt8: String] = [1: "Linear", 2: "Bezier", 3: "Hold (unverified)"]
     private static let propertyListTypes: Set<String> = ["tdgp", "tdbs", "otst", "mrst", "btds"]
 
@@ -67,7 +73,8 @@ struct AEPProjectDecoder {
             ))
         }
 
-        let effectDefinitions = chunks.filter { $0.isContainer && $0.listType == "parT" }.count
+        let effectDefinitionChunks = chunks.filter { $0.isContainer && $0.listType == "parT" }
+        let effectDefinitions = effectDefinitionChunks.map { decodeEffectDefinition($0, container: container) }
         let effectInstanceGroups = chunks.filter { $0.isContainer && ["EfdG", "EfDf"].contains($0.listType ?? "") }.count
         let markerCount = chunks.filter { chunk in
             if ["mrst", "mrky", "Nmrd"].contains(chunk.identifier) { return true }
@@ -110,11 +117,52 @@ struct AEPProjectDecoder {
             chunkCount: chunks.count,
             listCount: listCount,
             items: decodedItems,
-            effectDefinitionCount: effectDefinitions,
+            effectDefinitions: effectDefinitions,
+            effectDefinitionCount: effectDefinitions.count,
             effectInstanceGroupCount: effectInstanceGroups,
             markerRecordCount: markerCount,
             diagnostics: diagnostics,
             chunks: chunks
+        )
+    }
+
+    private static func decodeEffectDefinition(_ chunk: AEPChunk, container: AEPContainer) -> AEPEffectDefinition {
+        var currentMatchName: String?
+        var declaredCount: UInt32?
+        var parameters: [AEPEffectParameterDefinition] = []
+        var unknownIndices: [Int] = []
+        for child in container.children(of: chunk) {
+            let payload = container.payload(of: child)
+            switch child.identifier {
+            case "parn":
+                declaredCount = AEPContainerReader.uint32BE(payload, 0)
+            case "tdmn":
+                currentMatchName = decodeFixedCString(payload)
+            case "pard":
+                let typeCode = AEPContainerReader.uint32BE(payload, 12)
+                let nameStart = min(16, payload.count)
+                let parameterName = String(decoding: payload.dropFirst(nameStart).prefix(32).prefix { $0 != 0 }, as: UTF8.self)
+                let floatValues = [104, 108, 112, 116, 120].compactMap { AEPContainerReader.float32BE(payload, $0) }
+                parameters.append(AEPEffectParameterDefinition(
+                    id: child.index,
+                    matchName: currentMatchName,
+                    parameterTypeCode: typeCode,
+                    parameterTypeName: typeCode.flatMap { effectParameterTypes[$0] } ?? "UNKNOWN",
+                    name: parameterName.isEmpty ? nil : parameterName,
+                    valueWord48: AEPContainerReader.uint32BE(payload, 48),
+                    valueDouble56: AEPContainerReader.doubleBE(payload, 56),
+                    floatValues104To120: floatValues,
+                    rawData: payload
+                ))
+            default:
+                unknownIndices.append(child.index)
+            }
+        }
+        return AEPEffectDefinition(
+            id: chunk.index,
+            declaredParameterCount: declaredCount,
+            parameters: parameters,
+            unknownChunkIndices: unknownIndices
         )
     }
 
