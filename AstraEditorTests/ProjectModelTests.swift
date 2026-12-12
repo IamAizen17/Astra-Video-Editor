@@ -50,6 +50,26 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertEqual(reDecoded.project.compositions[0].layers.count, 1)
     }
 
+    @MainActor
+    func testProjectAutosaveFlushPersistsLatestSnapshot() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraAutosaveTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let repository = ProjectRepository(rootDirectory: root)
+        let store = ProjectStore(repository: repository)
+        let project = try XCTUnwrap(store.createProject(name: "Autosave"))
+        var updated = project
+        updated.name = "Autosave Persisted"
+
+        store.save(updated)
+        await store.flushPendingSaves(updated)
+
+        let loaded = try repository.loadProjects()
+        XCTAssertEqual(loaded.projects.first(where: { $0.id == project.id })?.name, "Autosave Persisted")
+        XCTAssertNil(store.lastError)
+    }
+
     func testEncodedProjectPackageRejectsCorruption() throws {
         let project = EditorProject.make(name: "Encoded")
         var data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [])
