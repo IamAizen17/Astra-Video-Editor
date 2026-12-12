@@ -16,6 +16,7 @@ struct SettingsView: View {
     @AppStorage("astra.defaults.resolution") private var resolution = "1080p"
     @AppStorage("astra.defaults.fps") private var frameRate = 30
     @AppStorage("astra.defaults.background") private var background = "#080B0C"
+    @AppStorage("astra.export.autoSaveToPhotos") private var autoSaveRendersToPhotos = true
     @AppStorage("astra.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @AppStorage("astra.preview.diskCacheEnabled") private var diskCacheEnabled = true
     @AppStorage("astra.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
@@ -86,6 +87,20 @@ struct SettingsView: View {
                         }
                         AstraColorPicker(title: "Custom background", hex: $background)
                     }
+                }
+
+                section("EXPORT", "Choose how completed video renders are saved.") {
+                    Toggle(isOn: $autoSaveRendersToPhotos) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Automatically save renders to Photos")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AstraTheme.primaryText)
+                            Text("Save each successful render to your Photos library. You can still save manually from the render or queue panel.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                        }
+                    }
+                    .tint(AstraTheme.accent)
                 }
 
                 section("APPEARANCE", "Choose the workspace appearance and interface colours.") {
