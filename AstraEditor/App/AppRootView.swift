@@ -15,6 +15,7 @@ struct AppRootView: View {
     @State private var activeProject: EditorProject?
     @State private var selectedProjectIDs: Set<UUID> = []
     @State private var showingBulkDeleteConfirmation = false
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         NavigationStack {
@@ -128,7 +129,7 @@ struct AppRootView: View {
                 .padding(.vertical, 8)
             }
         }
-        .frame(maxWidth: 430)
+        .frame(maxWidth: verticalSizeClass == .compact ? 760 : 520)
         .background {
             RoundedRectangle(cornerRadius: 23, style: .continuous)
                 .fill(AstraTheme.surface)
@@ -149,21 +150,23 @@ struct AppRootView: View {
     private func dockButton(_ title: String, symbol: String, section: AppSection) -> some View {
         let selected = selectedSection == section
         return Button { selectedSection = section } label: {
-            VStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: selected ? .semibold : .medium))
-                    .frame(height: 19)
-                Text(title)
-                    .font(.system(size: 8, weight: selected ? .bold : .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-                Capsule()
-                    .fill(selected ? AstraTheme.accent : Color.clear)
-                    .frame(width: selected ? 12 : 4, height: 3)
+            Group {
+                if verticalSizeClass == .compact {
+                    HStack(spacing: 7) {
+                        Image(systemName: symbol).font(.system(size: 14, weight: selected ? .semibold : .medium))
+                        Text(title).font(.system(size: 10, weight: selected ? .bold : .medium)).lineLimit(1)
+                    }
+                } else {
+                    VStack(spacing: 4) {
+                        Image(systemName: symbol).font(.system(size: 16, weight: selected ? .semibold : .medium)).frame(height: 19)
+                        Text(title).font(.system(size: 8, weight: selected ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.78)
+                        Capsule().fill(selected ? AstraTheme.accent : Color.clear).frame(width: selected ? 12 : 4, height: 3)
+                    }
+                }
             }
             .foregroundStyle(selected ? AstraTheme.accent : AstraTheme.secondaryText)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .frame(height: verticalSizeClass == .compact ? 38 : 52)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

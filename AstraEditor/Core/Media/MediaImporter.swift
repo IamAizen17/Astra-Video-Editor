@@ -117,7 +117,7 @@ struct MediaImporter {
             let filename = UUID().uuidString + (source.pathExtension.isEmpty ? "" : ".\(source.pathExtension)")
             let destination = mediaDirectory.appendingPathComponent(filename)
             do {
-                try fileManager.copyItem(at: source, to: destination)
+                try Self.copyCoordinatedFile(from: source, to: destination)
             } catch {
                 try? fileManager.removeItem(at: destination)
                 throw error
@@ -174,6 +174,43 @@ struct MediaImporter {
         }.value
     }
 
+    static func readCoordinatedData(from url: URL) throws -> Data {
+        let hasAccess = url.startAccessingSecurityScopedResource()
+        defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+
+        var coordinationError: NSError?
+        var readResult: Result<Data, Error>?
+        NSFileCoordinator(filePresenter: nil).coordinate(
+            readingItemAt: url,
+            options: .withoutChanges,
+            error: &coordinationError
+        ) { coordinatedURL in
+            readResult = Result {
+                try Data(contentsOf: coordinatedURL, options: .mappedIfSafe)
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let readResult else { throw CocoaError(.fileReadUnknown) }
+        return try readResult.get()
+    }
+
+    private static func copyCoordinatedFile(from source: URL, to destination: URL) throws {
+        var coordinationError: NSError?
+        var copyError: Error?
+        NSFileCoordinator(filePresenter: nil).coordinate(
+            readingItemAt: source,
+            options: .withoutChanges,
+            error: &coordinationError
+        ) { coordinatedURL in
+            do {
+                try FileManager.default.copyItem(at: coordinatedURL, to: destination)
+            } catch {
+                copyError = error
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        if let copyError { throw copyError }
+    }
     private func fingerprint(_ url: URL) async throws -> Data {
         try await Task.detached(priority: .utility) {
             let hasAccess = url.startAccessingSecurityScopedResource()

@@ -178,7 +178,7 @@ struct SettingsView: View {
                             .foregroundStyle(memoryMonitor.pressureLevel == .normal ? AstraTheme.accent : AstraTheme.primaryText)
                     }
                     divider
-                    settingRow("Available Memory", detail: "Current process memory headroom") {
+                    settingRow("OS-Reported Available Memory", detail: "Live headroom reported by the operating system") {
                         Text(memoryMonitor.availableMemoryBytes.map { formattedSize(Int64($0)) } ?? "Unavailable")
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundStyle(AstraTheme.primaryText)
@@ -196,13 +196,13 @@ struct SettingsView: View {
                             .foregroundStyle(AstraTheme.primaryText)
                     }
                     divider
-                    settingRow("Metal Texture Pool", detail: "Reusable GPU textures") {
+                    settingRow("Tracked Metal Texture Pool", detail: "Engine-reported reusable GPU texture allocations") {
                         Text(formattedSize(Int64(memoryMonitor.cacheUsage.metalTextureBytes)))
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundStyle(AstraTheme.primaryText)
                     }
                     divider
-                    settingRow("Total Cache RAM", detail: "Tracked preview, decoded and Metal memory") {
+                    settingRow("Tracked Engine Cache", detail: "Sum of registered preview, decoded-frame and Metal cache usage") {
                         Text(formattedSize(Int64(memoryMonitor.cacheUsage.totalBytes)))
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(AstraTheme.accent)
@@ -264,7 +264,7 @@ struct SettingsView: View {
                         }
                         .padding(11).background(AstraTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
                     }
-                    Text("Tests use the same radial-blur rendering path as the editor. Results are local estimates, not certified benchmarks.")
+                    Text("Benchmarks execute local editor CPU and Metal render workloads. Memory testing is opt-in and bounded; results are device measurements, not certified hardware scores.")
                         .font(.system(size: 10)).foregroundStyle(AstraTheme.subtleText)
                 }
 
@@ -281,10 +281,6 @@ struct SettingsView: View {
                         actionRow("Device Information", detail: "Hardware, operating system and runtime details", symbol: "iphone")
                     }
                     divider
-                    Link(destination: URL(string: "https://github.com/IamAizen17/Astra_Editor")!) {
-                        actionRow("Project Repository", detail: "Official source repository", symbol: "chevron.left.forwardslash.chevron.right")
-                    }
-                    divider
                     settingRow("License", detail: "Proprietary software · All rights reserved") {
                         Text("CLOSED SOURCE").font(.system(size: 9, weight: .bold)).tracking(0.7).foregroundStyle(AstraTheme.accent)
                     }
@@ -294,7 +290,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("AETHER EDITOR  ·  BUILT FOR CREATORS")
+                Text("ASTRA EDITOR  ·  BUILT FOR CREATORS")
                     .font(.system(size: 9, weight: .semibold)).tracking(1.3)
                     .foregroundStyle(AstraTheme.subtleText).frame(maxWidth: .infinity)
             }
@@ -624,12 +620,6 @@ private struct HelpSupportView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     switch selectedTab {
                     case .help:
-                        supportLink("Documentation & Repository", detail: "Visit the official Astra Editor repository.", symbol: "book",
-                                    url: "https://github.com/IamAizen17/Astra_Editor")
-                        supportLink("Report a Bug", detail: "Open a GitHub issue with steps to reproduce.", symbol: "ladybug",
-                                    url: "https://github.com/IamAizen17/Astra_Editor/issues/new")
-                        supportLink("Browse Existing Issues", detail: "Check known issues and support discussions.", symbol: "bubble.left.and.bubble.right",
-                                    url: "https://github.com/IamAizen17/Astra_Editor/issues")
                         NavigationLink {
                             DeviceInformationView()
                         } label: {
@@ -643,8 +633,6 @@ private struct HelpSupportView: View {
                         } label: {
                             supportCard("Open Device Information", detail: "Hardware, OS, memory, graphics and application build details.", symbol: "iphone")
                         }
-                        supportLink("Create Support Issue", detail: "Attach the relevant device details to a GitHub issue.", symbol: "ladybug",
-                                    url: "https://github.com/IamAizen17/Astra_Editor/issues/new")
                     case .donate:
                         VStack(alignment: .leading, spacing: 10) {
                             Image(systemName: "heart").font(.system(size: 28, weight: .light)).foregroundStyle(AstraTheme.accent)
@@ -666,10 +654,6 @@ private struct HelpSupportView: View {
         .navigationTitle("Help & Support").navigationBarTitleDisplayMode(.inline)
     }
 
-    private func supportLink(_ title: String, detail: String, symbol: String, url: String) -> some View {
-        Link(destination: URL(string: url)!) {
-            supportCard(title, detail: detail, symbol: symbol)
-        }
     }
 
     private func supportCard(_ title: String, detail: String, symbol: String) -> some View {
@@ -688,21 +672,61 @@ private struct HelpSupportView: View {
     }
 }
 
+private struct PatchNoteRelease: Identifiable {
+    let version: String
+    let date: String
+    let title: String
+    let changes: [String]
+    var id: String { version }
+}
+
 private struct PatchNotesView: View {
+    private let releases = [
+        PatchNoteRelease(version: "0.2.0", date: "December 2026", title: "Astra identity", changes: [
+            "Rebranded the application, project format and development tooling as Astra.",
+            "Preserved compatibility with legacy Aether project packages.",
+            "Established the modular preview and multi-layer editing foundations."
+        ]),
+        PatchNoteRelease(version: "0.1.0", date: "Foundation", title: "The first editing workspace", changes: [
+            "Initial Astra workspace and project library.",
+            "Project persistence, media import and composition presets.",
+            "Preview and multi-layer timeline foundations."
+        ])
+    ]
+
     var body: some View {
-        List {
-            Section("0.1.0 · Foundation") {
-                Label("Initial Astra Editor workspace and project library", systemImage: "checkmark")
-                Label("Responsive preview and timeline foundation", systemImage: "checkmark")
-                Label("Project persistence and media import foundation", systemImage: "checkmark")
-                Label("Composition presets and project defaults", systemImage: "checkmark")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("What’s new").font(.system(size: 27, weight: .bold, design: .rounded)).foregroundStyle(AstraTheme.primaryText)
+                    Text("Release history and product changes.").font(.system(size: 12)).foregroundStyle(AstraTheme.secondaryText)
+                }
+                ForEach(releases) { release in
+                    VStack(alignment: .leading, spacing: 13) {
+                        HStack {
+                            Text(release.version).font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundStyle(AstraTheme.background).padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(AstraTheme.accent, in: Capsule())
+                            Spacer()
+                            Text(release.date.uppercased()).font(.system(size: 9, weight: .semibold)).tracking(1)
+                                .foregroundStyle(AstraTheme.subtleText)
+                        }
+                        Text(release.title).font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(AstraTheme.primaryText)
+                        ForEach(release.changes, id: \\.self) { change in
+                            HStack(alignment: .top, spacing: 9) {
+                                Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(AstraTheme.accent).padding(.top, 2)
+                                Text(change).font(.system(size: 11)).foregroundStyle(AstraTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(AstraTheme.separator, lineWidth: 1))
+                }
             }
-            Section {
-                Text("Editing tools, nonlinear timeline editing, effects, and export are still in development.")
-                    .font(.footnote).foregroundStyle(AstraTheme.secondaryText)
-            }
+            .padding(18).frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
-        .scrollContentBackground(.hidden).background(AstraTheme.background)
+        .background(AstraTheme.background)
         .navigationTitle("Patch Notes").navigationBarTitleDisplayMode(.inline)
     }
 }
