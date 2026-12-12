@@ -146,9 +146,9 @@ struct LayerTransformPanel: View {
         .background(AstraTheme.background.ignoresSafeArea())
         .onChange(of: transform, perform: { updated in
             didCommit = false
-            let previewKeyframes = previewKeyframes(for: updated)
-            onPreviewChange(updated, previewKeyframes)
-            updateAnchorPointOverlay(for: updated, keyframes: previewKeyframes)
+            let keyframesForPreview = previewKeyframes(for: updated)
+            onPreviewChange(updated, keyframesForPreview)
+            updateAnchorPointOverlay(for: updated, keyframes: keyframesForPreview)
         })
         .onChange(of: selectedTab, perform: { _ in updateAnchorPointOverlay(for: transform) })
         .onAppear { updateAnchorPointOverlay(for: transform) }
