@@ -25,8 +25,10 @@ struct MediaAsset: Codable, Identifiable, Equatable {
     var shape: TimelineShape?
     var textContent: String?
     var previewProxyPath: String?
+    var pixelWidth: Int?
+    var pixelHeight: Int?
 
-    init(id: UUID = UUID(), originalName: String, relativePath: String, kind: MediaKind, labelColor: String = "Green", compositionID: UUID? = nil, shape: TimelineShape? = nil, textContent: String? = nil, previewProxyPath: String? = nil, importedAt: Date = Date()) {
+    init(id: UUID = UUID(), originalName: String, relativePath: String, kind: MediaKind, labelColor: String = "Green", compositionID: UUID? = nil, shape: TimelineShape? = nil, textContent: String? = nil, previewProxyPath: String? = nil, pixelWidth: Int? = nil, pixelHeight: Int? = nil, importedAt: Date = Date()) {
         self.id = id
         self.originalName = originalName
         self.relativePath = relativePath
@@ -37,6 +39,8 @@ struct MediaAsset: Codable, Identifiable, Equatable {
         self.shape = shape
         self.textContent = textContent
         self.previewProxyPath = previewProxyPath
+        self.pixelWidth = pixelWidth.flatMap { $0 > 0 ? $0 : nil }
+        self.pixelHeight = pixelHeight.flatMap { $0 > 0 ? $0 : nil }
     }
 
 

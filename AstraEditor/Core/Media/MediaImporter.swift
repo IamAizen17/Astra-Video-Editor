@@ -1,5 +1,7 @@
+import AVFoundation
 import CryptoKit
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 enum MediaImportStage: Equatable {
@@ -123,8 +125,43 @@ struct MediaImporter {
                 throw error
             }
 
-            return MediaAsset(originalName: source.lastPathComponent, relativePath: "Media/\(filename)", kind: kind)
+            let dimensions = await Self.pixelDimensions(for: destination, kind: kind)
+            return MediaAsset(
+                originalName: source.lastPathComponent,
+                relativePath: "Media/\(filename)",
+                kind: kind,
+                pixelWidth: dimensions.width,
+                pixelHeight: dimensions.height
+            )
         }.value
+    }
+
+    private static func pixelDimensions(for url: URL, kind: MediaKind) async -> (width: Int?, height: Int?) {
+        switch kind {
+        case .image:
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let rawWidth = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+                  let rawHeight = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+                  rawWidth > 0, rawHeight > 0 else { return (nil, nil) }
+            let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+            return (5...8).contains(orientation) ? (rawHeight, rawWidth) : (rawWidth, rawHeight)
+        case .video:
+            do {
+                let asset = AVURLAsset(url: url)
+                guard let track = try await asset.loadTracks(withMediaType: .video).first else { return (nil, nil) }
+                let naturalSize = try await track.load(.naturalSize)
+                let preferredTransform = try await track.load(.preferredTransform)
+                let transformed = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
+                let width = Int(abs(transformed.width).rounded())
+                let height = Int(abs(transformed.height).rounded())
+                return width > 0 && height > 0 ? (width, height) : (nil, nil)
+            } catch {
+                return (nil, nil)
+            }
+        default:
+            return (nil, nil)
+        }
     }
 
     func duplicateMatch(

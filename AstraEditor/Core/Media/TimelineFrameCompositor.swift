@@ -493,6 +493,7 @@ final class TimelineFrameCompositor {
                 composition: composition,
                 frame: frame,
                 renderScale: renderScale,
+                sourceSize: sourceSize(for: layer, project: project),
                 outputBounds: bounds
             ) else { continue }
 
@@ -523,6 +524,7 @@ final class TimelineFrameCompositor {
                     composition: composition,
                     frame: frame,
                     renderScale: renderScale,
+                    sourceSize: sourceSize(for: matteLayer, project: project),
                     outputBounds: bounds
                 )
                 guard let matteLayerImage else { continue }
@@ -709,6 +711,7 @@ final class TimelineFrameCompositor {
                 composition: composition,
                 frame: frame,
                 renderScale: renderScale,
+                sourceSize: sourceSize(for: layer, project: project),
                 outputBounds: bounds
             ) else { continue }
 
@@ -739,6 +742,7 @@ final class TimelineFrameCompositor {
                     composition: composition,
                     frame: frame,
                     renderScale: renderScale,
+                    sourceSize: sourceSize(for: matteLayer, project: project),
                     outputBounds: bounds
                 )
                 guard let matteLayerImage else { continue }
@@ -1515,7 +1519,7 @@ final class TimelineFrameCompositor {
         let cached = compiledPackages
         packageCacheLock.unlock()
         if let cached { return cached }
-        guard let packageService, let loaded = try? packageService.installedPackages() else { return [:] }
+        let loaded = (try? AstraEffectPackageCatalogCache.shared.load().legacyPackages) ?? []
         let packages = Dictionary(uniqueKeysWithValues: loaded.map { ($0.manifest.id, $0) })
         packageCacheLock.lock()
         if compiledPackages == nil { compiledPackages = packages }
@@ -1544,13 +1548,7 @@ final class TimelineFrameCompositor {
         packageCacheLock.unlock()
         if let cached { return cached }
 
-        let service = AstraEffectPackageArchiveService()
-        let loaded: [AstraCompiledEffectPackage]
-        if let resourceURL = Bundle.main.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true) {
-            loaded = (try? service.installBundledPackages(from: resourceURL)) ?? []
-        } else {
-            loaded = (try? service.installedPackages()) ?? []
-        }
+        let loaded = (try? AstraEffectPackageCatalogCache.shared.load().astraPackages) ?? []
         let packages = Dictionary(uniqueKeysWithValues: loaded.map { ($0.manifest.id, $0) })
         packageCacheLock.lock()
         if installedAstraPackagesForCache == nil { installedAstraPackagesForCache = packages }
@@ -1992,27 +1990,42 @@ final class TimelineFrameCompositor {
         }
     }
 
+    private func sourceSize(for layer: TimelineLayer, project: EditorProject) -> CGSize? {
+        guard layer.source == .media,
+              let mediaID = layer.sourceMediaID,
+              let asset = project.media.first(where: { $0.id == mediaID }),
+              let width = asset.pixelWidth,
+              let height = asset.pixelHeight,
+              width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
     func makeCompositionLayerImage(
         _ source: CIImage,
         for layer: TimelineLayer,
         composition: TimelineComposition,
         frame: Int,
         renderScale: CGFloat,
+        sourceSize: CGSize? = nil,
         outputBounds: CGRect
     ) -> CIImage? {
         let canvas = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
         let transform = resolvedTransform(for: layer, composition: composition, frame: frame)
-        let drawRect: CGRect
+        let layerSize: CGSize
         if layer.source == .shape, let shape = layer.shape {
-            drawRect = CGRect(
-                x: canvas.width * CGFloat(transform.anchorX) - CGFloat(shape.width) / 2,
-                y: canvas.height * CGFloat(transform.anchorY) - CGFloat(shape.height) / 2,
-                width: CGFloat(shape.width),
-                height: CGFloat(shape.height)
-            )
+            layerSize = CGSize(width: max(CGFloat(shape.width), 1), height: max(CGFloat(shape.height), 1))
+        } else if layer.source == .media, let sourceSize,
+                  sourceSize.width > 0, sourceSize.height > 0 {
+            layerSize = sourceSize
         } else {
-            drawRect = CGRect(origin: .zero, size: canvas)
+            layerSize = canvas
         }
+        let drawRect = CGRect(
+            x: canvas.midX - layerSize.width / 2,
+            y: canvas.midY - layerSize.height / 2,
+            width: layerSize.width,
+            height: layerSize.height
+        )
         let pixelRect = CGRect(
             x: drawRect.minX * renderScale,
             y: drawRect.minY * renderScale,
@@ -2084,10 +2097,10 @@ final class TimelineFrameCompositor {
             }
         }
 
-        let anchorX = canvas.width * CGFloat(transform.anchorX) * renderScale
-        let anchorY = canvas.height * CGFloat(transform.anchorY) * renderScale
-        let positionX = CGFloat(transform.positionX) * renderScale
-        let positionY = CGFloat(transform.positionY) * renderScale
+        let anchorX = (drawRect.minX + drawRect.width * CGFloat(transform.anchorX)) * renderScale
+        let anchorY = (drawRect.minY + drawRect.height * CGFloat(transform.anchorY)) * renderScale
+        let positionX = (canvas.midX + CGFloat(transform.positionX)) * renderScale
+        let positionY = (canvas.midY + CGFloat(transform.positionY)) * renderScale
         let radians = CGFloat(transform.rotation * .pi / 180)
         let skewX = tan(CGFloat(transform.skewX * .pi / 180))
         let skewY = tan(CGFloat(transform.skewY * .pi / 180))
