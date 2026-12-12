@@ -121,6 +121,13 @@ struct AEPPropertyNode: Codable, Identifiable {
     let unknownChunkIndices: [Int]
 }
 
+struct AEPFlagInterpretation: Codable, Identifiable {
+    let id: UInt32
+    let name: String
+    let description: String
+    let confidence: String
+}
+
 struct AEPLayerInfo: Codable, Identifiable {
     let id: Int
     let name: String?
@@ -129,6 +136,13 @@ struct AEPLayerInfo: Codable, Identifiable {
     let sourceItemID: UInt32?
     let parentLayerID: UInt32?
     let flags: UInt32?
+    let qualityCode: UInt16?
+    let blendModeCode: UInt32?
+    let adjustmentLayer: Bool?
+    let flagInterpretations: [AEPFlagInterpretation]
+    let unmappedFlagBits: UInt32?
+    let unresolvedWords: [String: UInt32]
+    let layerASCII64: String?
     let labelColorIndex: UInt16?
     let startTime: AEPTimeValue?
     let inPointRelative: AEPTimeValue?
