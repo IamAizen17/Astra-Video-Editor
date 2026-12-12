@@ -2155,8 +2155,11 @@ final class TimelineFrameCompositor {
         let b = scaleX * (sine + cosine * skewY)
         let c = scaleY * (cosine * skewX - sine)
         let d = scaleY * (sine * skewX + cosine)
-        let tx = anchorX + positionX - a * anchorX - c * anchorY
-        let ty = anchorY + positionY - b * anchorX - d * anchorY
+        // positionX/Y are the destination of the anchor in composition space.
+        // Do not add the source anchor again or the layer is translated by the
+        // composition center twice when the transform is an identity transform.
+        let tx = positionX - a * anchorX - c * anchorY
+        let ty = positionY - b * anchorX - d * anchorY
         let ciTransform = CGAffineTransform(
             a: a,
             b: b,
