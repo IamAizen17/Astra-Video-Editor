@@ -994,7 +994,7 @@ extension ProjectModelTests {
             throw XCTSkip("Metal is unavailable on this test device.")
         }
         let bundleDirectory = try XCTUnwrap(
-            Bundle(for: ProjectModelTests.self).resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true)
+            Bundle(for: ProjectModelTests.self).resourceURL?.appendingPathComponent("LegacyEffects", isDirectory: true)
         )
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AstraBundledEffects-\(UUID().uuidString)", isDirectory: true)

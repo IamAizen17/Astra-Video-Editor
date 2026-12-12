@@ -3,8 +3,8 @@ import XCTest
 
 final class EffectPackageABIv2Tests: XCTestCase {
     func testBundledEffectsFromEditorEffectSetAreAvailable() throws {
-        let resourceBundle = Bundle(for: EffectPackageService.self)
-        let bundledDirectory = try XCTUnwrap(resourceBundle.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true))
+        let resourceBundle = Bundle(for: Self.self)
+        let bundledDirectory = try XCTUnwrap(resourceBundle.resourceURL?.appendingPathComponent("LegacyEffects", isDirectory: true))
         let packages = try EffectPackageService().bundledPackages(from: bundledDirectory)
         let packageIDs = Set(packages.map { $0.manifest.id })
         XCTAssertTrue(packageIDs.contains("com.aether.builtin.brightness-contrast"))
@@ -24,9 +24,9 @@ final class EffectPackageABIv2Tests: XCTestCase {
     }
 
     func testBrokenBundledPackageDoesNotBlockHealthyPackageDiscovery() throws {
-        let resourceBundle = Bundle(for: EffectPackageService.self)
+        let resourceBundle = Bundle(for: Self.self)
         let sourceDirectory = try XCTUnwrap(
-            resourceBundle.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true)
+            resourceBundle.resourceURL?.appendingPathComponent("LegacyEffects", isDirectory: true)
         )
         let temporaryDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AstraEffectIsolation-\(UUID().uuidString)", isDirectory: true)
@@ -82,9 +82,9 @@ final class EffectPackageABIv2Tests: XCTestCase {
     }
 
     func testMetalCompileFailureDoesNotBlockHealthyPackageDiscovery() throws {
-        let resourceBundle = Bundle(for: EffectPackageService.self)
+        let resourceBundle = Bundle(for: Self.self)
         let sourceDirectory = try XCTUnwrap(
-            resourceBundle.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true)
+            resourceBundle.resourceURL?.appendingPathComponent("LegacyEffects", isDirectory: true)
         )
         let temporaryDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AstraEffectMetalIsolation-\(UUID().uuidString)", isDirectory: true)
@@ -119,9 +119,9 @@ final class EffectPackageABIv2Tests: XCTestCase {
     }
 
     func testDuplicateInstalledPackageIdentifiersAreSkippedIndividually() throws {
-        let resourceBundle = Bundle(for: EffectPackageService.self)
+        let resourceBundle = Bundle(for: Self.self)
         let sourceDirectory = try XCTUnwrap(
-            resourceBundle.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true)
+            resourceBundle.resourceURL?.appendingPathComponent("LegacyEffects", isDirectory: true)
         )
         let temporaryDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AstraEffectDuplicate-\(UUID().uuidString)", isDirectory: true)
@@ -152,9 +152,9 @@ final class EffectPackageABIv2Tests: XCTestCase {
     }
 
     func testNewEffectPackagesExposeDocumentedAdobeControlLabels() throws {
-        let resourceBundle = Bundle(for: EffectPackageService.self)
+        let resourceBundle = Bundle(for: Self.self)
         let bundledDirectory = try XCTUnwrap(
-            resourceBundle.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true)
+            resourceBundle.resourceURL?.appendingPathComponent("LegacyEffects", isDirectory: true)
         )
         let packages = try EffectPackageService().bundledPackages(from: bundledDirectory)
         let byName = Dictionary(

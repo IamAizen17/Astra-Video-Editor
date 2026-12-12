@@ -420,7 +420,7 @@ final class AstraEffectPackageABITests: XCTestCase {
         guard MTLCreateSystemDefaultDevice() != nil else {
             throw XCTSkip("Metal is unavailable on this simulator.")
         }
-        let bundle = Bundle(for: Self.self)
+        let bundle = Bundle.main
         guard let resourceURL = bundle.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true),
               FileManager.default.fileExists(atPath: resourceURL.path) else {
             XCTFail("The test bundle does not contain the AstraEffects resource directory.")
