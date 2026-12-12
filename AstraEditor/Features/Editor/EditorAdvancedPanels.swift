@@ -1271,7 +1271,7 @@ struct EffectsPanel: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showingAstraPackageManager) {        .sheet(isPresented: $showingAstraPackageManager) {
+        .sheet(isPresented: $showingAstraPackageManager) {
             AstraEffectPackageManagerView(
                 onPackagesChanged: {
                     loadInstalledPackages()
@@ -1292,7 +1292,7 @@ struct EffectsPanel: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showingSavedEffects) {        .sheet(isPresented: $showingSavedEffects) {
+        .sheet(isPresented: $showingSavedEffects) {
             SavedEffectStacksPanel(presets: savedPresets) { preset in
                 stack = preset.effects.map { var effect = $0; effect.id = UUID(); return effect }
                 selectedEffectID = nil
@@ -2032,6 +2032,13 @@ struct EffectsPanel: View {
                 }
             }
         }
+        .onAppear {
+            if (parameter.type == .point || parameter.type == .point3D),
+               let components = value.components,
+               components.count >= 2 {
+                onPreviewControlPointChange(normalizedEffectControlPoint(components[0], components[1]))
+            }
+        }
     }
 
     private func normalizedEffectControlPoint(_ x: Double, _ y: Double) -> CGPoint {
@@ -2039,7 +2046,7 @@ struct EffectsPanel: View {
             let normalized = value < 0 ? (value + 1) * 0.5 : value
             return min(max(normalized, 0), 1)
         }
-        return CGPoint(x: normalize(x), y: 1 - normalize(y))
+        return CGPoint(x: min(max((x + 1) * 0.5, 0), 1), y: 1 - min(max((y + 1) * 0.5, 0), 1))
     }
 
     private func openAstraPackageGraphEditor(
@@ -3209,188 +3216,5 @@ private struct EffectParameterControl: View {
         let snapped = lowerBound + ((editingValue - lowerBound) / step).rounded() * step
         editingValue = min(max(snapped, lowerBound), parameter.range.upperBound)
         onChange(editingValue)
-    }
-}
-
-private struct InstalledEffectPackageLibraryPanel: View {
-    let packages: [CompiledEffectPackage]
-    let errorMessage: String?
-    let onImport: () -> Void
-    let onAdd: (CompiledEffectPackage) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationView {
-            List {
-                if let errorMessage {
-                    Text(errorMessage).font(.system(size: 11)).foregroundStyle(.red)
-                        .padding(.vertical, 8).listRowBackground(AstraTheme.surface)
-                }
-                if packages.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("No installed packages").font(.system(size: 14, weight: .semibold))
-                        Text("Install an .aethereffect package to add custom GPU effects here.")
-                            .font(.system(size: 11)).foregroundStyle(AstraTheme.secondaryText)
-                    }
-                    .padding(.vertical, 12)
-                    .listRowBackground(AstraTheme.surface)
-                }
-                ForEach(packages, id: \.manifest.id) { package in
-                    HStack(spacing: 12) {
-                        if let previewFile = package.manifest.previewFile,
-                           let image = UIImage(contentsOfFile: package.packageURL.appendingPathComponent(previewFile).path) {
-                            Image(uiImage: image).resizable().scaledToFill().frame(width: 58, height: 58).clipShape(RoundedRectangle(cornerRadius: 9))
-                        } else {
-                            Image(systemName: "shippingbox.fill").font(.system(size: 22)).foregroundStyle(AstraTheme.accent)
-                                .frame(width: 58, height: 58).background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(package.manifest.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                            Text(package.manifest.category.uppercased()).font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
-                            Text("v\(package.manifest.version)").font(.system(size: 9, design: .monospaced)).foregroundStyle(AstraTheme.subtleText)
-                        }
-                        Spacer()
-                        Button("Add") { onAdd(package); dismiss() }
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(AstraTheme.background)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(AstraTheme.accent, in: Capsule())
-                    }
-                    .padding(.vertical, 5)
-                    .listRowBackground(AstraTheme.surface)
-                }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(AstraTheme.background)
-            .navigationTitle("Effect Packages")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { onImport(); dismiss() } label: {
-                        Label("Import", systemImage: "square.and.arrow.down")
-                    }.foregroundStyle(AstraTheme.accent)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }.foregroundStyle(AstraTheme.accent)
-                }
-            }
-        }
-        .preferredColorScheme(.dark)
-    }
-}
-
-
-struct VectorDrawingPanel: View {
-    let onCommit: ([[Double]]) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var strokes: [[CGPoint]] = []
-    @State private var currentStroke: [CGPoint] = []
-    @State private var showingImporter = false
-    @State private var importMessage: String?
-
-    var body: some View {
-        NavigationView {
-            VStack(spacing: 14) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("VECTOR STUDIO").font(.system(size: 10, weight: .bold, design: .monospaced)).tracking(1.5).foregroundStyle(AstraTheme.accent)
-                        Text("Draw paths directly on the canvas").font(.system(size: 12)).foregroundStyle(AstraTheme.secondaryText)
-                    }
-                    Spacer()
-                    Button { strokes.removeAll(); currentStroke.removeAll() } label: {
-                        Image(systemName: "trash").foregroundStyle(AstraTheme.secondaryText).frame(width: 38, height: 38)
-                            .background(AstraTheme.surface, in: Circle())
-                    }
-                }
-                GeometryReader { geometry in
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 16).fill(Color(hex: "#101516"))
-                        Path { path in
-                            stride(from: CGFloat.zero, through: geometry.size.width, by: 24).forEach { x in
-                                path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: geometry.size.height))
-                            }
-                            stride(from: CGFloat.zero, through: geometry.size.height, by: 24).forEach { y in
-                                path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: geometry.size.width, y: y))
-                            }
-                        }.stroke(.white.opacity(0.045), lineWidth: 0.5)
-                        ForEach(strokes.indices, id: \.self) { index in
-                            Path { path in
-                                guard let first = strokes[index].first else { return }
-                                path.move(to: first)
-                                for point in strokes[index].dropFirst() { path.addLine(to: point) }
-                            }.stroke(AstraTheme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                        }
-                        Path { path in
-                            guard let first = currentStroke.first else { return }
-                            path.move(to: first)
-                            for point in currentStroke.dropFirst() { path.addLine(to: point) }
-                        }.stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 16)).contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { currentStroke.append($0.location) }
-                        .onEnded { _ in if !currentStroke.isEmpty { strokes.append(currentStroke) }; currentStroke.removeAll() })
-                }
-                .frame(minHeight: 220)
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("TRACKPAD").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
-                        Text("Drag to add points").font(.system(size: 9)).foregroundStyle(AstraTheme.subtleText)
-                    }
-                    Spacer()
-                    RoundedRectangle(cornerRadius: 12).fill(AstraTheme.surface).frame(width: 128, height: 68)
-                        .overlay(Image(systemName: "hand.draw").font(.system(size: 20)).foregroundStyle(AstraTheme.accent))
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged { currentStroke.append(CGPoint(x: $0.location.x / 128 * 320, y: $0.location.y / 68 * 180)) }
-                            .onEnded { _ in if !currentStroke.isEmpty { strokes.append(currentStroke) }; currentStroke.removeAll() })
-                }
-                HStack(spacing: 10) {
-                    Button { showingImporter = true } label: {
-                        Label("Import SVG", systemImage: "curlybraces").frame(maxWidth: .infinity).padding(12).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 11))
-                    }
-                }
-                .font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                if let importMessage { Text(importMessage).font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText) }
-                Button {
-                    let points = strokes.flatMap { $0.map { [Double($0.x / 320), Double($0.y / 180)] } }
-                    onCommit(points)
-                    dismiss()
-                } label: {
-                    Text("Create Vector Layer").font(.system(size: 12, weight: .bold)).foregroundStyle(AstraTheme.background)
-                        .frame(maxWidth: .infinity).padding(14).background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain).disabled(strokes.flatMap { $0 }.count < 2)
-            }
-            .padding(16).background(AstraTheme.background)
-            .navigationTitle("Vector Drawing").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [UTType(filenameExtension: "svg") ?? .data]) { result in
-                switch result {
-                case .success(let url): importSVG(url)
-                case .failure(let error): importMessage = error.localizedDescription
-                }
-            }
-        }
-    }
-
-    private func importSVG(_ url: URL) {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url), let xml = String(data: data, encoding: .utf8) else {
-            importMessage = "Could not read this SVG file."
-            return
-        }
-        let numbers = xml.replacingOccurrences(of: ",", with: " ").split(whereSeparator: { $0.isWhitespace }).compactMap { Double($0) }
-        guard numbers.count >= 4 else {
-            importMessage = "This SVG uses path syntax that is not supported by the basic point importer."
-            return
-        }
-        var points: [CGPoint] = []
-        for index in stride(from: 0, to: numbers.count - 1, by: 2) {
-            points.append(CGPoint(x: CGFloat(numbers[index]), y: CGFloat(numbers[index + 1])))
-        }
-        strokes.append(points)
-        importMessage = "Imported a basic point path. SVG commands, styling and groups are not fully supported."
     }
 }
