@@ -69,6 +69,12 @@ struct AppRootView: View {
             selectedProjectIDs.formIntersection(Set(ids))
         }
         .onAppear { migratePreviewPreferences() }
+        .overlay(alignment: .topLeading) {
+            AppToastOverlay()
+                .padding(.top, 8)
+                .padding(.leading, 12)
+                .zIndex(100)
+        }
     }
 
     private var navigationDock: some View {

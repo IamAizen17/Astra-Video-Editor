@@ -28,7 +28,10 @@ enum RenderingDiagnostics {
             return "GPU rendering is unavailable because this device exposes no Metal device."
         }
 
-        let size = CGSize(width: 3_840, height: 2_160)
+        let physicalMemory = ProcessInfo.processInfo.physicalMemory
+        let size = physicalMemory <= 4 * 1_024 * 1_024 * 1_024
+            ? CGSize(width: 1_280, height: 720)
+            : CGSize(width: 1_920, height: 1_080)
         let image = makeTestImage(size: size)
         let effects = [
             TimelineEffect(kind: .radialBlur, parameters: ["radius": 36]),
@@ -40,7 +43,7 @@ enum RenderingDiagnostics {
             return "The 4K multi-effect render failed on the selected backend."
         }
 
-        let frameCount = 12
+        let frameCount = 8
         let clock = ContinuousClock()
         let start = clock.now
         var completed = 0
@@ -48,7 +51,7 @@ enum RenderingDiagnostics {
             if renderer.render(image: image, effects: effects, backend: backend) != nil {
                 completed += 1
             }
-            if frame.isMultiple(of: 3) { Thread.sleep(forTimeInterval: 0.01) }
+            if frame.isMultiple(of: 2) { Thread.sleep(forTimeInterval: 0.005) }
         }
         let elapsed = start.duration(to: clock.now).components
         let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
@@ -57,8 +60,8 @@ enum RenderingDiagnostics {
         }
         let label = backend == .cpu ? "CPU" : "Metal GPU"
         return String(
-            format: "%@ sustained workload: %d × 3840×2160 frames, 4 stacked effects, %.2f s total, %.1f ms/frame, %.2f FPS.",
-            label, frameCount, seconds, seconds * 1_000 / Double(frameCount), Double(frameCount) / max(seconds, 0.000_001)
+            format: "%@ sustained workload: %d × %.0f×%.0f frames, 4 stacked effects, %.2f s total, %.1f ms/frame, %.2f FPS.",
+            label, frameCount, size.width, size.height, seconds, seconds * 1_000 / Double(frameCount), Double(frameCount) / max(seconds, 0.000_001)
         )
     }
 
@@ -99,7 +102,11 @@ enum RenderingDiagnostics {
         return MemoryPressureReport(allocatedBytes: allocated, physicalMemoryBytes: totalMemory, availableMemoryBeforeBytes: availableBefore, availableMemoryAfterBytes: availableAfter, duration: elapsed, recommendation: recommendation)
     }
     private static func makeTestImage(size: CGSize) -> UIImage {
-        let renderer = UIGraphicsImageRenderer(size: size)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        format.preferredRange = .standard
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
         return renderer.image { context in
             let cg = context.cgContext
             cg.setFillColor(UIColor.black.cgColor)

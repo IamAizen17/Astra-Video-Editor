@@ -26,6 +26,8 @@ struct ProjectsView: View {
     @State private var showingPackageImport = false
     @State private var pendingImportData: Data?
     @State private var pendingImportFileName = ""
+    @State private var pendingImportProject: EditorProject?
+    @State private var pendingImportMediaCount = 0
     @State private var packageActivity: String?
 
     private var visibleProjects: [EditorProject] {
@@ -177,7 +179,13 @@ struct ProjectsView: View {
         }
         .fileExporter(isPresented: $showingExporter, document: exportDocument, contentType: .data,
                       defaultFilename: (selectedProject?.name.replacingOccurrences(of: " ", with: "-") ?? "Astra-Project") + ".astrapjf") { result in
-            if case .failure(let error) = result { store.lastError = "Project export failed: \(error.localizedDescription)" }
+            switch result {
+            case .success:
+                AppFeedbackCenter.shared.presentSuccess("Project exported", "The Astra project package was saved successfully.")
+            case .failure(let error):
+                store.lastError = "Project export failed: \(error.localizedDescription)"
+                AppFeedbackCenter.shared.presentError("Project export failed", error.localizedDescription)
+            }
         }
         .sheet(isPresented: $showingPackageExport) {
             if let project = selectedProject {
@@ -186,7 +194,12 @@ struct ProjectsView: View {
                     Task { @MainActor in
                         let data = await store.exportProject(project, includeMedia: includeMedia)
                         packageActivity = nil
-                        guard let data else { return }
+                        guard let data else {
+                            if let error = store.lastError {
+                                AppFeedbackCenter.shared.presentError("Project export failed", error)
+                            }
+                            return
+                        }
                         exportDocument = AstraProjectDocument(data: data)
                         showingExporter = true
                     }
@@ -194,15 +207,24 @@ struct ProjectsView: View {
             }
         }
         .sheet(isPresented: $showingPackageImport) {
-            ProjectPackageImportSheet {
-                guard let data = pendingImportData else { return }
-                let fileName = pendingImportFileName
-                packageActivity = "Importing project…"
-                Task { @MainActor in
-                    await store.importProject(data: data, fileName: fileName)
-                    pendingImportData = nil
-                    pendingImportFileName = ""
-                    packageActivity = nil
+            if let project = pendingImportProject {
+                ProjectPackageImportSheet(project: project, packagedMediaCount: pendingImportMediaCount) {
+                    guard let data = pendingImportData else { return }
+                    let fileName = pendingImportFileName
+                    packageActivity = "Importing project…"
+                    Task { @MainActor in
+                        let message = await store.importProject(data: data, fileName: fileName)
+                        if let message {
+                            AppFeedbackCenter.shared.presentSuccess("Project imported", message)
+                        } else if let error = store.lastError {
+                            AppFeedbackCenter.shared.presentError("Project import failed", error)
+                        }
+                        pendingImportData = nil
+                        pendingImportFileName = ""
+                        pendingImportProject = nil
+                        pendingImportMediaCount = 0
+                        packageActivity = nil
+                    }
                 }
             }
         }
@@ -243,9 +265,9 @@ struct ProjectsView: View {
                 else { toggleSelection(project) }
             } label: {
                 HStack(spacing: 12) {
-                    ProjectThumbnail(project: project, height: 88)
-                        .frame(width: 132, height: 88)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    ProjectThumbnail(project: project, height: 52)
+                        .frame(width: 78, height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     VStack(alignment: .leading, spacing: 6) {
                         Text(project.name)
                             .font(.system(size: 14, weight: .semibold))

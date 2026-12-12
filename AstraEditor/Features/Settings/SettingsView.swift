@@ -19,6 +19,7 @@ struct SettingsView: View {
     @AppStorage("astra.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @AppStorage("astra.preview.diskCacheEnabled") private var diskCacheEnabled = true
     @AppStorage("astra.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
+    @AppStorage("astra.feedback.enabled") private var taskFeedbackEnabled = true
     @AppStorage("astra.theme") private var theme = "Astra Default"
     @AppStorage("astra.theme.background") private var customThemeBackground = "#080B0C"
     @AppStorage("astra.theme.surface") private var customThemeSurface = "#131719"
@@ -140,6 +141,20 @@ struct SettingsView: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(AstraTheme.secondaryText)
                     }
+                    divider
+                    Toggle(isOn: $taskFeedbackEnabled) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Task Sounds & Haptics")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AstraTheme.primaryText)
+                            Text("Play a short confirmation or error tone and haptic when important tasks finish.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(AstraTheme.accent)
+                    .accessibilityLabel("Task sounds and haptics")
                 }
 
 

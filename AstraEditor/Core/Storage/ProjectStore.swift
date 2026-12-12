@@ -120,7 +120,8 @@ final class ProjectStore: ObservableObject {
         }
     }
 
-    func importProject(data: Data, fileName: String) async {
+    func importProject(data: Data, fileName: String) async -> String? {
+        lastError = nil
         guard fileName.lowercased().hasSuffix(".astrapjf") else {
             let extensionName = (fileName as NSString).pathExtension.lowercased()
             switch extensionName {
@@ -131,7 +132,7 @@ final class ProjectStore: ObservableObject {
             default:
                 lastError = "Only Astra .astrapjf project files can be imported."
             }
-            return
+            return nil
         }
         do {
             let package = try await Task.detached(priority: .userInitiated) {
@@ -146,9 +147,13 @@ final class ProjectStore: ObservableObject {
                 try ProjectRepository().importPackagedProject(project, mediaFiles: package.mediaFiles)
             }.value
             projects.insert(project, at: 0)
-            lastError = package.mediaFiles.isEmpty ? "Project imported without media." : "Project and \(package.mediaFiles.count) media file(s) imported."
+            lastError = nil
+            return package.mediaFiles.isEmpty
+                ? "Project structure and editable layers imported. Media was not included in the package."
+                : "Project and \(package.mediaFiles.count) media file(s) imported successfully."
         } catch {
             lastError = "Could not import project file: \(error.localizedDescription)"
+            return nil
         }
     }
 
