@@ -1769,16 +1769,14 @@ final class TimelineFrameCompositor {
                 let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
                 let key = "image-\(mediaID.uuidString)-\(url.path)-\(Int(renderSize.width))x\(Int(renderSize.height))-\(fileSize)-\(modified)"
                 if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
-                let decoded = await Self.decodeImageThumbnail(at: url, maximumPixelSize: Int(max(renderSize.width, renderSize.height)))
+                let decodeSize = sourceRenderSize(for: asset, composition: composition, renderScale: renderScale)
+                let decoded = await Self.decodeImageThumbnail(at: url, maximumPixelSize: Int(max(decodeSize.width, decodeSize.height).rounded(.up)))
                 guard requestCoordinator.isCurrent(requestID), let decoded else { return nil }
                 rasterLayerCache.setObject(decoded, forKey: key as NSString, cost: Self.imageCost(decoded))
                 return decoded
             case .video:
                 guard let sample = TimelineFrameScheduler.sourceFrameSample(for: layer, at: localFrame + layer.startFrame) else { return nil }
-                let maximumSize = CGSize(
-                    width: max(CGFloat(composition.width) * renderScale, 1),
-                    height: max(CGFloat(composition.height) * renderScale, 1)
-                )
+                let maximumSize = sourceRenderSize(for: asset, composition: composition, renderScale: renderScale)
                 let sourceFrameRate = TimelineTimebase.normalizedFrameRate(composition.frameRate)
                 guard let first = await loadVideoFrame(
                     sample.lowerFrame,
@@ -1998,6 +1996,17 @@ final class TimelineFrameCompositor {
               let height = asset.pixelHeight,
               width > 0, height > 0 else { return nil }
         return CGSize(width: width, height: height)
+    }
+
+    private func sourceRenderSize(for asset: MediaAsset, composition: TimelineComposition, renderScale: CGFloat) -> CGSize {
+        let sourceWidth = CGFloat(asset.pixelWidth ?? composition.width)
+        let sourceHeight = CGFloat(asset.pixelHeight ?? composition.height)
+        let sourceMaximumDimension = max(sourceWidth, sourceHeight, 1)
+        let decodeScale = min(max(renderScale, 0.01), 4096 / sourceMaximumDimension)
+        return CGSize(
+            width: max(CGFloat(composition.width) * renderScale, sourceWidth * decodeScale, 1),
+            height: max(CGFloat(composition.height) * renderScale, sourceHeight * decodeScale, 1)
+        )
     }
 
     func makeCompositionLayerImage(
