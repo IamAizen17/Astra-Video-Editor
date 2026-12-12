@@ -97,6 +97,14 @@ final class AEPParserTests: XCTestCase {
         XCTAssertThrowsError(try AEPContainerReader.read(Data(repeating: 0, count: 12), limits: limits))
     }
 
+    func testScansLargeFlatChunkStreamIteratively() throws {
+        var body = Data()
+        for _ in 0..<100_000 { body.append(makeChunk("zzzz", Data())) }
+        let container = try AEPContainerReader.read(makeAEP(body: body))
+        XCTAssertEqual(container.chunks.count, 100_000)
+        XCTAssertEqual(container.chunks.last?.headerOffset, 12 + 99_999 * 8)
+    }
+
     func testTruncatedChunkIsReportedWithoutReadingPastBuffer() throws {
         let header = Data("RIFX".utf8) + bigEndian(UInt32(22)) + Data("Egg!".utf8)
         let malformedChunk = Data("test".utf8) + bigEndian(UInt32(100)) + Data([1, 2, 3])
