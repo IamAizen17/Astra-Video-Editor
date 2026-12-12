@@ -151,13 +151,14 @@ struct AEPEffectParameterDefinition: Codable, Identifiable {
     let name: String?
     let valueWord48: UInt32?
     let valueDouble56: Double?
-    let floatValues104To120: [Double]
+    let floatValues104To120: [Double?]
     let rawData: Data
 }
 
 struct AEPEffectDefinition: Codable, Identifiable {
     let id: Int
     let declaredParameterCount: UInt32?
+    let parameterCountMatches: Bool?
     let parameters: [AEPEffectParameterDefinition]
     let unknownChunkIndices: [Int]
 }
