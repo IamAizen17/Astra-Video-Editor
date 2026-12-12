@@ -38,6 +38,8 @@ struct LayerTransformPanel: View {
     @State private var showingGraphEditor = false
     @State private var showingMoreOptions = false
     @State private var useRotationDial = false
+    @State private var lastMoveTapTime: TimeInterval?
+    @State private var moveTapStartedInAnchor = false
     @State private var didCommit = false
     @Environment(\.dismiss) private var dismiss
 
@@ -281,7 +283,20 @@ struct LayerTransformPanel: View {
         VStack(spacing: 5) {
             ForEach(tabs) { tab in
                 Button {
-                    selectedTab = tab.id
+                    if tab.id == "move" {
+                        let now = ProcessInfo.processInfo.systemUptime
+                        if let lastMoveTapTime, now - lastMoveTapTime < 0.32 {
+                            selectedTab = moveTapStartedInAnchor ? "move" : "anchor"
+                            self.lastMoveTapTime = nil
+                        } else {
+                            moveTapStartedInAnchor = selectedTab == "anchor"
+                            selectedTab = "move"
+                            lastMoveTapTime = now
+                        }
+                    } else {
+                        selectedTab = tab.id
+                        lastMoveTapTime = nil
+                    }
                     UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
                     VStack(spacing: 4) {
@@ -304,11 +319,6 @@ struct LayerTransformPanel: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .simultaneousGesture(TapGesture(count: 2).onEnded {
-                    guard tab.id == "move" else { return }
-                    selectedTab = selectedTab == "anchor" ? "move" : "anchor"
-                    UISelectionFeedbackGenerator().selectionChanged()
-                })
             }
             Spacer(minLength: 0)
         }
