@@ -172,6 +172,7 @@ struct AEPProjectSnapshot: Encodable {
     let listCount: Int
     let items: [AEPProjectItem]
     let effectDefinitions: [AEPEffectDefinition]
+    let textDocuments: [AEPTextDocumentSummary]
     let effectDefinitionCount: Int
     let effectInstanceGroupCount: Int
     let markerRecordCount: Int
@@ -188,7 +189,7 @@ struct AEPProjectSnapshot: Encodable {
 
     private enum CodingKeys: String, CodingKey {
         case form, fileSize, declaredContainerSize, trailingDataLength, chunkCount, listCount
-        case items, effectDefinitions, effectDefinitionCount, effectInstanceGroupCount, markerRecordCount, diagnostics, chunks
+        case items, effectDefinitions, textDocuments, effectDefinitionCount, effectInstanceGroupCount, markerRecordCount, diagnostics, chunks
     }
 
     func encode(to encoder: Encoder) throws {
@@ -201,6 +202,7 @@ struct AEPProjectSnapshot: Encodable {
         try values.encode(listCount, forKey: .listCount)
         try values.encode(items, forKey: .items)
         try values.encode(effectDefinitions, forKey: .effectDefinitions)
+        try values.encode(textDocuments, forKey: .textDocuments)
         try values.encode(effectDefinitionCount, forKey: .effectDefinitionCount)
         try values.encode(effectInstanceGroupCount, forKey: .effectInstanceGroupCount)
         try values.encode(markerRecordCount, forKey: .markerRecordCount)
@@ -208,6 +210,7 @@ struct AEPProjectSnapshot: Encodable {
         try values.encode(chunks, forKey: .chunks)
     }
 
+    var textDocumentCount: Int { textDocuments.count }
     var compositionCount: Int { items.filter { $0.type == "composition" }.count }
     var footageCount: Int { items.filter { $0.type == "footage" }.count }
     var folderCount: Int { items.filter { $0.type == "folder" }.count }
