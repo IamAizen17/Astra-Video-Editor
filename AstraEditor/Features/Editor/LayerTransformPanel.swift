@@ -601,6 +601,7 @@ struct LayerTransformPanel: View {
         if anchor.count > 1 { transform.anchorX = anchor[0]; transform.anchorY = anchor[1] }
         if skew.count > 1 { transform.skewX = skew[0]; transform.skewY = skew[1] }
         if let value = opacity.first { transform.opacity = value }
+        lastPreviewedTransform = transform
     }
 
     private func resetCurrentProperty() {
