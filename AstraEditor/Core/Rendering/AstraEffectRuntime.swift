@@ -4,6 +4,80 @@ import CoreImage
 import Foundation
 import Metal
 
+struct AstraEffectPackageCatalogSnapshot {
+    let legacyPackages: [CompiledEffectPackage]
+    let legacyDiagnostics: [String]
+    let astraPackages: [AstraCompiledEffectPackage]
+}
+
+final class AstraEffectPackageCatalogCache {
+    static let shared = AstraEffectPackageCatalogCache()
+    private let condition = NSCondition()
+    private var cachedSnapshot: AstraEffectPackageCatalogSnapshot?
+    private var isLoading = false
+    private var packageChangeObserver: NSObjectProtocol?
+
+    private init() {
+        packageChangeObserver = NotificationCenter.default.addObserver(
+            forName: .astraEffectPackagesDidChange, object: nil, queue: nil
+        ) { [weak self] _ in self?.invalidate() }
+    }
+
+    deinit {
+        if let packageChangeObserver { NotificationCenter.default.removeObserver(packageChangeObserver) }
+    }
+
+    func load() throws -> AstraEffectPackageCatalogSnapshot {
+        condition.lock()
+        while isLoading { condition.wait() }
+        if let cachedSnapshot {
+            condition.unlock()
+            return cachedSnapshot
+        }
+        isLoading = true
+        condition.unlock()
+
+        do {
+            let legacyPackages: [CompiledEffectPackage]
+            let legacyDiagnostics: [String]
+            do {
+                let service = try EffectPackageService()
+                legacyPackages = try service.installedPackages()
+                legacyDiagnostics = service.lastLoadDiagnostics
+            } catch {
+                legacyPackages = []
+                legacyDiagnostics = [error.localizedDescription]
+            }
+            let astraPackages = try AstraEffectPackageArchiveService().installBundledPackages()
+            let snapshot = AstraEffectPackageCatalogSnapshot(
+                legacyPackages: legacyPackages,
+                legacyDiagnostics: legacyDiagnostics,
+                astraPackages: astraPackages
+            )
+            condition.lock()
+            cachedSnapshot = snapshot
+            isLoading = false
+            condition.broadcast()
+            condition.unlock()
+            return snapshot
+        } catch {
+            condition.lock()
+            isLoading = false
+            condition.broadcast()
+            condition.unlock()
+            throw error
+        }
+    }
+
+    func preload() { _ = try? load() }
+
+    func invalidate() {
+        condition.lock()
+        cachedSnapshot = nil
+        condition.unlock()
+    }
+}
+
 struct AstraEffectInstance {
     let package: AstraCompiledEffectPackage
     let parameterOverrides: [String: AstraEffectParameterValue]
@@ -160,46 +234,10 @@ enum AstraEffectParameterPacker {
 
 final class AstraMetalPackageEffectExecutor {
     private let bridge = MetalTextureBridge()
-    private let packageArchiveService = AstraEffectPackageArchiveService()
     private let lutTextureCache = AstraEffectLUTTextureCache()
-    private let packageCacheLock = NSLock()
-    private var cachedInstalledPackages: [AstraCompiledEffectPackage]?
-    private var packageChangeObserver: NSObjectProtocol?
-
-    init() {
-        packageChangeObserver = NotificationCenter.default.addObserver(
-            forName: .astraEffectPackagesDidChange,
-            object: nil,
-            queue: nil
-        ) { [weak self] _ in
-            self?.invalidateInstalledPackageCache()
-        }
-    }
-
-    deinit {
-        if let packageChangeObserver {
-            NotificationCenter.default.removeObserver(packageChangeObserver)
-        }
-    }
-
-    private func invalidateInstalledPackageCache() {
-        packageCacheLock.lock()
-        cachedInstalledPackages = nil
-        packageCacheLock.unlock()
-    }
 
     private func installedPackagesForLook() throws -> [AstraCompiledEffectPackage] {
-        packageCacheLock.lock()
-        let cached = cachedInstalledPackages
-        packageCacheLock.unlock()
-        if let cached { return cached }
-
-        let packages = try packageArchiveService.installBundledPackages()
-        packageCacheLock.lock()
-        if cachedInstalledPackages == nil { cachedInstalledPackages = packages }
-        let result = cachedInstalledPackages ?? packages
-        packageCacheLock.unlock()
-        return result
+        try AstraEffectPackageCatalogCache.shared.load().astraPackages
     }
 
     func apply(

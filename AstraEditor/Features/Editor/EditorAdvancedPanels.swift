@@ -1143,6 +1143,7 @@ struct EffectsPanel: View {
     let onPackageChange: ([TimelinePackageEffect]) -> Void
     let onPackageLibraryChanged: () -> Void
     let onAnchorPointChange: (CGPoint?) -> Void
+    let onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var stack: [TimelineEffect] = []
     @State private var packageStack: [TimelinePackageEffect] = []
@@ -1370,7 +1371,7 @@ struct EffectsPanel: View {
                         selectedPackageEffectID = nil
                         onAnchorPointChange(nil)
                     } else {
-                        dismiss()
+                        if let onClose { onClose() } else { dismiss() }
                     }
                 } label: {
                     Image(systemName: "chevron.left")
@@ -2779,27 +2780,8 @@ struct EffectsPanel: View {
     }
 
     private func loadInstalledPackages() {
-        DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result {
-                let legacyPackages: [CompiledEffectPackage]
-                let legacyDiagnostics: [String]
-                do {
-                    let service = try EffectPackageService()
-                    legacyPackages = try service.installedPackages()
-                    legacyDiagnostics = service.lastLoadDiagnostics
-                } catch {
-                    legacyPackages = []
-                    legacyDiagnostics = [error.localizedDescription]
-                }
-
-                let nativeService = AstraEffectPackageArchiveService()
-                let nativePackages = try nativeService.installBundledPackages()
-                return (
-                    legacyPackages,
-                    legacyDiagnostics,
-                    Dictionary(uniqueKeysWithValues: nativePackages.map { ($0.manifest.id, $0) })
-                )
-            }
+        DispatchQueue.global(qos: .utility).async {
+            let result = Result { try AstraEffectPackageCatalogCache.shared.load() }
             DispatchQueue.main.async {
                 switch result {
                 case .success(let loaded):
@@ -2808,22 +2790,20 @@ struct EffectsPanel: View {
                         let manifest = (try? encoder.encode(package.manifest)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
                         return "\(manifest)#\(package.shaderDigest)"
                     })
-                    let nextLibrary = Set(loaded.0.map { package in
+                    let nextLibrary = Set(loaded.legacyPackages.map { package in
                         let manifest = (try? encoder.encode(package.manifest)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
                         return "\(manifest)#\(package.shaderDigest)"
                     })
                     let previousAstra = Set(installedAstraPackages.values.map {
                         "\($0.manifest.id)#\($0.manifest.version)#\($0.shaderSHA256 ?? "")"
                     })
-                    let nextAstra = Set(loaded.2.values.map {
+                    let nextAstra = Set(loaded.astraPackages.map {
                         "\($0.manifest.id)#\($0.manifest.version)#\($0.shaderSHA256 ?? "")"
                     })
-                    installedPackages = loaded.0
-                    installedAstraPackages = loaded.2
-                    if previousLibrary != nextLibrary || previousAstra != nextAstra {
-                        onPackageLibraryChanged()
-                    }
-                    packageLoadDiagnostics = loaded.1
+                    installedPackages = loaded.legacyPackages
+                    installedAstraPackages = Dictionary(uniqueKeysWithValues: loaded.astraPackages.map { ($0.manifest.id, $0) })
+                    if previousLibrary != nextLibrary || previousAstra != nextAstra { onPackageLibraryChanged() }
+                    packageLoadDiagnostics = loaded.legacyDiagnostics
                     packageLoadError = nil
                     hasLoadedPackages = true
                     migrateLegacyEffectsToPackages()
@@ -2834,7 +2814,6 @@ struct EffectsPanel: View {
                     packageLoadError = error.localizedDescription
                     hasLoadedPackages = true
                 }
-                packageRevision += 1
             }
         }
     }
