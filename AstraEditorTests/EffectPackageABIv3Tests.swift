@@ -1,4 +1,5 @@
 import XCTest
+import Metal
 @testable import AstraEditor
 
 final class EffectPackageABIv3Tests: XCTestCase {
@@ -148,7 +149,7 @@ final class EffectPackageABIv3Tests: XCTestCase {
         try Data(shader.utf8).write(to: packageURL.appendingPathComponent("shader.metal"))
 
         let compiled = try AstraEffectPackageArchiveService(rootDirectory: root).compile(at: packageURL)
-        XCTAssertEqual(Set(compiled.functions.keys), ["horizontal", "vertical"])
+        XCTAssertEqual(Set(compiled.functions.keys), Set(["horizontal", "vertical"]))
         XCTAssertNotNil(compiled.library)
         XCTAssertNotNil(compiled.shaderSHA256)
     }
