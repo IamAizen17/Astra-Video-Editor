@@ -184,6 +184,7 @@ final class AstraRenderEngine {
             input: input,
             context: context,
             packageExecutor: packageExecutor,
+            astraPackageExecutor: astraPackageExecutor,
             requestedOutputBounds: requestedOutputBounds
         )
         let extent = output.extent.integral

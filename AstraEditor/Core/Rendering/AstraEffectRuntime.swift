@@ -178,7 +178,7 @@ final class AstraMetalPackageEffectExecutor {
             defer { pool.recycle(input) }
             var textures: [Int: MTLTexture] = [0: input]
             var auxiliary: [MTLTexture] = []
-            defer { auxiliary.forEach(pool.recycle) }
+            defer { for texture in auxiliary { pool.recycle(texture) } }
             for (index, declaration) in layerDeclarations.enumerated() {
                 guard let layer = instance.layerInputs[declaration.key] else {
                     if declaration.required { throw EffectPackageRenderPlanningError.missingLayerReference(key: declaration.key) }

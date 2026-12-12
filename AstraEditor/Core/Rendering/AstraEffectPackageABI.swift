@@ -344,7 +344,7 @@ struct AstraEffectPackageManifest: Codable, Equatable {
         guard (inputPadding ?? 0) >= 0, (inputPadding ?? 0) <= 4096,
               (outputExpansion ?? 0) >= 0, (outputExpansion ?? 0) <= 4096,
               (layerInputs ?? []).count <= 8,
-              Set((layerInputs ?? []).map(\\.key)).count == (layerInputs ?? []).count,
+              Set((layerInputs ?? []).map(\.key)).count == (layerInputs ?? []).count,
               (layerInputs ?? []).allSatisfy({
                   $0.key.range(of: "^[A-Za-z][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil &&
                   !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.title.count <= 80
