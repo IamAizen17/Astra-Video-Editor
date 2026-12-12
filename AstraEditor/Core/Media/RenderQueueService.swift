@@ -217,7 +217,17 @@ final class RenderQueueService: ObservableObject {
 
     private func processQueue() async {
         isWorking = true
+        var processedJobIDs = Set<UUID>()
         defer {
+            let processedJobs = jobs.filter { processedJobIDs.contains($0.id) }
+            let hasPendingJobs = jobs.contains { $0.state == .queued || $0.state == .rendering }
+            if !isPaused, !waitingForForeground, !hasPendingJobs {
+                if processedJobs.contains(where: { $0.state == .failed }) {
+                    AppFeedbackCenter.shared.presentError("Render queue finished with errors", "One or more queued renders failed. Review the render queue for details.")
+                } else if processedJobs.contains(where: { $0.state == .done }) {
+                    AppFeedbackCenter.shared.presentSuccess("Render queue complete", "All queued renders finished successfully.")
+                }
+            }
             isWorking = false
             activeJobID = nil
             workerTask = nil
@@ -229,6 +239,7 @@ final class RenderQueueService: ObservableObject {
         while !Task.isCancelled, !isPaused,
               let index = jobs.firstIndex(where: { $0.state == .queued }) {
             let jobID = jobs[index].id
+            processedJobIDs.insert(jobID)
             activeJobID = jobID
             jobs[index].state = .rendering
             jobs[index].startedAt = Date()
