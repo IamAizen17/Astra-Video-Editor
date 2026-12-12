@@ -682,7 +682,7 @@ private struct PatchNotesView: View {
     private let releases = [
         PatchNoteRelease(version: "0.2.0", date: "December 2026", title: "Astra identity", changes: [
             "Rebranded the application, project format and development tooling as Astra.",
-            "Preserved compatibility with legacy Aether project packages.",
+            "Introduced the Astra project format and editor foundation.",
             "Established the modular preview and multi-layer editing foundations."
         ]),
         PatchNoteRelease(version: "0.1.0", date: "Foundation", title: "The first editing workspace", changes: [

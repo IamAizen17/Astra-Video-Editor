@@ -27,21 +27,38 @@ enum RenderingDiagnostics {
         if backend == .gpu && !renderer.isGPUAvailable {
             return "GPU rendering is unavailable because this device exposes no Metal device."
         }
-        let image = makeTestImage(size: CGSize(width: 1280, height: 720))
-        let effect = TimelineEffect(kind: .radialBlur, parameters: ["radius": 28])
-        let warmup = renderer.render(image: image, effects: [effect], backend: backend)
-        guard warmup != nil else { return "The radial-blur render failed on the selected backend." }
-        let start = Date()
+
+        let size = CGSize(width: 3_840, height: 2_160)
+        let image = makeTestImage(size: size)
+        let effects = [
+            TimelineEffect(kind: .radialBlur, parameters: ["radius": 36]),
+            TimelineEffect(kind: .gaussianBlur, parameters: ["radius": 12]),
+            TimelineEffect(kind: .saturation, parameters: ["amount": 0.35]),
+            TimelineEffect(kind: .exposure, parameters: ["exposure": 0.4])
+        ]
+        guard renderer.render(image: image, effects: effects, backend: backend) != nil else {
+            return "The 4K multi-effect render failed on the selected backend."
+        }
+
+        let frameCount = 12
+        let start = ContinuousClock.now
         var completed = 0
-        for _ in 0..<20 {
-            if renderer.render(image: image, effects: [effect], backend: backend) != nil {
+        for frame in 0..<frameCount {
+            if renderer.render(image: image, effects: effects, backend: backend) != nil {
                 completed += 1
             }
+            if frame.isMultiple(of: 3) { Thread.sleep(forTimeInterval: 0.01) }
         }
-        let elapsed = Date().timeIntervalSince(start)
-        guard completed == 20 else { return "Radial-blur rendering completed \(completed) of 20 frames." }
+        let elapsed = start.duration(to: .now).components
+        let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+        guard completed == frameCount else {
+            return "4K multi-effect workload completed \(completed) of \(frameCount) frames."
+        }
         let label = backend == .cpu ? "CPU" : "Metal GPU"
-        return String(format: "%@ radial-blur render: 20 × 1280×720 frames in %.3f s (%.1f ms/frame, %.1f FPS).", label, elapsed, elapsed * 50, 20 / max(elapsed, 0.000_001))
+        return String(
+            format: "%@ sustained workload: %d × 3840×2160 frames, 4 stacked effects, %.2f s total, %.1f ms/frame, %.2f FPS.",
+            label, frameCount, seconds, seconds * 1_000 / Double(frameCount), Double(frameCount) / max(seconds, 0.000_001)
+        )
     }
 
     static func memoryPressureTest() -> MemoryPressureReport {

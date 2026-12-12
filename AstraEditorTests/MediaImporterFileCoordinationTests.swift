@@ -17,6 +17,17 @@ final class MediaImporterFileCoordinationTests: XCTestCase {
         XCTAssertEqual(actual, expected)
     }
 
+    func testReadCoordinatedDataRejectsEmptyFile() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let source = directory.appendingPathComponent("empty.astrapjf")
+        try Data().write(to: source)
+        XCTAssertThrowsError(try MediaImporter.readCoordinatedData(from: source))
+    }
+
     func testReadCoordinatedDataRejectsMissingFile() {
         let source = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

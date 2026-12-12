@@ -176,17 +176,38 @@ struct MediaImporter {
 
     static func readCoordinatedData(from url: URL) throws -> Data {
         let hasAccess = url.startAccessingSecurityScopedResource()
-        defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+        defer {
+            if hasAccess { url.stopAccessingSecurityScopedResource() }
+        }
+
+        let fileManager = FileManager.default
+        var values = try url.resourceValues(forKeys: [
+            .isUbiquitousItemKey,
+            .ubiquitousItemDownloadingStatusKey
+        ])
+        if values.isUbiquitousItem == true && values.ubiquitousItemDownloadingStatus != .current {
+            try fileManager.startDownloadingUbiquitousItem(at: url)
+            let deadline = Date().addingTimeInterval(300)
+            while Date() < deadline {
+                values = try url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+                if values.ubiquitousItemDownloadingStatus == .current { break }
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+            guard values.ubiquitousItemDownloadingStatus == .current else {
+                throw MediaImporterError.iCloudDownloadTimedOut
+            }
+        }
 
         var coordinationError: NSError?
         var readResult: Result<Data, Error>?
-        NSFileCoordinator(filePresenter: nil).coordinate(
-            readingItemAt: url,
-            options: .withoutChanges,
-            error: &coordinationError
-        ) { coordinatedURL in
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { coordinatedURL in
             readResult = Result {
-                try Data(contentsOf: coordinatedURL, options: .mappedIfSafe)
+                let resourceValues = try coordinatedURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard resourceValues.isRegularFile == true, (resourceValues.fileSize ?? 0) > 0 else {
+                    throw MediaImporterError.emptyFile
+                }
+                return try Data(contentsOf: coordinatedURL, options: [])
             }
         }
         if let coordinationError { throw coordinationError }

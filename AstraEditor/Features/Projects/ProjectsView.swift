@@ -237,59 +237,57 @@ struct ProjectsView: View {
     }
     private func projectRow(_ project: EditorProject) -> some View {
         let isSelected = selectedProjectIDs.contains(project.id)
-        return VStack(alignment: .leading, spacing: 0) {
+        return HStack(spacing: 12) {
             Button {
                 if selectedProjectIDs.isEmpty { onOpen(project) }
                 else { toggleSelection(project) }
             } label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    ZStack(alignment: .topLeading) {
-                        ProjectThumbnail(project: project, height: 148).frame(maxWidth: .infinity).clipped()
-                        HStack {
-                            Label(project.aspectRatioLabel, systemImage: "aspectratio")
-                            Spacer()
-                            Text("\(project.width) × \(project.height)")
-                        }
-                        .font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundStyle(.white)
-                        .padding(.horizontal, 10).padding(.vertical, 7).background(.black.opacity(0.42), in: Capsule()).padding(10)
+                HStack(spacing: 12) {
+                    ProjectThumbnail(project: project, height: 88)
+                        .frame(width: 132, height: 88)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(project.name)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                            .lineLimit(1)
+                        Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                        Label("\(project.media.count) assets", systemImage: "square.stack.3d.up")
+                            .font(.system(size: 10))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                        Text(project.modifiedAt, style: .relative)
+                            .font(.system(size: 9))
+                            .foregroundStyle(AstraTheme.subtleText)
                     }
-                    HStack(alignment: .top, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text(project.name).font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(AstraTheme.primaryText).lineLimit(1)
-                            HStack(spacing: 10) {
-                                Label("\(project.frameRate) FPS", systemImage: "film")
-                                Label("\(project.media.count) assets", systemImage: "square.stack.3d.up")
-                                Text(project.modifiedAt, style: .relative).textCase(.lowercase)
-                            }
-                            .font(.system(size: 10, weight: .medium)).foregroundStyle(AstraTheme.secondaryText)
-                        }
-                        Spacer(minLength: 0)
-                        if isSelected { Image(systemName: "checkmark.circle.fill").font(.system(size: 23)).foregroundStyle(AstraTheme.accent) }
+                    Spacer(minLength: 0)
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 20))
+                            .foregroundStyle(AstraTheme.accent)
                     }
-                    .padding(13)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .contextMenu { projectContextMenu(project, isSelected: isSelected) }
-            if !isSelected {
-                HStack {
-                    Text("PROJECT SIZE · \(projectSize(project))").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundStyle(AstraTheme.subtleText)
-                    Spacer()
-                    Menu { projectActionMenu(project) } label: {
-                        Label("Options", systemImage: "ellipsis").font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(AstraTheme.secondaryText).padding(.horizontal, 11).padding(.vertical, 7)
-                            .background(AstraTheme.elevated, in: Capsule())
-                    }
-                    .accessibilityLabel("Project actions for \(project.name)")
-                }
-                .padding(.horizontal, 13).padding(.bottom, 11)
+            Menu { projectActionMenu(project) } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .frame(width: 36, height: 44)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("Project actions for \(project.name)")
         }
-        .background(isSelected ? AstraTheme.accent.opacity(0.09) : AstraTheme.surface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(isSelected ? AstraTheme.accent.opacity(0.65) : AstraTheme.separator, lineWidth: 1))
+        .padding(10)
+        .background(isSelected ? AstraTheme.accent.opacity(0.09) : AstraTheme.surface,
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .stroke(isSelected ? AstraTheme.accent.opacity(0.65) : AstraTheme.separator, lineWidth: 1))
+        .contextMenu { projectContextMenu(project, isSelected: isSelected) }
     }
+    
     @ViewBuilder
     private func projectActionMenu(_ project: EditorProject) -> some View {
         Button { toggleSelection(project) } label: { Label("Select", systemImage: "checkmark.circle") }
