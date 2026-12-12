@@ -6,13 +6,14 @@ final class ProjectStore: ObservableObject {
     @Published private(set) var projects: [EditorProject] = []
     @Published var lastError: String?
 
-    private let repository = ProjectRepository()
+    private let repository: ProjectRepository
     private let importer = MediaImporter()
     private var pendingSaves: [UUID: EditorProject] = [:]
     private var saveTasks: [UUID: Task<Void, Never>] = [:]
     private var saveWriteTasks: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
 
-    init() {
+    init(repository: ProjectRepository = ProjectRepository()) {
+        self.repository = repository
         refresh()
     }
 
