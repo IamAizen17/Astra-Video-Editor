@@ -655,6 +655,7 @@ struct EditorWorkspaceView: View {
 
             if isPropertyPanelPresented {
                 propertyPanelOverlay
+                    .frame(maxWidth: min(geometry.size.width, 760))
                     .frame(maxWidth: .infinity)
                     .frame(height: min(max(geometry.size.height * 0.38, 280), 400))
                     .background(AstraTheme.background)
