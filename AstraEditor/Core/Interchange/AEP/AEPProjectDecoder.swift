@@ -45,6 +45,8 @@ struct AEPProjectDecoder {
             let name = direct.first(where: { $0.identifier == "Utf8" }).flatMap { decodeUTF8(container.payload(of: $0), maximumLength: limits.maximumStringLength) }
             let composition = direct.first(where: { $0.identifier == "cdta" })
                 .map { decodeComposition(container.payload(of: $0)) }
+            let footage = direct.first(where: { $0.identifier == "sspc" })
+                .map { decodeFootage(container.payload(of: $0)) }
             let layers = direct.filter { $0.isContainer && $0.listType == "Layr" }.map {
                 decodeLayer($0, container: container, ticksPerFrame: composition?.ticksPerFrame,
                             decodedNodeCount: &decodedNodeCount, limits: limits)
@@ -68,6 +70,7 @@ struct AEPProjectDecoder {
                 legacyID: legacyID,
                 itemIDsMatch: (itemID != nil && legacyID != nil) ? itemID == legacyID : nil,
                 composition: composition,
+                footage: footage,
                 layers: layers,
                 sourceChunkIndex: itemChunk.index
             ))
@@ -87,8 +90,11 @@ struct AEPProjectDecoder {
                 diagnostics.append("Text document at offset \(textChunk.headerOffset) was retained as opaque data but not decoded: \(error.localizedDescription)")
             }
         }
+        let markerNameRecords = chunks.filter { $0.isContainer && $0.listType == "Nmrd" }
+            .map { decodeMarkerNameRecord($0, container: container, maximumStringLength: limits.maximumStringLength) }
         let markerCount = chunks.filter { chunk in
-            if ["mrst", "mrky", "Nmrd"].contains(chunk.identifier) { return true }
+            if chunk.identifier == "mrky" { return true }
+            if chunk.isContainer && ["mrst", "Nmrd"].contains(chunk.listType ?? "") { return true }
             guard chunk.identifier == "tdmn" else { return false }
             return decodeFixedCString(container.payload(of: chunk)) == "ADBE Marker"
         }.count
@@ -130,6 +136,7 @@ struct AEPProjectDecoder {
             items: decodedItems,
             effectDefinitions: effectDefinitions,
             textDocuments: textDocuments,
+            markerNameRecords: markerNameRecords,
             effectDefinitionCount: effectDefinitions.count,
             effectInstanceGroupCount: effectInstanceGroups,
             markerRecordCount: markerCount,
@@ -176,6 +183,33 @@ struct AEPProjectDecoder {
             parameterCountMatches: declaredCount.map { Int($0) == parameters.count },
             parameters: parameters,
             unknownChunkIndices: unknownIndices
+        )
+    }
+
+    private static func decodeFootage(_ data: Data) -> AEPFootageInfo {
+        AEPFootageInfo(
+            width: AEPContainerReader.uint32BE(data, 32).map(Int.init),
+            height: AEPContainerReader.uint32BE(data, 36).map(Int.init),
+            sourceSpecBytes: data
+        )
+    }
+
+    private static func decodeMarkerNameRecord(
+        _ chunk: AEPChunk,
+        container: AEPContainer,
+        maximumStringLength: Int
+    ) -> AEPMarkerNameRecord {
+        let children = container.children(of: chunk)
+        let header = children.first(where: { $0.identifier == "NmHd" }).map { container.payload(of: $0) }
+        let strings = children.filter { $0.identifier == "Utf8" }.prefix(5).map {
+            decodeUTF8(container.payload(of: $0), maximumLength: maximumStringLength)
+        }
+        let slots = Array(strings.dropFirst()) + Array(repeating: nil, count: max(0, 4 - max(0, strings.count - 1)))
+        return AEPMarkerNameRecord(
+            id: chunk.index,
+            comment: strings.first ?? nil,
+            textSlots: Array(slots.prefix(4)),
+            headerBytes: header
         )
     }
 
@@ -372,7 +406,10 @@ struct AEPProjectDecoder {
             var spatialDistanceToNext: Double?
             var inTangent: [Double] = []
             var outTangent: [Double] = []
-            if !numericValuesValid {
+            if size == 16 {
+                layout = "marker16"
+                layoutStatus = "marker record: signed ticks and interpolation bytes; tail bytes unresolved"
+            } else if !numericValuesValid {
                 layout = "unresolved"
                 layoutStatus = "non-finite numeric field; raw record retained"
             } else if size == 48, doubles.count >= 5 {
