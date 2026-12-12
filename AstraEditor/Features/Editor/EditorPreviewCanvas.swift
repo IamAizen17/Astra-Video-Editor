@@ -58,6 +58,7 @@ struct EditorPreviewCanvas: View {
     @Binding var scale: Double
     var isScaleLocked: Bool = false
     var showGrid: Bool = false
+    var effectControlPoint: CGPoint? = nil
     var motionPathPoints: [EditorMotionPathPoint] = []
     var motionPathCurve: [CGPoint] = []
     var motionPathCurrentPosition: CGPoint? = nil
@@ -109,6 +110,25 @@ struct EditorPreviewCanvas: View {
                         renderingPreview
                     case .empty:
                         emptyPreview
+                    }
+                    if let effectControlPoint {
+                        Canvas { context, size in
+                            let x = min(max(effectControlPoint.x, 0), 1) * size.width
+                            let y = min(max(effectControlPoint.y, 0), 1) * size.height
+                            var vertical = Path()
+                            vertical.move(to: CGPoint(x: x, y: 0))
+                            vertical.addLine(to: CGPoint(x: x, y: size.height))
+                            var horizontal = Path()
+                            horizontal.move(to: CGPoint(x: 0, y: y))
+                            horizontal.addLine(to: CGPoint(x: size.width, y: y))
+                            context.stroke(vertical, with: .color(AstraTheme.accent.opacity(0.85)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                            context.stroke(horizontal, with: .color(AstraTheme.accent.opacity(0.85)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                            let marker = CGRect(x: x - 7, y: y - 7, width: 14, height: 14)
+                            context.stroke(Path(ellipseIn: marker), with: .color(.white), lineWidth: 1.5)
+                            let center = CGRect(x: x - 2, y: y - 2, width: 4, height: 4)
+                            context.fill(Path(ellipseIn: center), with: .color(AstraTheme.accent))
+                        }
+                        .allowsHitTesting(false)
                     }
                     if !motionPathPoints.isEmpty {
                         motionPathOverlay

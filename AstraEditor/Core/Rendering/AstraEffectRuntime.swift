@@ -194,7 +194,7 @@ final class AstraMetalPackageEffectExecutor {
         packageCacheLock.unlock()
         if let cached { return cached }
 
-        let packages = try packageArchiveService.installedPackages()
+        let packages = try packageArchiveService.installBundledPackages()
         packageCacheLock.lock()
         if cachedInstalledPackages == nil { cachedInstalledPackages = packages }
         let result = cachedInstalledPackages ?? packages

@@ -138,6 +138,11 @@ final class EffectPackageABIv2Tests: XCTestCase {
             at: source,
             to: installDirectory.appendingPathComponent("second-copy.aethereffect", isDirectory: true)
         )
+        let healthySource = sourceDirectory.appendingPathComponent("sharpen.aethereffect", isDirectory: true)
+        try FileManager.default.copyItem(
+            at: healthySource,
+            to: installDirectory.appendingPathComponent("sharpen.aethereffect", isDirectory: true)
+        )
 
         let service = try EffectPackageService(rootDirectory: installDirectory)
         let packages = try service.installedPackages()

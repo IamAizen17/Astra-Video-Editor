@@ -1142,6 +1142,7 @@ struct EffectsPanel: View {
     let onChange: ([TimelineEffect]) -> Void
     let onPackageChange: ([TimelinePackageEffect]) -> Void
     let onPackageLibraryChanged: () -> Void
+    let onPreviewControlPointChange: (CGPoint?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var stack: [TimelineEffect] = []
     @State private var packageStack: [TimelinePackageEffect] = []
@@ -1150,10 +1151,8 @@ struct EffectsPanel: View {
     @State private var packageRevision = 0
     @State private var selectedPackageEffectID: UUID?
     @State private var collapsedTypedGroups: Set<String> = []
-    @State private var showingPackageLibrary = false
     @State private var showingAstraPackageManager = false
-    @State private var showingPackageImporter = false
-    @State private var shouldPresentPackageImporter = false
+    @State private var hasLoadedPackages = false
     @State private var packageLoadError: String?
     @State private var packageLoadDiagnostics: [String] = []
     @State private var isReorderingEffects = false
@@ -1225,69 +1224,15 @@ struct EffectsPanel: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            if selectedEffect == nil && selectedPackageEffect == nil {
-                VStack(spacing: 12) {
-                Button {
-                    if selectedEffectID != nil || selectedPackageEffectID != nil {
-                        selectedEffectID = nil
-                        selectedPackageEffectID = nil
-                    } else {
-                        dismiss()
-                    }
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AstraTheme.primaryText)
-                        .frame(width: 40, height: 42)
-                }
-                Spacer()
-                Menu {
-                    Button { copiedEffects = stack } label: { Label("Copy Effects", systemImage: "doc.on.doc") }
-                    Button { copiedPackageEffects = packageStack } label: { Label("Copy Package Stack", systemImage: "square.on.square") }
-                    Button {
-                        guard let copiedPackageEffects else { return }
-                        packageStack = copiedPackageEffects.map { var item = $0; item.id = UUID(); return item }
-                        commitPackages()
-                    } label: { Label("Paste Package Stack", systemImage: "doc.on.clipboard") }
-                    .disabled(copiedPackageEffects == nil)
-                    Button {
-                        guard let copiedEffects else { return }
-                        stack = copiedEffects.map { var item = $0; item.id = UUID(); return item }
-                        commit()
-                    } label: { Label("Paste Effects", systemImage: "doc.on.clipboard") }
-                    .disabled(copiedEffects == nil)
-                    Button {
-                        presetName = "My Effect Stack"
-                        presetEffectsToSave = stack
-                        showingSavePrompt = true
-                    } label: { Label("Save Effects", systemImage: "square.and.arrow.down") }
-                    Button { showingSavedEffects = true } label: { Label("My Effects", systemImage: "square.grid.2x2") }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AstraTheme.secondaryText)
-                        .frame(width: 40, height: 42)
-                }
+        VStack(spacing: 0) {
+            packageDiagnosticsBanner
+            if let effect = selectedEffect {
+                effectDetails(effect)
+            } else if let packageEffect = selectedPackageEffect {
+                packageEffectDetails(packageEffect)
+            } else {
+                effectStack
             }
-            .frame(width: 52)
-            .padding(.vertical, 12)
-            .background(AstraTheme.surface.opacity(0.72))
-
-                Rectangle().fill(AstraTheme.separator).frame(width: 1)
-            }
-
-            VStack(spacing: 0) {
-                packageDiagnosticsBanner
-                if let effect = selectedEffect {
-                    effectDetails(effect)
-                } else if let packageEffect = selectedPackageEffect {
-                    packageEffectDetails(packageEffect)
-                } else {
-                    effectStack
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(AstraTheme.background)
         .contentShape(Rectangle())
@@ -1310,7 +1255,10 @@ struct EffectsPanel: View {
             loadInstalledPackages()
         }
         .sheet(isPresented: $showingLibrary) {
-            EffectLibraryPanel(packages: installedPackages) { package in
+            EffectLibraryPanel(
+                packages: Array(installedAstraPackages.values),
+                isLoading: !hasLoadedPackages
+            ) { package in
                 let reference = TimelinePackageEffect(
                     packageID: package.manifest.id,
                     packageVersion: package.manifest.version
@@ -1323,27 +1271,7 @@ struct EffectsPanel: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showingPackageLibrary, onDismiss: {
-            if shouldPresentPackageImporter {
-                showingPackageImporter = true
-                shouldPresentPackageImporter = false
-            }
-        }) {
-            InstalledEffectPackageLibraryPanel(packages: installedPackages, errorMessage: packageLoadError, onImport: {
-                showingPackageLibrary = false
-                shouldPresentPackageImporter = true
-            }) { package in
-                let reference = TimelinePackageEffect(packageID: package.manifest.id, packageVersion: package.manifest.version)
-                packageStack.append(reference)
-                selectedEffectID = nil
-                selectedPackageEffectID = reference.id
-                commitPackages()
-                showingPackageLibrary = false
-            }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $showingAstraPackageManager) {
+        .sheet(isPresented: $showingAstraPackageManager) {        .sheet(isPresented: $showingAstraPackageManager) {
             AstraEffectPackageManagerView(
                 onPackagesChanged: {
                     loadInstalledPackages()
@@ -1364,38 +1292,7 @@ struct EffectsPanel: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        .fileImporter(isPresented: $showingPackageImporter, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
-            switch result {
-            case .success(let urls):
-                guard let url = urls.first else { return }
-                let hasSecurityScope = url.startAccessingSecurityScopedResource()
-                DispatchQueue.global(qos: .userInitiated).async {
-                    defer { if hasSecurityScope { url.stopAccessingSecurityScopedResource() } }
-                    let installation = Result { try EffectPackageService().install(at: url) }
-                    DispatchQueue.main.async {
-                        switch installation {
-                        case .success(let package):
-                            installedPackages.removeAll { $0.manifest.id == package.manifest.id }
-                            installedPackages.append(package)
-                            onPackageLibraryChanged()
-                            let reference = TimelinePackageEffect(packageID: package.manifest.id, packageVersion: package.manifest.version)
-                            packageStack.append(reference)
-                            selectedPackageEffectID = reference.id
-                            commitPackages()
-                            packageRevision += 1
-                            packageLoadError = nil
-                        case .failure(let error):
-                            packageLoadError = error.localizedDescription
-                            showingPackageLibrary = true
-                        }
-                    }
-                }
-            case .failure(let error):
-                packageLoadError = error.localizedDescription
-                showingPackageLibrary = true
-            }
-        }
-        .sheet(isPresented: $showingSavedEffects) {
+        .sheet(isPresented: $showingSavedEffects) {        .sheet(isPresented: $showingSavedEffects) {
             SavedEffectStacksPanel(presets: savedPresets) { preset in
                 stack = preset.effects.map { var effect = $0; effect.id = UUID(); return effect }
                 selectedEffectID = nil
@@ -1465,54 +1362,64 @@ struct EffectsPanel: View {
 
     private var effectStack: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("EFFECTS").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.4).foregroundStyle(AstraTheme.accent)
-                    Text("Effect stack").font(.system(size: 20, weight: .bold)).foregroundStyle(AstraTheme.primaryText)
+            HStack(spacing: 7) {
+                Button {
+                    if selectedEffectID != nil || selectedPackageEffectID != nil {
+                        selectedEffectID = nil
+                        selectedPackageEffectID = nil
+                        onPreviewControlPointChange(nil)
+                    } else {
+                        dismiss()
+                    }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .frame(width: 30, height: 32)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
                 }
-                Spacer()
-                HStack(spacing: 7) {
-                    if !stack.isEmpty || !packageStack.isEmpty {
-                        Button {
-                            isReorderingEffects.toggle()
-                            UISelectionFeedbackGenerator().selectionChanged()
-                        } label: {
-                            Text(isReorderingEffects ? "Done" : "Reorder")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(isReorderingEffects ? AstraTheme.accent : AstraTheme.secondaryText)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Button { showingPackageLibrary = true } label: {
-                        Image(systemName: "shippingbox")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(AstraTheme.primaryText)
-                            .frame(width: 36, height: 36)
-                            .background(AstraTheme.elevated, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Add installed legacy effect package")
-                    Button { showingAstraPackageManager = true } label: {
-                        Image(systemName: "cube.transparent")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(AstraTheme.primaryText)
-                            .frame(width: 36, height: 36)
-                            .background(AstraTheme.elevated, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Manage native Astra effect packages")
-                    Button { showingLibrary = true } label: {
-                        Label("Add Effect", systemImage: "plus")
+                .accessibilityLabel("Back")
+                Text("EFFECTS")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(1.1)
+                    .foregroundStyle(AstraTheme.accent)
+                Spacer(minLength: 2)
+                if !stack.isEmpty || !packageStack.isEmpty {
+                    Button {
+                        isReorderingEffects.toggle()
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    } label: {
+                        Image(systemName: isReorderingEffects ? "checkmark" : "arrow.up.arrow.down")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(AstraTheme.background)
-                            .padding(.horizontal, 12).padding(.vertical, 10)
-                            .background(AstraTheme.accent, in: Capsule())
+                            .foregroundStyle(isReorderingEffects ? AstraTheme.background : AstraTheme.primaryText)
+                            .frame(width: 31, height: 32)
+                            .background(isReorderingEffects ? AstraTheme.accent : AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
                     }
-                    .buttonStyle(.plain)
+                    .accessibilityLabel(isReorderingEffects ? "Finish reordering effects" : "Reorder effects")
                 }
+                Button { showingAstraPackageManager = true } label: {
+                    Image(systemName: "cube.transparent")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .frame(width: 31, height: 32)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+                }
+                .accessibilityLabel("Astra Packages")
+                Button { showingLibrary = true } label: {
+                    Image(systemName: "plus.magnifyingglass")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AstraTheme.background)
+                        .frame(width: 34, height: 32)
+                        .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 9))
+                }
+                .accessibilityLabel("Open Effect Library")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 18)
+            .padding(.horizontal, 10)
+            .padding(.top, 10)
+            .padding(.bottom, 9)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(AstraTheme.separator).frame(height: 0.7)
+            }
             .padding(.bottom, 12)
 
             HStack {
@@ -2068,6 +1975,7 @@ struct EffectsPanel: View {
                                     ? .point(updated[0], updated[1])
                                     : .point3D(updated[0], updated[1], updated[2])
                                 setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: next)
+                                onPreviewControlPointChange(normalizedEffectControlPoint(updated[0], updated[1]))
                             }
                         ), in: -1...1)
                         Text(component.formatted(.number.precision(.fractionLength(2))))
@@ -2099,7 +2007,7 @@ struct EffectsPanel: View {
                 let isKeyframed = effect.keyframes?.contains {
                     $0.property == parameter.key && $0.frame == localFrame
                 } ?? false
-                HStack {
+                HStack(spacing: 12) {
                     Spacer()
                     Button {
                         toggleAstraPackageKeyframe(effect, parameter: legacyDefinition, package: package, atFrame: localFrame)
@@ -2110,9 +2018,69 @@ struct EffectsPanel: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(isKeyframed ? "Remove parameter keyframe" : "Add parameter keyframe")
+                    if [.float, .angle, .integer, .point, .point3D, .color].contains(parameter.type) {
+                        Button {
+                            openAstraPackageGraphEditor(effect, parameter: parameter, package: package)
+                        } label: {
+                            Image(systemName: "chart.xyaxis.line")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Open parameter graph editor")
+                    }
                 }
             }
         }
+    }
+
+    private func normalizedEffectControlPoint(_ x: Double, _ y: Double) -> CGPoint {
+        func normalize(_ value: Double) -> Double {
+            let normalized = value < 0 ? (value + 1) * 0.5 : value
+            return min(max(normalized, 0), 1)
+        }
+        return CGPoint(x: normalize(x), y: 1 - normalize(y))
+    }
+
+    private func openAstraPackageGraphEditor(
+        _ effect: TimelinePackageEffect,
+        parameter: AstraEffectParameterDefinition,
+        package: AstraCompiledEffectPackage
+    ) {
+        guard let legacy = legacyDefinition(for: parameter),
+              let current = AstraEffectParameterValueBridge.evaluatedValues(
+                for: effect,
+                manifest: package.manifest,
+                atFrame: localFrame
+              )[parameter.key],
+              let legacyValue = AstraEffectParameterPacker.legacyValue(current, as: legacy.type) else {
+            return
+        }
+        var keyframes = effect.keyframes ?? []
+        if !keyframes.contains(where: { $0.property == parameter.key }) {
+            let components = typedKeyframeComponents(legacyValue, parameter: legacy)
+            guard !components.isEmpty else { return }
+            if localFrame > 0 {
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: parameter.key,
+                    frame: 0,
+                    values: components,
+                    interpolation: parameter.interpolation ?? .linear
+                )
+            }
+            keyframes = TimelineGraphEngine.addKeyframe(
+                keyframes,
+                property: parameter.key,
+                frame: localFrame,
+                values: components,
+                interpolation: parameter.interpolation ?? .linear
+            )
+        }
+        graphPackageEffectID = effect.id
+        graphPackageProperty = parameter.key
+        graphPackageKeyframes = keyframes
+        showingPackageGraphEditor = true
     }
 
     private func legacyDefinition(for definition: AstraEffectParameterDefinition) -> EffectPackageTypedParameter? {
@@ -2784,12 +2752,14 @@ struct EffectsPanel: View {
                     }
                     packageLoadDiagnostics = loaded.1
                     packageLoadError = nil
+                    hasLoadedPackages = true
                     migrateLegacyEffectsToPackages()
                 case .failure(let error):
                     installedPackages = []
                     installedAstraPackages = [:]
                     packageLoadDiagnostics = []
                     packageLoadError = error.localizedDescription
+                    hasLoadedPackages = true
                 }
                 packageRevision += 1
             }
@@ -2950,26 +2920,18 @@ private struct SavedEffectStack: Codable, Identifiable {
 }
 
 private struct EffectLibraryPanel: View {
-    let packages: [CompiledEffectPackage]
-    let onAdd: (CompiledEffectPackage) -> Void
+    let packages: [AstraCompiledEffectPackage]
+    let isLoading: Bool
+    let onAdd: (AstraCompiledEffectPackage) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
     @State private var selectedCategory: String?
 
     private var categories: [String] {
-        let available = Set(packages.map { $0.manifest.category })
-        let adobeOrder = [
-            "3D Channel", "Audio", "Blur & Sharpen", "Channel", "CINEMA 4D",
-            "Color Correction", "Distort", "Generate", "Immersive Video", "Keying",
-            "Matte", "Noise & Grain", "Obsolete", "Perspective", "Simulation",
-            "Stylize", "Text", "Time", "Transition", "Utility"
-        ]
-        let standard = adobeOrder.filter { available.contains($0) }
-        let custom = available.subtracting(adobeOrder).sorted()
-        return standard + custom
+        Array(Set(packages.map { $0.manifest.category })).sorted()
     }
 
-    private var filtered: [CompiledEffectPackage] {
+    private var filtered: [AstraCompiledEffectPackage] {
         packages.filter { package in
             let manifest = package.manifest
             let matchesCategory = selectedCategory == nil || manifest.category == selectedCategory
@@ -2979,94 +2941,89 @@ private struct EffectLibraryPanel: View {
                 || manifest.description.localizedCaseInsensitiveContains(search)
             return matchesCategory && matchesSearch
         }
-        .sorted {
-            $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
-        }
+        .sorted { $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending }
     }
 
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        categoryChip(title: "All", selected: selectedCategory == nil) {
-                            selectedCategory = nil
-                        }
+                    HStack(spacing: 7) {
+                        categoryChip(title: "All", selected: selectedCategory == nil) { selectedCategory = nil }
                         ForEach(categories, id: \.self) { category in
                             categoryChip(title: category, selected: selectedCategory == category) {
                                 selectedCategory = category
                             }
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
                 }
 
-                if filtered.isEmpty {
+                if isLoading {
+                    VStack(spacing: 10) {
+                        ProgressView().tint(AstraTheme.accent)
+                        Text("Loading bundled Astra effects…")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if filtered.isEmpty {
                     VStack(spacing: 8) {
-                        Image(systemName: "shippingbox")
+                        Image(systemName: "square.stack.3d.up")
                             .font(.system(size: 24))
                             .foregroundStyle(AstraTheme.secondaryText)
-                        Text(packages.isEmpty ? "No effects installed" : "No matching effects")
+                        Text(packages.isEmpty ? "No effects available" : "No matching effects")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AstraTheme.primaryText)
                         Text(packages.isEmpty
-                             ? "Add an .aethereffect package or bundle one in AstraEffects."
+                             ? "Bundled Astra effects could not be loaded. Open Astra Packages to inspect installed packages."
                              : "Try another category or search term.")
                             .font(.system(size: 10))
                             .foregroundStyle(AstraTheme.secondaryText)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(24)
+                    .padding(20)
                 } else {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
+                        LazyVStack(spacing: 7) {
                             ForEach(filtered, id: \.manifest.id) { package in
                                 Button {
                                     onAdd(package)
                                     dismiss()
                                 } label: {
-                                    VStack(alignment: .leading, spacing: 10) {
-                                        HStack {
-                                            Image(systemName: categorySymbol(package.manifest.category))
-                                                .font(.system(size: 17, weight: .semibold))
-                                                .foregroundStyle(AstraTheme.accent)
-                                                .frame(width: 38, height: 38)
-                                                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 11))
-                                            Spacer()
-                                            Image(systemName: "plus.circle.fill")
-                                                .font(.system(size: 18))
-                                                .foregroundStyle(AstraTheme.accent)
-                                        }
-                                        VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 9) {
+                                        Image(systemName: package.manifest.packageKind == .look ? "camera.filters" : categorySymbol(package.manifest.category))
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(AstraTheme.accent)
+                                            .frame(width: 32, height: 32)
+                                            .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+                                        VStack(alignment: .leading, spacing: 3) {
                                             Text(package.manifest.name)
-                                                .font(.system(size: 12, weight: .bold))
+                                                .font(.system(size: 11, weight: .semibold))
                                                 .foregroundStyle(AstraTheme.primaryText)
-                                                .lineLimit(2)
-                                            Text(package.manifest.category.uppercased())
+                                                .lineLimit(1)
+                                            Text("\(package.manifest.packageKind == .look ? "LOOK" : package.manifest.category.uppercased()) · v\(package.manifest.version)")
                                                 .font(.system(size: 8, weight: .medium, design: .monospaced))
-                                                .foregroundStyle(AstraTheme.accent)
-                                            Text(package.manifest.description.isEmpty ? "GPU effect package" : package.manifest.description)
-                                                .font(.system(size: 9))
                                                 .foregroundStyle(AstraTheme.secondaryText)
-                                                .lineLimit(3)
-                                            Text("v\(package.manifest.version)")
-                                                .font(.system(size: 8, design: .monospaced))
-                                                .foregroundStyle(AstraTheme.subtleText)
+                                                .lineLimit(1)
                                         }
-                                        Spacer(minLength: 0)
+                                        Spacer(minLength: 2)
+                                        Image(systemName: "plus.circle.fill")
+                                            .font(.system(size: 17))
+                                            .foregroundStyle(AstraTheme.accent)
                                     }
-                                    .padding(12)
-                                    .frame(maxWidth: .infinity, minHeight: 154, alignment: .topLeading)
-                                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 14))
-                                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(AstraTheme.separator, lineWidth: 1))
+                                    .padding(9)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 11))
+                                    .overlay(RoundedRectangle(cornerRadius: 11).stroke(AstraTheme.separator, lineWidth: 0.7))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Add \(package.manifest.name)")
                             }
                         }
-                        .padding(14)
+                        .padding(10)
                     }
                     .scrollIndicators(.hidden)
                 }
@@ -3095,17 +3052,17 @@ private struct EffectLibraryPanel: View {
         case "Stylize": return "sparkles"
         case "Time": return "clock"
         case "Transition": return "arrow.left.arrow.right"
-        default: return "shippingbox"
+        default: return "square.stack.3d.up"
         }
     }
 
     private func categoryChip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(selected ? AstraTheme.background : AstraTheme.primaryText)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 9)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
                 .background(selected ? AstraTheme.accent : AstraTheme.surface, in: Capsule())
                 .overlay(Capsule().stroke(selected ? AstraTheme.accent : AstraTheme.separator, lineWidth: 1))
         }
@@ -3160,57 +3117,62 @@ private struct EffectParameterControl: View {
         if parameter.step >= 0.001 { return 3 }
         return 4
     }
+    private var displayedValue: Double { isDragging ? editingValue : value }
+    private var progress: CGFloat {
+        CGFloat(min(max((displayedValue - parameter.range.lowerBound) / rangeSpan, 0), 1))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Text(parameter.title.uppercased())
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .tracking(0.7)
-                    .foregroundStyle(AstraTheme.secondaryText)
-                Spacer()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(parameter.title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AstraTheme.primaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
                 TextField("0", value: $editingValue, format: .number.precision(.fractionLength(0...valuePrecision)))
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(AstraTheme.accent)
-                    .frame(width: 82)
+                    .frame(width: 70)
                     .onSubmit { commitValue() }
             }
 
             GeometryReader { geometry in
                 let width = max(geometry.size.width, 1)
-                Canvas { context, size in
-                    let center = size.width / 2
-                    for index in -24...24 {
-                        let x = center + CGFloat(index) * 6
-                        let major = index.isMultiple(of: 5)
-                        let height: CGFloat = major ? 15 : 7
-                        var tick = Path()
-                        tick.move(to: CGPoint(x: x, y: size.height - height))
-                        tick.addLine(to: CGPoint(x: x, y: size.height))
-                        context.stroke(tick, with: .color(major ? AstraTheme.secondaryText : AstraTheme.separator), lineWidth: 1)
-                    }
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(AstraTheme.elevated)
+                        .frame(height: 6)
+                    Capsule()
+                        .fill(AstraTheme.accent.opacity(0.85))
+                        .frame(width: max(5, width * progress), height: 6)
+                    Circle()
+                        .fill(AstraTheme.primaryText)
+                        .frame(width: isDragging ? 19 : 16, height: isDragging ? 19 : 16)
+                        .overlay(Circle().stroke(AstraTheme.accent, lineWidth: 2))
+                        .shadow(color: AstraTheme.accent.opacity(0.3), radius: 4)
+                        .offset(x: min(max(width * progress - 8, 0), width - 16))
                 }
-                .overlay {
-                    Rectangle().fill(AstraTheme.accent).frame(width: 2, height: 24)
-                        .shadow(color: AstraTheme.accent.opacity(0.35), radius: 4)
-                }
-                .contentShape(Rectangle())
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle().inset(by: -8))
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { gesture in
                             if !isDragging {
-                                dragStartValue = editingValue
+                                dragStartValue = value
+                                editingValue = value
                                 lastHapticStep = nil
                                 isDragging = true
                             }
                             let sensitivity = rangeSpan * 0.42 / width
                             let raw = dragStartValue + Double(gesture.translation.width) * sensitivity
+                            let step = max(parameter.step, 0.000001)
                             let lowerBound = parameter.range.lowerBound
-                            let snapped = lowerBound + ((raw - lowerBound) / parameter.step).rounded() * parameter.step
+                            let snapped = lowerBound + ((raw - lowerBound) / step).rounded() * step
                             let bounded = min(max(snapped, lowerBound), parameter.range.upperBound)
-                            let stepIndex = Int(((bounded - parameter.range.lowerBound) / parameter.step).rounded())
+                            let stepIndex = Int(((bounded - lowerBound) / step).rounded())
                             if lastHapticStep != stepIndex {
                                 UISelectionFeedbackGenerator().selectionChanged()
                                 lastHapticStep = stepIndex
@@ -3224,25 +3186,31 @@ private struct EffectParameterControl: View {
                         }
                 )
             }
-            .frame(height: 26)
-            Text("\(String(format: "%.(valuePrecision)f", parameter.range.lowerBound))\(parameter.suffix)  ·  Drag to adjust  ·  \(String(format: "%.(valuePrecision)f", parameter.range.upperBound))\(parameter.suffix)")
-                .font(.system(size: 8, design: .monospaced))
-                .foregroundStyle(AstraTheme.subtleText)
+            .frame(height: 25)
+
+            HStack {
+                Text("\(String(format: "%.(valuePrecision)f", parameter.range.lowerBound))\(parameter.suffix)")
+                Spacer()
+                Text("\(String(format: "%.(valuePrecision)f", parameter.range.upperBound))\(parameter.suffix)")
+            }
+            .font(.system(size: 8, weight: .medium, design: .monospaced))
+            .foregroundStyle(AstraTheme.subtleText)
         }
         .onAppear { editingValue = value }
         .onChange(of: value) { editingValue = $0 }
-        .padding(12)
-        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .padding(10)
+        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .contain)
     }
 
     private func commitValue() {
+        let step = max(parameter.step, 0.000001)
         let lowerBound = parameter.range.lowerBound
-        let snapped = lowerBound + ((editingValue - lowerBound) / parameter.step).rounded() * parameter.step
+        let snapped = lowerBound + ((editingValue - lowerBound) / step).rounded() * step
         editingValue = min(max(snapped, lowerBound), parameter.range.upperBound)
         onChange(editingValue)
     }
 }
-
 
 private struct InstalledEffectPackageLibraryPanel: View {
     let packages: [CompiledEffectPackage]

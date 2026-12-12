@@ -132,6 +132,7 @@ struct EditorWorkspaceView: View {
     @State private var showingElementsPanel = false
     @State private var showingVectorDrawing = false
     @State private var showingEffectsPanel = false
+    @State private var effectControlPoint: CGPoint?
     @State private var showingGraphEditor = false
     @State private var showingTimeRemapEditor = false
     @State private var showingAudioSettings = false
@@ -473,7 +474,9 @@ struct EditorWorkspaceView: View {
         .sheet(isPresented: $showingVectorDrawing) {
             vectorDrawingSheet
         }
-        .sheet(isPresented: $showingEffectsPanel) {
+        .sheet(isPresented: $showingEffectsPanel, onDismiss: {
+            effectControlPoint = nil
+        }) {
             effectsSheet
         }
         .sheet(isPresented: $showingTimeRemapEditor) {
@@ -1297,30 +1300,40 @@ struct EditorWorkspaceView: View {
     }
 
     private var effectsSheet: some View {
-        Group {
-            if let selectedAssetID,
-               let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-                EffectsPanel(
-                    effects: layer.effects ?? [],
-                    packageEffects: layer.packageEffects ?? [],
-                    currentFrame: currentFrame,
-                    frameRate: activeComposition?.frameRate ?? project.frameRate,
-                    layerStartFrame: layer.startFrame,
-                    autoKeyframeEnabled: autoKeyframeEnabled,
-                    onSeekFrame: { localFrame in
-                        let fps = activeComposition?.frameRate ?? project.frameRate
-                        seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
-                    },
-                    availableLayers: activeComposition?.layers ?? [],
-                    project: project,
-                    onChange: updateSelectedLayerEffects,
-                    onPackageChange: updateSelectedLayerPackageEffects,
-                    onPackageLibraryChanged: { frameCompositor.reloadInstalledEffectPackages() }
-                )
-                .presentationDetents([.large])
-                .presentationDragIndicator(.hidden)
+        GeometryReader { geometry in
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Group {
+                    if let selectedAssetID,
+                       let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                        EffectsPanel(
+                            effects: layer.effects ?? [],
+                            packageEffects: layer.packageEffects ?? [],
+                            currentFrame: currentFrame,
+                            frameRate: activeComposition?.frameRate ?? project.frameRate,
+                            layerStartFrame: layer.startFrame,
+                            autoKeyframeEnabled: autoKeyframeEnabled,
+                            onSeekFrame: { localFrame in
+                                let fps = activeComposition?.frameRate ?? project.frameRate
+                                seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
+                            },
+                            availableLayers: activeComposition?.layers ?? [],
+                            project: project,
+                            onChange: updateSelectedLayerEffects,
+                            onPackageChange: updateSelectedLayerPackageEffects,
+                            onPackageLibraryChanged: { frameCompositor.reloadInstalledEffectPackages() },
+                            onPreviewControlPointChange: { effectControlPoint = $0 }
+                        )
+                    }
+                }
+                .frame(width: min(geometry.size.width * 0.5, 360), height: geometry.size.height)
+                .background(AstraTheme.background)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(AstraTheme.background.opacity(0.96))
         }
+        .presentationDetents([.height(380)])
+        .presentationDragIndicator(.visible)
     }
 
     private var moreToolsSheet: some View {
@@ -1967,7 +1980,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, jitterScenario: activeCompositionPreviewJitterScenario, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, jitterScenario: activeCompositionPreviewJitterScenario, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid, effectControlPoint: effectControlPoint)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
