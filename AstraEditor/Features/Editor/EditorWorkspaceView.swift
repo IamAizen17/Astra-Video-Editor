@@ -3052,6 +3052,23 @@ struct EditorWorkspaceView: View {
         pendingCompositionPrefetchFrame = nil
     }
 
+    private func refreshCompositionPreviewForEffectParameterChange() {
+        os_signpost(
+            .event,
+            log: Self.previewDisplayLog,
+            name: "CompositionPreviewEffectParameterRefresh",
+            "frame=%d revision=%d",
+            currentFrame,
+            activeComposition?.revision ?? -1
+        )
+        pendingCompositionPrefetchFrame = currentFrame
+        if compositionPrefetchTask == nil {
+            schedulePrecompositionPrefetch(idle: false)
+        }
+    }
+
+
+
     private func schedulePrecompositionPrefetch(idle: Bool = true) {
         guard let active = activeComposition else { return }
         guard compositionPrefetchTask == nil else {
@@ -3079,7 +3096,7 @@ struct EditorWorkspaceView: View {
         compositionPrefetchGeneration = prefetchGeneration
 
         compositionPrefetchTask = Task(priority: .utility) { @MainActor in
-            let coalescingDelay: UInt64 = idle && cacheEnabled ? 120_000_000 : (playbackDriver.isPlaying ? 0 : 40_000_000)
+            let coalescingDelay: UInt64 = idle && cacheEnabled ? 120_000_000 : 0
             try? await Task.sleep(nanoseconds: coalescingDelay)
             guard !Task.isCancelled, compositionPrefetchGeneration == prefetchGeneration, project.id == projectID else {
                 if compositionPrefetchGeneration == prefetchGeneration { compositionPrefetchTask = nil }
@@ -3160,6 +3177,9 @@ struct EditorWorkspaceView: View {
                     hiddenLayerID: target.3,
                     isRealTimePlayback: playbackDriver.isPlaying
                 )
+                if pendingCompositionPrefetchFrame != nil {
+                    break
+                }
             }
             guard compositionPrefetchGeneration == prefetchGeneration else { return }
             refreshTimelineCacheCoverage()
@@ -3782,7 +3802,7 @@ struct EditorWorkspaceView: View {
         project.compositions[index].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
-        refreshCompositionPreview(idle: false)
+        refreshCompositionPreviewForEffectParameterChange()
     }
 
     private func updateSelectedLayerEffects(_ effects: [TimelineEffect]) {
@@ -3794,7 +3814,7 @@ struct EditorWorkspaceView: View {
         project.compositions[index].layers[layerIndex].effects = effects
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
-        refreshCompositionPreview(idle: false)
+        refreshCompositionPreviewForEffectParameterChange()
     }
 
     private func addShapeLayer(_ kind: TimelineShapeKind) {
