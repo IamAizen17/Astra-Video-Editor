@@ -151,7 +151,7 @@ struct AEPProjectDecoder {
                 let typeCode = AEPContainerReader.uint32BE(payload, 12)
                 let nameStart = min(16, payload.count)
                 let parameterName = String(decoding: payload.dropFirst(nameStart).prefix(32).prefix { $0 != 0 }, as: UTF8.self)
-                let floatValues = [104, 108, 112, 116, 120].compactMap { AEPContainerReader.float32BE(payload, $0) }
+                let floatValues = [104, 108, 112, 116, 120].map { AEPContainerReader.float32BE(payload, $0) }
                 parameters.append(AEPEffectParameterDefinition(
                     id: child.index,
                     matchName: currentMatchName,
@@ -170,6 +170,7 @@ struct AEPProjectDecoder {
         return AEPEffectDefinition(
             id: chunk.index,
             declaredParameterCount: declaredCount,
+            parameterCountMatches: declaredCount.map { Int($0) == parameters.count },
             parameters: parameters,
             unknownChunkIndices: unknownIndices
         )
