@@ -115,6 +115,57 @@ final class AEPParserTests: XCTestCase {
         XCTAssertFalse(container.diagnostics.isEmpty)
     }
 
+    func testDecodesNmrdMarkerNameSlots() throws {
+        let strings = ["Marker comment", "Text one", "Text two", "", ""]
+        let payload = strings.reduce(makeChunk("NmHd", Data(repeating: 0, count: 20))) { partial, value in
+            partial + makeChunk("Utf8", Data((value + "\\0").utf8))
+        }
+        let snapshot = try AEPParser.parse(makeAEP(body: makeList("Nmrd", payload)))
+        let marker = try XCTUnwrap(snapshot.markerNameRecords.first)
+        XCTAssertEqual(marker.comment, "Marker comment")
+        XCTAssertEqual(marker.textSlots[0], "Text one")
+        XCTAssertEqual(marker.textSlots[1], "Text two")
+        XCTAssertEqual(marker.textSlots.count, 4)
+        XCTAssertEqual(marker.headerBytes?.count, 20)
+        XCTAssertEqual(snapshot.markerRecordCount, 1)
+    }
+
+    func testDecodesSixteenByteMarkerKeyframeRecords() throws {
+        var record = Data(repeating: 0, count: 16)
+        writeInt32BE(-12, to: &record, at: 0)
+        record[4] = 3
+        record[5] = 3
+        record.replaceSubrange(8..<16, with: Data([1, 2, 3, 4, 5, 6, 7, 8]))
+        let markerKeys = makeList("list", makeChunk("lhd3", makeKeyframeHeader(count: 1, itemSize: 16))
+            + makeChunk("ldat", record))
+        let property = makeList("tdgp", makeChunk("tdmn", fixedCString("ADBE Marker", length: 40))
+            + makeList("tdbs", markerKeys))
+        let layer = makeList("Layr", makeChunk("ldta", makeLayerData(id: 21, sourceID: 0, type: 0)) + property)
+        let item = makeList("Item", makeChunk("idta", makeIDTA(type: 4, id: 22))
+            + makeChunk("cdta", makeCompositionData()) + layer)
+
+        let snapshot = try AEPParser.parse(makeAEP(body: item))
+        let frame = try XCTUnwrap(snapshot.items.first?.layers.first?.properties.first?.children.first?.keyframes.first)
+        XCTAssertEqual(frame.layout, "marker16")
+        XCTAssertEqual(frame.timeTicks, -12)
+        XCTAssertEqual(frame.interpolationIn, "Hold (unverified)")
+        XCTAssertEqual(frame.rawData.count, 16)
+        XCTAssertTrue(frame.layoutStatus.contains("tail bytes unresolved"))
+    }
+
+    func testDecodesFootageSourceDimensions() throws {
+        var sourceSpec = Data(repeating: 0, count: 222)
+        writeUInt32BE(1_920, to: &sourceSpec, at: 32)
+        writeUInt32BE(1_080, to: &sourceSpec, at: 36)
+        let item = makeList("Item", makeChunk("idta", makeIDTA(type: 7, id: 31))
+            + makeChunk("Utf8", Data("Footage".utf8)) + makeChunk("sspc", sourceSpec))
+        let snapshot = try AEPParser.parse(makeAEP(body: item))
+        let footage = try XCTUnwrap(snapshot.items.first?.footage)
+        XCTAssertEqual(footage.width, 1_920)
+        XCTAssertEqual(footage.height, 1_080)
+        XCTAssertEqual(footage.sourceSpecBytes.count, 222)
+    }
+
     func testDecodesSpatialKeyframeAndRetainsUnverifiedSlots() throws {
         var keyframe = Data(repeating: 0, count: 128)
         writeInt32BE(123, to: &keyframe, at: 0)
