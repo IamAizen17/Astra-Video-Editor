@@ -416,6 +416,30 @@ final class AstraEffectPackageABITests: XCTestCase {
         return (width, height, bytes)
     }
 
+    func testBundledAstraPackagesInstallOnFirstLoadAndRemainDiscoverable() throws {
+        guard MTLCreateSystemDefaultDevice() != nil else {
+            throw XCTSkip("Metal is unavailable on this simulator.")
+        }
+        guard let resourceURL = Bundle.main.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true),
+              FileManager.default.fileExists(atPath: resourceURL.path) else {
+            XCTFail("The app bundle does not contain the AstraEffects resource directory.")
+            return
+        }
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraFirstLoadEffectsTest-\\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let service = AstraEffectPackageArchiveService(rootDirectory: root)
+        let firstLoad = try service.installBundledPackages(from: resourceURL)
+        XCTAssertEqual(firstLoad.count, 24, "All native Astra effects must install on the first load.")
+
+        let secondLoad = try service.installBundledPackages(from: resourceURL)
+        XCTAssertEqual(secondLoad.count, 24, "Bundled effect installation must be idempotent.")
+        XCTAssertEqual(try service.installedPackages().count, 24, "Installed effects must be discoverable after installation.")
+        XCTAssertEqual(Set(secondLoad.map(\\.manifest.id)).count, 24, "Installed package identifiers must be unique.")
+    }
+
     func testEveryBundledAstraEffectIsNativeAndCompilesWithoutRuntimeMigration() throws {
         guard MTLCreateSystemDefaultDevice() != nil else {
             throw XCTSkip("Metal is unavailable on this simulator.")
