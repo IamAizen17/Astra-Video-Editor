@@ -39,7 +39,7 @@ The original input buffer remains attached to the parsed snapshot. Unknown recor
 |---|---|---|
 | `Item` | Item ID, legacy ID, type and UTF-8 name | Item type codes 1/4/7; ID agreement checks use the observed little-endian `iide` exception |
 | `cdta` | Composition width, height, ticks/frame, ticks/second, frame-rate candidates and duration | Offsets are based on the supplied three-project forensic corpus; not a universal version guarantee |
-| `Layr` / `ldta` | Layer ID, name, type code, source ID, parent ID, flags, label index and rational timing | Layer records are decoded only from `Layr`; `SLay`, `CLay` and `DLay` are not treated as layer rows |
+| `Layr` / `ldta` | Layer ID, name, type, source/parent IDs, quality code, label, rational timing, raw flags, confidence-labelled flag hypotheses, blend-like code and unresolved words | Layer records are decoded only from `Layr`; `SLay`, `CLay` and `DLay` are not treated as layer rows. Blend/flag meanings remain partly hypothetical |
 | `tdgp` / `tdbs` | Recursive property-group/leaf tree, match names and tagged display names | Unknown property records remain identified by chunk index |
 | `cdat` | Raw bytes plus raw u32 word candidates for short payloads and double candidates for 8, 24, 40 and 72-byte layouts | 8/40-byte layouts expose the first double; 24/72-byte layouts expose the first three doubles. Remaining fields stay raw; this is not a complete semantic type mapping |
 | `list` / `lhd3` / `ldat` | Count/size-validated keyframe lists; signed ticks; interpolation codes; 48-byte scalar and 128-byte vector/spatial candidates; spatial slot 0, distance-to-next and tangent fields are retained with explicit confidence labels | 16-byte and other layouts remain unresolved but raw bytes are retained |
@@ -66,7 +66,7 @@ The 128-byte keyframe decoder distinguishes the observed vector and spatial layo
 
 ## Validation
 
-The native parser has fifteen synthetic regression tests covering:
+The native parser has sixteen synthetic regression tests covering:
 
 1. RIFX header, nested chunk tree, unknown payload offsets and trailing bytes.
 2. Composition/layer reconstruction, little-endian `iide`, frame rate and timing.
@@ -83,6 +83,7 @@ The native parser has fifteen synthetic regression tests covering:
 13. `Nmrd` marker comment/text-slot extraction.
 14. 16-byte marker keyframe tick/interpolation extraction with raw-tail preservation.
 15. `sspc` footage source dimensions and raw source-spec retention.
+16. `ldta` quality code, observed flag-bit hypotheses, unknown bits and unresolved field retention.
 
 The Foundation-only parser core was compiled and tested with Swift 6.2.1 on Linux using a temporary Swift Package test harness. This is not a substitute for the repository's XcodeGen/iOS Simulator build.
 
