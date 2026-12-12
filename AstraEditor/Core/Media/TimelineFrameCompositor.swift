@@ -2140,10 +2140,14 @@ final class TimelineFrameCompositor {
             }
         }
 
-        let anchorX = (drawRect.minX + drawRect.width * CGFloat(transform.anchorX)) * renderScale
-        let anchorY = (drawRect.minY + drawRect.height * CGFloat(transform.anchorY)) * renderScale
-        let positionX = (canvas.width / 2 + CGFloat(transform.positionX)) * renderScale
-        let positionY = (canvas.height / 2 + CGFloat(transform.positionY)) * renderScale
+        // Anchor coordinates place the layer's center in normalized composition
+        // space. Position is an offset from that placement; Y is inverted because
+        // the editor's transform coordinates use a top-left origin while CIImage
+        // uses a bottom-left origin.
+        let sourceCenterX = drawRect.midX * renderScale
+        let sourceCenterY = drawRect.midY * renderScale
+        let positionX = (canvas.width * CGFloat(transform.anchorX) + CGFloat(transform.positionX)) * renderScale
+        let positionY = (canvas.height * (1 - CGFloat(transform.anchorY)) - CGFloat(transform.positionY)) * renderScale
         let radians = CGFloat(transform.rotation * .pi / 180)
         let skewX = tan(CGFloat(transform.skewX * .pi / 180))
         let skewY = tan(CGFloat(transform.skewY * .pi / 180))
@@ -2155,11 +2159,10 @@ final class TimelineFrameCompositor {
         let b = scaleX * (sine + cosine * skewY)
         let c = scaleY * (cosine * skewX - sine)
         let d = scaleY * (sine * skewX + cosine)
-        // positionX/Y are the destination of the anchor in composition space.
-        // Do not add the source anchor again or the layer is translated by the
-        // composition center twice when the transform is an identity transform.
-        let tx = positionX - a * anchorX - c * anchorY
-        let ty = positionY - b * anchorX - d * anchorY
+        // Apply scale, rotation and skew around the layer's geometric center,
+        // then place that center at the normalized anchor position plus offset.
+        let tx = positionX - a * sourceCenterX - c * sourceCenterY
+        let ty = positionY - b * sourceCenterX - d * sourceCenterY
         let ciTransform = CGAffineTransform(
             a: a,
             b: b,
