@@ -75,6 +75,9 @@ struct AEPProjectDecoder {
 
         let effectDefinitionChunks = chunks.filter { $0.isContainer && $0.listType == "parT" }
         let effectDefinitions = effectDefinitionChunks.map { decodeEffectDefinition($0, container: container) }
+        for definition in effectDefinitions where definition.parameterCountMatches == false {
+            diagnostics.append("Effect parameter table at chunk \(definition.id) declares \(definition.declaredParameterCount ?? 0) parameter(s), but \(definition.parameters.count) were decoded.")
+        }
         let effectInstanceGroups = chunks.filter { $0.isContainer && ["EfdG", "EfDf"].contains($0.listType ?? "") }.count
         var textDocuments: [AEPTextDocumentSummary] = []
         for textChunk in chunks.filter({ $0.isContainer && $0.listType == "btdk" }) {
