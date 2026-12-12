@@ -110,15 +110,13 @@ struct ProjectPackageImportSheet: View {
     }
 
     private var overviewCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(project.name).font(.system(size: 19, weight: .bold)).foregroundStyle(AstraTheme.primaryText)
-            Text("\(project.width) × \(project.height) · \(project.frameRate) FPS · \(project.compositions.count) compositions")
-                .font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
-            HStack(spacing: 8) {
-                countPill("\(allLayers.count) layers")
-                countPill("\(project.media.count) assets")
-                countPill("\(packagedMediaCount) media files")
-            }
+        VStack(alignment: .leading, spacing: 5) {
+            Text(project.name)
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(AstraTheme.primaryText)
+            Text("Project import summary")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(AstraTheme.secondaryText)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
