@@ -2228,12 +2228,13 @@ final class TimelineFrameCompositor {
 
     private func evaluatedTransform(for layer: TimelineLayer, frame: Int) -> TimelineTransform {
         var transform = layer.transform
-        let anchor = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "anchor", at: frame, fallback: [transform.anchorX, transform.anchorY])
-        let position = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "position", at: frame, fallback: [transform.positionX, transform.positionY])
-        let scale = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "scale", at: frame, fallback: [transform.scaleX, transform.scaleY])
-        let rotation = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "rotation", at: frame, fallback: [transform.rotation])
-        let opacity = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "opacity", at: frame, fallback: [transform.opacity])
-        let skew = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "skew", at: frame, fallback: [transform.skewX, transform.skewY])
+        let localFrame = max(frame - layer.startFrame, 0)
+        let anchor = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "anchor", at: localFrame, fallback: [transform.anchorX, transform.anchorY])
+        let position = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "position", at: localFrame, fallback: [transform.positionX, transform.positionY])
+        let scale = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "scale", at: localFrame, fallback: [transform.scaleX, transform.scaleY])
+        let rotation = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "rotation", at: localFrame, fallback: [transform.rotation])
+        let opacity = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "opacity", at: localFrame, fallback: [transform.opacity])
+        let skew = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "skew", at: localFrame, fallback: [transform.skewX, transform.skewY])
         if anchor.count > 1 { transform.anchorX = anchor[0]; transform.anchorY = anchor[1] }
         if position.count > 1 { transform.positionX = position[0]; transform.positionY = position[1] }
         if scale.count > 1 { transform.scaleX = scale[0]; transform.scaleY = scale[1] }
