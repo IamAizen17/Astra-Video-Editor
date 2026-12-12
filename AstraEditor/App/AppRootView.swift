@@ -184,7 +184,7 @@ struct AppRootView: View {
 
     private func migratePreviewPreferences() {
         let defaults = UserDefaults.standard
-        for suffix in ["preview.cacheWhenIdle", "preview.diskCacheEnabled"] {
+        for suffix in ["preview.cacheWhenIdle", "preview.diskCacheEnabled", "defaults.aspect", "defaults.resolution", "defaults.fps", "defaults.background", "editing.showAllLayersWhenSelected"] {
             let sourceKey = "aether.\(suffix)"
             let destinationKey = "astra.\(suffix)"
             if defaults.object(forKey: destinationKey) == nil,
