@@ -209,7 +209,7 @@ final class RenderQueueService: ObservableObject {
     private func startWorkerIfNeeded() {
         guard automaticallyStarts, !isPaused, !waitingForForeground, workerTask == nil,
               jobs.contains(where: { $0.state == .queued }) else { return }
-        workerTask = Task { [weak self] in
+        workerTask = Task(priority: .utility) { [weak self] in
             guard let self else { return }
             await self.processQueue()
         }
@@ -260,7 +260,8 @@ final class RenderQueueService: ObservableObject {
                     settings: jobs[index].settings,
                     onProgress: { [weak self] value in
                         self?.updateProgress(value, for: jobID)
-                    }
+                    },
+                    framePacingNanoseconds: 5_000_000
                 )
                 guard let currentIndex = jobs.firstIndex(where: { $0.id == jobID }) else { continue }
                 if jobs[currentIndex].state != .cancelled {
