@@ -575,3 +575,12 @@ The parser applies a 256 MiB file-size cap, 500,000 chunk cap and depth limit of
 Eight synthetic Swift parser tests pass under Swift 6.2.1 on Linux. They cover container structure, trailing data, little-endian item IDs, composition/layer timing, property names, negative keyframe ticks, vector keyframe values, opaque text-document lists, invalid signatures, oversized input and truncated chunks.
 
 No original AEP fixture was available in the current implementation workspace for a Swift-vs-Python golden comparison. The macOS XcodeGen/iOS Simulator workflow remains required. The Parser Lab is inspection-only: editable Astra project conversion, full effect/text/marker decoding and AEPX support remain open work.
+
+
+### Additional Swift semantic decoders
+
+The Swift implementation now reads observed `parT` effect parameter tables. Each `pard` record retains its raw bytes and exposes the observed parameter type code/name, match name, 32-byte name field, and selected numeric fields. Parameter field semantics remain marked as hypotheses; effect instances in `EfdG`/`EfDf` are still only counted.
+
+The reader keeps `LIST btdk` opaque at the container level, then passes its payload to a separate bounded tokenizer. This parser handles the observed dictionary/array/name/number/boolean/string grammar, octal and common string escapes, and UTF-16BE strings. It extracts text, font names, paragraph runs and selected character style fields without executing PostScript or project code. The original btdk bytes remain in the source buffer.
+
+A 100,000-record flat chunk-stream test completes through iterative traversal; this is a synthetic stress test, not a measurement against the full original AEP fixtures.
