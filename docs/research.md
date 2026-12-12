@@ -587,3 +587,6 @@ A 100,000-record flat chunk-stream test completes through iterative traversal; t
 
 
 The Swift layer now extracts the observed 222-byte `sspc` source-spec dimensions at offsets +32/+36 while retaining the full source-spec bytes. It also decodes `Nmrd` marker comment/text slots and treats 16-byte marker keyframes as signed tick/interpolation records with the eight-byte tail left unresolved. Marker value semantics and footage paths/proxies remain open.
+
+
+Layer decoding now exposes the observed quality code, blend-like word, raw flag word, unmapped bits, and unresolved `ldta` words. Flag meanings are deliberately labelled as hypotheses or corpus correlations; they are not promoted to confirmed semantics. The parser retains the full 164-byte layer record.
