@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 import CoreImage
 import Foundation
 import Metal
@@ -516,7 +517,7 @@ enum AstraEffectLegacyMigrator {
         case .point3D: return value.components.flatMap { $0.count == 3 ? .point3D($0[0], $0[1], $0[2]) : nil }
         case .enumeration: return value.string.map(AstraEffectParameterValue.enumeration)
         case .path: return value.points.map(AstraEffectParameterValue.path)
-        case .layer: return .layer(value.string)
+        case .layer: return .layer(value.string ?? "")
         case .group, .button: return nil
         case .gradientCurve, .lut, .qualifier, .channelSelector: return nil
         }
