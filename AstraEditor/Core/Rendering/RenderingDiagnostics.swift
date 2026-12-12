@@ -33,15 +33,16 @@ enum RenderingDiagnostics {
         let effects = [
             TimelineEffect(kind: .radialBlur, parameters: ["radius": 36]),
             TimelineEffect(kind: .gaussianBlur, parameters: ["radius": 12]),
-            TimelineEffect(kind: .saturation, parameters: ["amount": 0.35]),
-            TimelineEffect(kind: .exposure, parameters: ["exposure": 0.4])
+            TimelineEffect(kind: .saturation, parameters: ["saturation": 0.35]),
+            TimelineEffect(kind: .brightnessContrast, parameters: ["brightness": 0.08, "contrast": 1.15])
         ]
         guard renderer.render(image: image, effects: effects, backend: backend) != nil else {
             return "The 4K multi-effect render failed on the selected backend."
         }
 
         let frameCount = 12
-        let start = ContinuousClock.now
+        let clock = ContinuousClock()
+        let start = clock.now
         var completed = 0
         for frame in 0..<frameCount {
             if renderer.render(image: image, effects: effects, backend: backend) != nil {
@@ -49,7 +50,7 @@ enum RenderingDiagnostics {
             }
             if frame.isMultiple(of: 3) { Thread.sleep(forTimeInterval: 0.01) }
         }
-        let elapsed = start.duration(to: .now).components
+        let elapsed = start.duration(to: clock.now).components
         let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
         guard completed == frameCount else {
             return "4K multi-effect workload completed \(completed) of \(frameCount) frames."
