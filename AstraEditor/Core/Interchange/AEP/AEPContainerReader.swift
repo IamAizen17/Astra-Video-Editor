@@ -101,7 +101,7 @@ struct AEPContainerReader {
             let path: String
             if (identifier == "LIST" || identifier == "RIFX") && actualLength >= 4 {
                 listType = ascii(data, payloadOffset, 4)
-                path = "\(basePath):\(listType!)"
+                path = "\(basePath):\(listType)"
                 if Self.opaqueListTypes.contains(listType!) {
                     status = .opaque
                     chunkDiagnostics.append("Opaque list payload retained without child traversal.")
