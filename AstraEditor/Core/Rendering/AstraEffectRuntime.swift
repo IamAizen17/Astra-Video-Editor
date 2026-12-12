@@ -287,6 +287,16 @@ final class AstraMetalPackageEffectExecutor {
         }
         let payload = try AstraEffectParameterPacker.pack(manifest: manifest, overrides: values, layerInputIndices: layerIndices)
         let baseExtent = image.extent.integral
+        let requestedBounds = (requestedOutputBounds ?? baseExtent).integral
+        let outputBounds = requestedBounds.insetBy(
+            dx: -CGFloat(manifest.outputExpansion ?? 0),
+            dy: -CGFloat(manifest.outputExpansion ?? 0)
+        )
+        guard !outputBounds.isNull, !outputBounds.isInfinite,
+              outputBounds.width.isFinite, outputBounds.height.isFinite,
+              outputBounds.width > 0, outputBounds.height > 0 else {
+            throw MetalTextureBridgeError.invalidExtent
+        }
         var outputImage = image
         var outputTextures: [MTLTexture] = []
         for pass in manifest.passes {
@@ -318,8 +328,8 @@ final class AstraMetalPackageEffectExecutor {
                 textures[10 + index] = texture
             }
             let scale = pass.scale
-            let width = max(1, Int((baseExtent.width * scale).rounded()))
-            let height = max(1, Int((baseExtent.height * scale).rounded()))
+            let width = max(1, Int((outputBounds.width * scale).rounded()))
+            let height = max(1, Int((outputBounds.height * scale).rounded()))
             guard width <= 16_384, height <= 16_384,
                   let output = pool.acquire(width: width, height: height, pixelFormat: context.texturePixelFormat,
                                             usage: [.shaderRead, .shaderWrite], storageMode: .private) else {
@@ -327,7 +337,7 @@ final class AstraMetalPackageEffectExecutor {
             }
             outputTextures.append(output)
             textures[1] = output
-            let bounds = CGRect(x: baseExtent.minX, y: baseExtent.minY, width: width, height: height)
+            let bounds = CGRect(x: outputBounds.minX, y: outputBounds.minY, width: width, height: height)
             let temporalRequests = offsets.map { offset in
                 EffectPackageTemporalFrameRequest(
                     offset: offset,
@@ -371,7 +381,10 @@ final class AstraMetalPackageEffectExecutor {
         }
         guard let finalTexture = outputTextures.last else { return image }
         for texture in outputTextures.dropLast() { pool.recycle(texture) }
-        _ = requestedOutputBounds
+        if requestedOutputBounds != nil {
+            outputImage = outputImage.cropped(to: requestedBounds)
+        }
+        _ = finalTexture
         return outputImage
     }
 
