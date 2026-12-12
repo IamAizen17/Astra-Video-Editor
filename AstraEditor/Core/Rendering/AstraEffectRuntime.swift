@@ -290,6 +290,7 @@ enum AstraEffectLegacyMigrator {
         let sourceURL = package.packageURL.appendingPathComponent(package.manifest.shaderFile)
         var source = try String(contentsOf: sourceURL, encoding: .utf8)
         source = source
+            .replacingOccurrences(of: package.manifest.entryPoint, with: "astra_main")
             .replacingOccurrences(of: "AstraEffectParameterBufferV2", with: "AstraEffectParameterBufferV1")
             .replacingOccurrences(of: "AstraEffectParameterRecordV2", with: "AstraEffectParameterRecordV1")
             .replacingOccurrences(of: "AstraEffectRenderContextV2", with: "AstraEffectRenderContextV1")
@@ -376,7 +377,7 @@ enum AstraEffectLegacyMigrator {
         )
     }
 
-    private static func convert(_ value: EffectParameterValue, to kind: AstraEffectParameterKind) -> AstraEffectParameterValue? {
+    static func convert(_ value: EffectParameterValue, to kind: AstraEffectParameterKind) -> AstraEffectParameterValue? {
         switch kind {
         case .float, .angle:
             guard let scalar = value.components?.first else { return nil }

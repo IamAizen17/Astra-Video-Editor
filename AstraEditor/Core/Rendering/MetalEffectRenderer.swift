@@ -37,6 +37,7 @@ final class MetalEffectRenderer {
         image: UIImage,
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
+        astraPackageEffects: [AstraEffectInstance] = [],
         atFrame: Int = 0,
         backend: RenderingBackend = .automatic,
         textureQuality: MetalTextureQuality = .preview
@@ -55,7 +56,7 @@ final class MetalEffectRenderer {
     ) throws -> UIImage? {
         guard let cgImage = image.cgImage else { return nil }
         let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
-        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context, atFrame: atFrame)
+        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, astraPackageEffects: astraPackageEffects, context: context, atFrame: atFrame)
         guard let rendered = try renderEngine.renderThrowing(
             input: CIImage(cgImage: cgImage),
             graph: graph,
@@ -87,6 +88,7 @@ final class MetalEffectRenderer {
     private func makeGraph(
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode],
+        astraPackageEffects: [AstraEffectInstance] = [],
         context: RenderContext,
         atFrame: Int
     ) throws -> RenderGraph {
@@ -124,6 +126,9 @@ final class MetalEffectRenderer {
         if useMetalPackages {
             for packageEffect in packageEffects {
                 graph.appendPackageEffect(packageEffect)
+            }
+            for packageEffect in astraPackageEffects {
+                graph.appendAstraPackageEffect(packageEffect)
             }
         }
         return graph

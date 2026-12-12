@@ -139,6 +139,7 @@ final class TimelineFrameCompositor {
     private let packageService = try? EffectPackageService()
     private let packageCacheLock = NSLock()
     private var compiledPackages: [String: CompiledEffectPackage]?
+    private var migratedAstraPackages: [String: AstraCompiledEffectPackage] = [:]
     private var bundledPackagesForCache: [String: CompiledEffectPackage]?
     private let effectTemporalFrameCache = EffectPackageTemporalFrameCache()
     private let rasterLayerCache: NSCache<NSString, UIImage> = {
@@ -770,6 +771,7 @@ final class TimelineFrameCompositor {
     func reloadInstalledEffectPackages() {
         packageCacheLock.lock()
         compiledPackages = nil
+        migratedAstraPackages.removeAll()
         bundledPackagesForCache = nil
         packageCacheLock.unlock()
         Self.signatureLock.lock()
@@ -860,7 +862,7 @@ final class TimelineFrameCompositor {
         let output = try await effectRenderer.renderImageThrowing(
             image: sourceImage,
             effects: layer.effects ?? [],
-            packageEffects: packageEffects,
+            astraPackageEffects: packageEffects,
             atFrame: localFrame,
             textureQuality: textureQuality,
             requestedOutputBounds: sourceImage.extent
@@ -956,12 +958,12 @@ final class TimelineFrameCompositor {
         usePreviewProxies: Bool,
         session: EffectLayerRenderSession,
         allowTemporalFrames: Bool
-    ) async throws -> [PackageEffectNode] {
+    ) async throws -> [AstraEffectInstance] {
         let localFrame = max(frame - layer.startFrame, 0)
         let nodes = try packageEffectNodes(for: layer, atFrame: localFrame)
         guard !nodes.isEmpty else { return [] }
         let compositionFrameCount = TimelineEngine.timelineDurationFrames(for: composition)
-        var resolvedNodes: [PackageEffectNode] = []
+        var resolvedNodes: [AstraEffectInstance] = []
 
         for node in nodes {
             do {
@@ -1046,13 +1048,22 @@ final class TimelineFrameCompositor {
                 temporalProvider: temporalProvider,
                 layerProvider: layerProvider
             )
-            resolvedNodes.append(PackageEffectNode(
-                package: node.package,
-                parameterOverrides: node.parameterOverrides,
-                typedParameterOverrides: node.typedParameterOverrides,
-                renderPlan: plan,
-                resolvedInputs: resolved,
-                requestedOutputBounds: inputImage.extent,
+            let migrated = try migratedPackage(for: node.package)
+            var astraValues: [String: AstraEffectParameterValue] = [:]
+            for (key, value) in node.typedParameterOverrides {
+                guard let definition = node.package.manifest.typedParameters?.first(where: { $0.key == key }),
+                      let kind = AstraEffectParameterKind(rawValue: definition.type.rawValue),
+                      let converted = AstraEffectLegacyMigrator.convert(value, to: kind) else { continue }
+                astraValues[key] = converted
+            }
+            for (key, value) in node.parameterOverrides where astraValues[key] == nil {
+                astraValues[key] = .float(value)
+            }
+            resolvedNodes.append(AstraEffectInstance(
+                package: migrated,
+                parameterOverrides: astraValues,
+                temporalFrames: resolved.temporalFrames,
+                layerInputs: resolved.layerInputs,
                 frame: frame,
                 compositionFrameCount: compositionFrameCount
             ))
@@ -1061,6 +1072,25 @@ final class TimelineFrameCompositor {
             }
         }
         return resolvedNodes
+    }
+
+
+    private func migratedPackage(for package: CompiledEffectPackage) throws -> AstraCompiledEffectPackage {
+        packageCacheLock.lock()
+        if let cached = migratedAstraPackages[package.manifest.id] {
+            packageCacheLock.unlock()
+            return cached
+        }
+        packageCacheLock.unlock()
+        let migrated = try AstraEffectLegacyMigrator.compile(package)
+        packageCacheLock.lock()
+        if let cached = migratedAstraPackages[package.manifest.id] {
+            packageCacheLock.unlock()
+            return cached
+        }
+        migratedAstraPackages[package.manifest.id] = migrated
+        packageCacheLock.unlock()
+        return migrated
     }
 
     private func packageEffectNodes(for layer: TimelineLayer, atFrame frame: Int) throws -> [PackageEffectNode] {
