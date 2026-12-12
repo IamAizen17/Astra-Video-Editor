@@ -1999,7 +1999,9 @@ struct EffectsPanel: View {
             case .group, .button:
                 EmptyView()
             }
-            if parameter.animatable == true, let legacyDefinition {
+            if parameter.animatable != false,
+               parameter.type != .layer,
+               let legacyDefinition {
                 let isKeyframed = effect.keyframes?.contains {
                     $0.property == parameter.key && $0.frame == localFrame
                 } ?? false
