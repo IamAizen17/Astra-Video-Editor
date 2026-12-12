@@ -548,7 +548,7 @@ private struct AstraRotationDial: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let diameter = min(geometry.size.width, geometry.size.height, 170)
+            let diameter = min(min(geometry.size.width, geometry.size.height), 170)
             let angle = value * .pi / 180
             ZStack {
                 Circle().fill(AstraTheme.surface)
