@@ -1,4 +1,6 @@
-# Astra Video Editor Task Plan 
+# Astra Video Editor Task Plan
+
+> Historical task entries may mention `.aetherpjf` and password-encrypted packages. Those refer to retired, unshipped implementation and are not supported by the current Astra runtime.
 
 ## System rebrand (2026-12-11)
 - [x] Rename app, test, effects resource directories, Swift symbols, XcodeGen targets/scheme, bundle display name and bundle identifier to Astra.

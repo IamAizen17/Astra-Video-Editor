@@ -32,7 +32,7 @@ open AstraEditor.xcodeproj
 ## GitHub Actions
 - **Test Run** validates the project specification, generates the Xcode project and runs simulator tests.
 - **Build iOS IPA** generates the Xcode project, archives the iOS app and packages an unsigned IPA.
-- Add `[build-ipa]` to a commit message on `test-flight` to trigger IPA packaging, or run the workflow manually from GitHub Actions.
+- Add `[build-ipa]` to a commit message on `rebranding` to trigger IPA packaging, or run the workflow manually from GitHub Actions.
 
 Unsigned IPAs are not TestFlight-ready and require signing for installation.
 
