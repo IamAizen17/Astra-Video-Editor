@@ -102,8 +102,9 @@ struct ProjectRepository {
     }
 
     func exportMediaFiles(for project: EditorProject) throws -> [ProjectPackageMedia] {
-        try project.media.map { asset in
-            ProjectPackageMedia(relativePath: asset.relativePath, sourceURL: try mediaURL(for: asset, projectID: project.id))
+        try project.media.compactMap { asset in
+            guard !asset.relativePath.isEmpty else { return nil }
+            return ProjectPackageMedia(relativePath: asset.relativePath, sourceURL: try mediaURL(for: asset, projectID: project.id))
         }
     }
 
