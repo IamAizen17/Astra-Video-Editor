@@ -76,6 +76,14 @@ struct AEPProjectDecoder {
         let effectDefinitionChunks = chunks.filter { $0.isContainer && $0.listType == "parT" }
         let effectDefinitions = effectDefinitionChunks.map { decodeEffectDefinition($0, container: container) }
         let effectInstanceGroups = chunks.filter { $0.isContainer && ["EfdG", "EfDf"].contains($0.listType ?? "") }.count
+        var textDocuments: [AEPTextDocumentSummary] = []
+        for textChunk in chunks.filter({ $0.isContainer && $0.listType == "btdk" }) {
+            do {
+                textDocuments.append(try AEPTextDocumentDecoder.decode(container.payload(of: textChunk), chunkIndex: textChunk.index))
+            } catch {
+                diagnostics.append("Text document at offset \(textChunk.headerOffset) was retained as opaque data but not decoded: \(error.localizedDescription)")
+            }
+        }
         let markerCount = chunks.filter { chunk in
             if ["mrst", "mrky", "Nmrd"].contains(chunk.identifier) { return true }
             guard chunk.identifier == "tdmn" else { return false }
@@ -118,6 +126,7 @@ struct AEPProjectDecoder {
             listCount: listCount,
             items: decodedItems,
             effectDefinitions: effectDefinitions,
+            textDocuments: textDocuments,
             effectDefinitionCount: effectDefinitions.count,
             effectInstanceGroupCount: effectInstanceGroups,
             markerRecordCount: markerCount,
