@@ -250,13 +250,17 @@ struct AstraTrackpad: View {
                                 let sensitivity = fineMode ? 0.1 : 1.0
                                 let width = max(size.width - 18, 1)
                                 let height = max(size.height - 18, 1)
-                                let xDelta = Double(gesture.translation.width / width) * (xRange.upperBound - xRange.lowerBound) * sensitivity
-                                let yDelta = Double(gesture.translation.height / height) * (yRange.upperBound - yRange.lowerBound) * sensitivity
+                                let adjustedTranslation = CGSize(
+                                    width: gesture.translation.width * CGFloat(sensitivity),
+                                    height: gesture.translation.height * CGFloat(sensitivity)
+                                )
+                                let xDelta = Double(adjustedTranslation.width / width) * (xRange.upperBound - xRange.lowerBound)
+                                let yDelta = Double(adjustedTranslation.height / height) * (yRange.upperBound - yRange.lowerBound)
                                 x = min(max(dragStartX + xDelta, xRange.lowerBound), xRange.upperBound)
                                 y = min(max(dragStartY - yDelta, yRange.lowerBound), yRange.upperBound)
                                 dragOffset = CGSize(
-                                    width: min(max(gesture.translation.width, -width / 2), width / 2),
-                                    height: min(max(gesture.translation.height, -height / 2), height / 2)
+                                    width: min(max(adjustedTranslation.width, -width / 2), width / 2),
+                                    height: min(max(adjustedTranslation.height, -height / 2), height / 2)
                                 )
                             }
                             .onEnded { _ in

@@ -70,6 +70,7 @@ struct LayerTransformPanel: View {
         self.onApply = onApply
         _transform = State(initialValue: transform)
         _keyframes = State(initialValue: keyframes)
+        _scaleLinked = State(initialValue: abs(transform.scaleX - transform.scaleY) < 0.0001)
     }
 
     private let tabs = [
@@ -165,7 +166,10 @@ struct LayerTransformPanel: View {
                 .disabled(TimelineTransformClipboard.properties[activeProperty ?? ""] == nil)
             Button("Copy All Transform") { TimelineTransformClipboard.transform = transform }
             Button("Paste All Transform") {
-                if let copied = TimelineTransformClipboard.transform { transform = copied }
+                if let copied = TimelineTransformClipboard.transform {
+                    transform = copied
+                    scaleLinked = abs(copied.scaleX - copied.scaleY) < 0.0001
+                }
             }
             .disabled(TimelineTransformClipboard.transform == nil)
             if selectedTab == "scale" {
@@ -437,7 +441,12 @@ struct LayerTransformPanel: View {
         switch property {
         case "position": if values.count > 1 { transform.positionX = values[0]; transform.positionY = values[1] }
         case "rotation": if let value = values.first { transform.rotation = value }
-        case "scale": if values.count > 1 { transform.scaleX = values[0]; transform.scaleY = values[1] }
+        case "scale":
+            if values.count > 1 {
+                transform.scaleX = values[0]
+                transform.scaleY = values[1]
+                scaleLinked = abs(values[0] - values[1]) < 0.0001
+            }
         case "skew": if values.count > 1 { transform.skewX = values[0]; transform.skewY = values[1] }
         case "anchor": if values.count > 1 { transform.anchorX = values[0]; transform.anchorY = values[1] }
         default: break
@@ -525,7 +534,12 @@ struct LayerTransformPanel: View {
         switch property {
         case "position": if values.count > 1 { transform.positionX = values[0]; transform.positionY = values[1] }
         case "rotation": if let value = values.first { transform.rotation = value }
-        case "scale": if values.count > 1 { transform.scaleX = values[0]; transform.scaleY = values[1] }
+        case "scale":
+            if values.count > 1 {
+                transform.scaleX = values[0]
+                transform.scaleY = values[1]
+                scaleLinked = abs(values[0] - values[1]) < 0.0001
+            }
         case "anchor": if values.count > 1 { transform.anchorX = values[0]; transform.anchorY = values[1] }
         case "skew": if values.count > 1 { transform.skewX = values[0]; transform.skewY = values[1] }
         default: break
