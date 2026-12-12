@@ -2140,14 +2140,13 @@ final class TimelineFrameCompositor {
             }
         }
 
-        // Anchor coordinates place the layer's center in normalized composition
-        // space. Position is an offset from that placement; Y is inverted because
-        // the editor's transform coordinates use a top-left origin while CIImage
-        // uses a bottom-left origin.
+        // Anchor coordinates place the layer center in composition space.
+        // Position offsets use the same composition-space axis convention as
+        // the compositor's CIImage output coordinates.
         let sourceCenterX = drawRect.midX * renderScale
         let sourceCenterY = drawRect.midY * renderScale
         let positionX = (canvas.width * CGFloat(transform.anchorX) + CGFloat(transform.positionX)) * renderScale
-        let positionY = (canvas.height * (1 - CGFloat(transform.anchorY)) - CGFloat(transform.positionY)) * renderScale
+        let positionY = (canvas.height * CGFloat(transform.anchorY) + CGFloat(transform.positionY)) * renderScale
         let radians = CGFloat(transform.rotation * .pi / 180)
         let skewX = tan(CGFloat(transform.skewX * .pi / 180))
         let skewY = tan(CGFloat(transform.skewY * .pi / 180))
