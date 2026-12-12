@@ -115,6 +115,36 @@ final class AEPParserTests: XCTestCase {
         XCTAssertFalse(container.diagnostics.isEmpty)
     }
 
+    func testDecodesSpatialKeyframeAndRetainsUnverifiedSlots() throws {
+        var keyframe = Data(repeating: 0, count: 128)
+        writeInt32BE(123, to: &keyframe, at: 0)
+        keyframe[4] = 2
+        keyframe[5] = 2
+        keyframe[7] = 7
+        let slots: [Double] = [999, 42, 1, 0.5, 2, 0.5, 10, 20, 30, 4, 5, 6, 7, 8, 9]
+        for (index, value) in slots.enumerated() { writeDoubleBE(value, to: &keyframe, at: 8 + index * 8) }
+        let keyframes = makeList("list", makeChunk("lhd3", makeKeyframeHeader(count: 1, itemSize: 128))
+            + makeChunk("ldat", keyframe))
+        let property = makeList("tdgp", makeChunk("tdmn", fixedCString("ADBE Position", length: 40))
+            + makeList("tdbs", keyframes))
+        let layer = makeList("Layr", makeChunk("ldta", makeLayerData(id: 11, sourceID: 0, type: 0)) + property)
+        let item = makeList("Item", makeChunk("idta", makeIDTA(type: 4, id: 12))
+            + makeChunk("cdta", makeCompositionData()) + layer)
+
+        let snapshot = try AEPParser.parse(makeAEP(body: item))
+        let frame = try XCTUnwrap(snapshot.items.first?.layers.first?.properties.first?.children.first?.keyframes.first)
+        XCTAssertEqual(frame.layout, "spatial3")
+        XCTAssertEqual(frame.flag7, 7)
+        XCTAssertEqual(frame.timeTicks, 123)
+        XCTAssertEqual(frame.values, [10, 20, 30])
+        XCTAssertEqual(frame.spatialSlot0 ?? 0, 999, accuracy: 0.0001)
+        XCTAssertEqual(frame.spatialDistanceToNext ?? 0, 42, accuracy: 0.0001)
+        XCTAssertEqual(frame.inTangent, [4, 5, 6])
+        XCTAssertEqual(frame.outTangent, [7, 8, 9])
+        XCTAssertEqual(frame.influenceValuesValid, true)
+        XCTAssertTrue(frame.layoutStatus.contains("unverified"))
+    }
+
     func testDecodesOpaqueTextDocumentWithoutExecutingIt() throws {
         let postScript = Data("/0 << /1 << /0 [ << /0 << /0 << /0 (Helvetica) >> >> >> ] >> >> /1 << /1 [ << /0 << /0 (Line1\\nLine2) >> >> ] >>".utf8)
         let textList = makeList("btdk", postScript)
