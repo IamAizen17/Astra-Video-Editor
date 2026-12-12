@@ -10,10 +10,10 @@ private struct AspectPreset: Identifiable {
 struct NewProjectPanel: View {
     @EnvironmentObject private var store: ProjectStore
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("aether.defaults.aspect") private var defaultAspect = "1:1"
-    @AppStorage("aether.defaults.resolution") private var defaultResolution = "1080p"
-    @AppStorage("aether.defaults.fps") private var defaultFPS = 30
-    @AppStorage("aether.defaults.background") private var defaultBackground = "#080B0C"
+    @AppStorage("astra.defaults.aspect") private var defaultAspect = "1:1"
+    @AppStorage("astra.defaults.resolution") private var defaultResolution = "1080p"
+    @AppStorage("astra.defaults.fps") private var defaultFPS = 30
+    @AppStorage("astra.defaults.background") private var defaultBackground = "#080B0C"
 
     let onCreated: (EditorProject) -> Void
     @State private var name = ""
