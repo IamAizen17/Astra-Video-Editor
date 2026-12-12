@@ -2042,11 +2042,10 @@ struct EffectsPanel: View {
     }
 
     private func normalizedEffectControlPoint(_ x: Double, _ y: Double) -> CGPoint {
-        func normalize(_ value: Double) -> Double {
-            let normalized = value < 0 ? (value + 1) * 0.5 : value
-            return min(max(normalized, 0), 1)
-        }
-        return CGPoint(x: min(max((x + 1) * 0.5, 0), 1), y: 1 - min(max((y + 1) * 0.5, 0), 1))
+        CGPoint(
+            x: min(max((x + 1) * 0.5, 0), 1),
+            y: 1 - min(max((y + 1) * 0.5, 0), 1)
+        )
     }
 
     private func openAstraPackageGraphEditor(
@@ -3196,9 +3195,9 @@ private struct EffectParameterControl: View {
             .frame(height: 25)
 
             HStack {
-                Text("\(String(format: "%.(valuePrecision)f", parameter.range.lowerBound))\(parameter.suffix)")
+                Text("\(String(format: "%.\(valuePrecision)f", parameter.range.lowerBound))\(parameter.suffix)")
                 Spacer()
-                Text("\(String(format: "%.(valuePrecision)f", parameter.range.upperBound))\(parameter.suffix)")
+                Text("\(String(format: "%.\(valuePrecision)f", parameter.range.upperBound))\(parameter.suffix)")
             }
             .font(.system(size: 8, weight: .medium, design: .monospaced))
             .foregroundStyle(AstraTheme.subtleText)
