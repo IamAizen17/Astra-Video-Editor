@@ -149,7 +149,8 @@ struct MediaImporter {
         case .video:
             do {
                 let asset = AVURLAsset(url: url)
-                guard let track = try await asset.loadTracks(withMediaType: .video).first else { return (nil, nil) }
+                let tracks = try await asset.loadTracks(withMediaType: .video)
+                guard let track = tracks.first else { return (nil, nil) }
                 let naturalSize = try await track.load(.naturalSize)
                 let preferredTransform = try await track.load(.preferredTransform)
                 let transformed = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
