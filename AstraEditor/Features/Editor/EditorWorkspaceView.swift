@@ -707,6 +707,9 @@ struct EditorWorkspaceView: View {
              )
          }
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
+        .onChange(of: project) { updatedProject in
+            store.save(updatedProject)
+        }
         .onChange(of: project.media) { media in
             handleMediaChange(media)
             refreshAudioMix()
@@ -968,7 +971,16 @@ struct EditorWorkspaceView: View {
 
     private func handleScenePhase(_ phase: ScenePhase) {
         if phase == .background {
-            Task { await store.flushPendingSaves(project) }
+            let backgroundTaskID = UIApplication.shared.beginBackgroundTask(
+                withName: "AstraProjectAutosave",
+                expirationHandler: nil
+            )
+            Task { @MainActor in
+                await store.flushPendingSaves(project)
+                if backgroundTaskID != .invalid {
+                    UIApplication.shared.endBackgroundTask(backgroundTaskID)
+                }
+            }
             playbackDriver.pause()
             compositionPreviewPump.cancelAll()
             frameCompositor.cancelActiveRender()
