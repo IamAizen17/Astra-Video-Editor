@@ -42,7 +42,7 @@ The original input buffer remains attached to the parsed snapshot. Unknown recor
 | `Layr` / `ldta` | Layer ID, name, type code, source ID, parent ID, flags, label index and rational timing | Layer records are decoded only from `Layr`; `SLay`, `CLay` and `DLay` are not treated as layer rows |
 | `tdgp` / `tdbs` | Recursive property-group/leaf tree, match names and tagged display names | Unknown property records remain identified by chunk index |
 | `cdat` | Raw bytes plus raw u32 word candidates for short payloads and double candidates for 8, 24, 40 and 72-byte layouts | 8/40-byte layouts expose the first double; 24/72-byte layouts expose the first three doubles. Remaining fields stay raw; this is not a complete semantic type mapping |
-| `list` / `lhd3` / `ldat` | Count/size-validated keyframe lists; signed ticks; interpolation codes; 48-byte scalar and 128-byte vector/spatial candidates | 16-byte and other layouts remain unresolved but raw bytes are retained |
+| `list` / `lhd3` / `ldat` | Count/size-validated keyframe lists; signed ticks; interpolation codes; 48-byte scalar and 128-byte vector/spatial candidates; spatial slot 0, distance-to-next and tangent fields are retained with explicit confidence labels | 16-byte and other layouts remain unresolved but raw bytes are retained |
 | `parT` | Declared parameter count, match name, parameter type code/name, parameter name, observed numeric fields and raw 148-byte `pard` records | Parameter fields are forensic hypotheses; unknown fields remain raw |
 | `EfdG`, `EfDf` | Effect-instance group counts | Full layer effect-instance association and conversion are not yet implemented |
 | Marker records | Marker-related record counts and `ADBE Marker` match-name detection | Marker timing/name/value conversion remains incomplete |
@@ -64,7 +64,7 @@ The 128-byte keyframe decoder distinguishes the observed vector and spatial layo
 
 ## Validation
 
-The native parser has eleven synthetic regression tests covering:
+The native parser has twelve synthetic regression tests covering:
 
 1. RIFX header, nested chunk tree, unknown payload offsets and trailing bytes.
 2. Composition and layer reconstruction, little-endian `iide`, frame rate and timing.
