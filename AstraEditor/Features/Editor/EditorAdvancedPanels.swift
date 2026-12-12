@@ -318,6 +318,9 @@ struct CompositionExportPanel: View {
     @State private var availableStorageBytes: Int64?
     @State private var isCheckingStorage = true
     @State private var estimatedOutputBytes: Int64 = 0
+    @AppStorage("astra.export.autoSaveToPhotos") private var autoSaveRendersToPhotos = true
+    @State private var savingQueueJobIDs: Set<UUID> = []
+    @State private var queuePhotoSaveMessages: [UUID: String] = [:]
 
     private let resolutions = ["Original", "480p", "720p", "1080p", "1440p", "2160p"]
     private let qualities = ["Low", "Medium", "High", "Ultra"]
@@ -522,6 +525,12 @@ struct CompositionExportPanel: View {
                                     .foregroundStyle(Color.red)
                                     .lineLimit(2)
                             }
+                            if let message = queuePhotoSaveMessages[job.id] {
+                                Text(message)
+                                    .font(.system(size: 8))
+                                    .foregroundStyle(AstraTheme.secondaryText)
+                                    .lineLimit(2)
+                            }
                         }
                         Spacer(minLength: 4)
                         if job.state == .queued {
@@ -549,6 +558,12 @@ struct CompositionExportPanel: View {
                                 Image(systemName: "square.and.arrow.up").font(.system(size: 12))
                             }
                             .accessibilityLabel("Share rendered video")
+                            Button { saveQueueVideo(job) } label: {
+                                Image(systemName: savingQueueJobIDs.contains(job.id) ? "hourglass" : "photo.badge.plus")
+                                    .font(.system(size: 12))
+                            }
+                            .disabled(savingQueueJobIDs.contains(job.id))
+                            .accessibilityLabel("Save queued render to Photos")
                             Button { queueService.remove(job.id) } label: {
                                 Image(systemName: "xmark").font(.system(size: 9))
                             }
@@ -854,14 +869,25 @@ struct CompositionExportPanel: View {
             .appendingPathComponent("Astra-\(UUID().uuidString).mp4")
         Task {
             do {
-                exportedURL = try await service.export(
+                let completedURL = try await service.export(
                     project: project,
                     compositionID: composition.id,
                     repository: repository,
                     outputURL: url,
                     settings: settings
                 )
-                AppFeedbackCenter.shared.presentSuccess("Render complete", "\\(project.name) was rendered successfully.")
+                exportedURL = completedURL
+                if autoSaveRendersToPhotos {
+                    isSaving = true
+                    do {
+                        try await VideoPhotoLibraryService.saveVideo(at: completedURL)
+                        saveMessage = "Automatically saved to Photos."
+                    } catch {
+                        saveMessage = "Render completed, but automatic Photos save failed: \(error.localizedDescription)"
+                    }
+                    isSaving = false
+                }
+                AppFeedbackCenter.shared.presentSuccess("Render complete", "\(project.name) was rendered successfully.")
             } catch {
                 errorMessage = error.localizedDescription
                 AppFeedbackCenter.shared.presentError("Render failed", error.localizedDescription)
@@ -870,22 +896,29 @@ struct CompositionExportPanel: View {
     }
 
     private func saveToPhotos(_ url: URL) {
+        guard !isSaving else { return }
         isSaving = true
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized else {
-                DispatchQueue.main.async {
-                    isSaving = false
-                    saveMessage = "Photo library access was not granted."
-                }
-                return
+        Task {
+            defer { isSaving = false }
+            do {
+                try await VideoPhotoLibraryService.saveVideo(at: url)
+                saveMessage = "Saved to Photos."
+            } catch {
+                saveMessage = error.localizedDescription
             }
-            PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
-            } completionHandler: { success, error in
-                DispatchQueue.main.async {
-                    isSaving = false
-                    saveMessage = success ? "Saved to Photos." : (error?.localizedDescription ?? "Could not save the video.")
-                }
+        }
+    }
+
+    private func saveQueueVideo(_ job: RenderQueueJob) {
+        guard !savingQueueJobIDs.contains(job.id) else { return }
+        savingQueueJobIDs.insert(job.id)
+        Task {
+            defer { savingQueueJobIDs.remove(job.id) }
+            do {
+                try await VideoPhotoLibraryService.saveVideo(at: job.outputURL)
+                queuePhotoSaveMessages[job.id] = "Saved to Photos."
+            } catch {
+                queuePhotoSaveMessages[job.id] = error.localizedDescription
             }
         }
     }
