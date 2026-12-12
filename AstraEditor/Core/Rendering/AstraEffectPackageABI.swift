@@ -257,6 +257,13 @@ struct AstraEffectParameterDefinition: Codable, Equatable, Identifiable {
     }
 }
 
+struct AstraEffectLayerInput: Codable, Equatable, Identifiable {
+    let key: String
+    let title: String
+    let required: Bool
+    var id: String { key }
+}
+
 struct AstraEffectPackageManifest: Codable, Equatable {
     static let schemaVersion = 1
     static let shaderContractVersion = 1
@@ -276,6 +283,50 @@ struct AstraEffectPackageManifest: Codable, Equatable {
     let temporal: AstraEffectTemporalContract?
     let parameters: [AstraEffectParameterDefinition]
     let lookTools: [AstraEffectLookTool]?
+    let inputPadding: Int?
+    let outputExpansion: Int?
+    let requiresFullFrame: Bool?
+    let layerInputs: [AstraEffectLayerInput]?
+
+    init(
+        schemaVersion: Int,
+        shaderContractVersion: Int,
+        packageKind: AstraEffectPackageKind,
+        id: String,
+        name: String,
+        category: String,
+        version: String,
+        description: String,
+        shaderFile: String?,
+        previewFile: String?,
+        passes: [AstraEffectRenderPass],
+        temporal: AstraEffectTemporalContract?,
+        parameters: [AstraEffectParameterDefinition],
+        lookTools: [AstraEffectLookTool]?,
+        inputPadding: Int? = nil,
+        outputExpansion: Int? = nil,
+        requiresFullFrame: Bool? = nil,
+        layerInputs: [AstraEffectLayerInput]? = nil
+    ) {
+        self.schemaVersion = schemaVersion
+        self.shaderContractVersion = shaderContractVersion
+        self.packageKind = packageKind
+        self.id = id
+        self.name = name
+        self.category = category
+        self.version = version
+        self.description = description
+        self.shaderFile = shaderFile
+        self.previewFile = previewFile
+        self.passes = passes
+        self.temporal = temporal
+        self.parameters = parameters
+        self.lookTools = lookTools
+        self.inputPadding = inputPadding
+        self.outputExpansion = outputExpansion
+        self.requiresFullFrame = requiresFullFrame
+        self.layerInputs = layerInputs
+    }
 
     func validate() throws {
         guard schemaVersion == Self.schemaVersion else {
@@ -289,6 +340,16 @@ struct AstraEffectPackageManifest: Codable, Equatable {
               !category.isEmpty, category.count <= 48,
               !version.isEmpty, version.count <= 32, description.count <= 500 else {
             throw EffectPackageError.invalidPackage("Package identity or resource metadata is invalid.")
+        }
+        guard (inputPadding ?? 0) >= 0, (inputPadding ?? 0) <= 4096,
+              (outputExpansion ?? 0) >= 0, (outputExpansion ?? 0) <= 4096,
+              (layerInputs ?? []).count <= 8,
+              Set((layerInputs ?? []).map(\\.key)).count == (layerInputs ?? []).count,
+              (layerInputs ?? []).allSatisfy({
+                  $0.key.range(of: "^[A-Za-z][A-Za-z0-9_]{0,63}$", options: .regularExpression) != nil &&
+                  !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.title.count <= 80
+              }) else {
+            throw EffectPackageError.invalidPackage("Render bounds or layer input declarations are invalid.")
         }
         switch packageKind {
         case .effect:

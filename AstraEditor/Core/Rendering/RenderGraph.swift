@@ -7,6 +7,7 @@ struct RenderGraph {
     private enum Node {
         case operation(Operation)
         case package(PackageEffectNode)
+        case astraPackage(AstraEffectInstance)
     }
 
     private(set) var nodeCount = 0
@@ -38,6 +39,11 @@ struct RenderGraph {
         nodeCount += 1
     }
 
+    mutating func appendAstraPackageEffect(_ effect: AstraEffectInstance) {
+        nodes.append(.astraPackage(effect))
+        nodeCount += 1
+    }
+
     func execute(
         input: CIImage,
         context: RenderContext,
@@ -55,6 +61,7 @@ struct RenderGraph {
         input: CIImage,
         context: RenderContext,
         packageExecutor: MetalPackageEffectExecutor?,
+        astraPackageExecutor: AstraMetalPackageEffectExecutor? = nil,
         requestedOutputBounds: CGRect? = nil
     ) throws -> CIImage {
         var output = input
@@ -64,6 +71,15 @@ struct RenderGraph {
             case .operation(let operation):
                 output = operation(output, context)
                 index += 1
+            case .astraPackage:
+                guard let astraPackageExecutor else { throw MetalExecutionError.deviceUnavailable }
+                var batch: [AstraEffectInstance] = []
+                while index < nodes.count {
+                    guard case .astraPackage(let effect) = nodes[index] else { break }
+                    batch.append(effect)
+                    index += 1
+                }
+                output = try astraPackageExecutor.apply(output, packages: batch, context: context, requestedOutputBounds: requestedOutputBounds)
             case .package:
                 guard let packageExecutor else { throw MetalExecutionError.deviceUnavailable }
                 var batch: [PackageEffectNode] = []
@@ -87,6 +103,7 @@ struct RenderGraph {
         input: CIImage,
         context: RenderContext,
         packageExecutor: MetalPackageEffectExecutor,
+        astraPackageExecutor: AstraMetalPackageEffectExecutor? = nil,
         requestedOutputBounds: CGRect? = nil
     ) async throws -> CIImage {
         var output = input
@@ -96,6 +113,15 @@ struct RenderGraph {
             case .operation(let operation):
                 output = operation(output, context)
                 index += 1
+            case .astraPackage:
+                guard let astraPackageExecutor else { throw MetalExecutionError.deviceUnavailable }
+                var batch: [AstraEffectInstance] = []
+                while index < nodes.count {
+                    guard case .astraPackage(let effect) = nodes[index] else { break }
+                    batch.append(effect)
+                    index += 1
+                }
+                output = try await astraPackageExecutor.applyAsync(output, packages: batch, context: context, requestedOutputBounds: requestedOutputBounds)
             case .package:
                 var batch: [PackageEffectNode] = []
                 while index < nodes.count {
@@ -117,6 +143,7 @@ struct RenderGraph {
 
 final class AstraRenderEngine {
     private let packageExecutor = MetalPackageEffectExecutor()
+    private let astraPackageExecutor = AstraMetalPackageEffectExecutor()
 
     func render(
         input: CIImage,
@@ -142,6 +169,7 @@ final class AstraRenderEngine {
             input: input,
             context: context,
             packageExecutor: packageExecutor,
+            astraPackageExecutor: astraPackageExecutor,
             requestedOutputBounds: requestedOutputBounds
         )
     }
