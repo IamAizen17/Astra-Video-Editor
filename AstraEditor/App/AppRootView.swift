@@ -192,7 +192,10 @@ struct AppRootView: View {
     }
 
     private func presentNewProject() { showingNewProject = true }
-    private func openProject(_ project: EditorProject) { activeProject = project }
+    private func openProject(_ project: EditorProject) {
+        AppFeedbackCenter.shared.dismiss()
+        activeProject = project
+    }
 }
 
 private struct AIFeaturesView: View {
