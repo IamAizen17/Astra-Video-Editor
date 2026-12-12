@@ -67,11 +67,17 @@ The 128-byte keyframe decoder distinguishes the observed vector and spatial layo
 The native parser has twelve synthetic regression tests covering:
 
 1. RIFX header, nested chunk tree, unknown payload offsets and trailing bytes.
-2. Composition and layer reconstruction, little-endian `iide`, frame rate and timing.
-3. Property match names, tagged display names, negative keyframe ticks, vector values and raw keyframe preservation.
-4. Opaque `btdk` handling.
-5. Invalid signatures and oversized input.
-6. Truncated chunk handling.
+2. Composition/layer reconstruction, little-endian `iide`, frame rate and timing.
+3. Property match names, tagged display names, negative ticks, vector keyframes and raw record retention.
+4. Opaque `btdk` chunk handling without child traversal.
+5. Invalid signatures, oversized input and truncated chunk payloads.
+6. Spatial keyframe slots, tangent preservation and confidence annotations.
+7. PostScript-like text parsing, font extraction and escaped-string decoding.
+8. Effect parameter table decoding, type names and declared-count validation.
+9. Conservative `cdat` handling: raw 32-bit words are not mislabeled as doubles.
+10. Original unknown payload recovery from the retained source buffer.
+11. JSON report encoding without embedding the complete source AEP file.
+12. Iterative scanning of a synthetic 100,000-record flat chunk stream.
 
 The Foundation-only parser core was compiled and tested with Swift 6.2.1 on Linux using a temporary Swift Package test harness. This is not a substitute for the repository's XcodeGen/iOS Simulator build.
 
@@ -80,7 +86,7 @@ The Foundation-only parser core was compiled and tested with Swift 6.2.1 on Linu
 - AEPX/XML project parsing.
 - Full footage path, proxy and external dependency resolution.
 - Complete effect-instance association and conversion; parameter field semantics beyond observed offsets.
-- Text-document/PostScript parsing, fonts and text style conversion.
+- Full text-engine parity, remaining character-style keys, advanced font metadata and text animator semantics.
 - Marker value conversion.
 - Masks, mattes, blend-mode names, time stretch, solo/lock/shy and all layer switches.
 - Expressions and plugin execution (intentionally not executed).
