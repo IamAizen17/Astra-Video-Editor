@@ -51,6 +51,25 @@ final class ProjectModelTests: XCTestCase {
     }
 
     @MainActor
+    func testRemovingMissingMediaPlaceholderDoesNotReportCleanupFailure() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraPlaceholderTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let repository = ProjectRepository(rootDirectory: root)
+        let store = ProjectStore(repository: repository)
+        var project = EditorProject.make(name: "Missing Media")
+        let placeholder = MediaAsset(originalName: "Missing.mov", relativePath: "", kind: .video)
+        project.media = [placeholder]
+        try repository.save(project)
+        store.refresh()
+
+        let updated = store.removeMedia(placeholder, from: project)
+        XCTAssertTrue(updated.media.isEmpty)
+        XCTAssertNil(store.lastError)
+    }
+
+    @MainActor
     func testProjectAutosaveFlushPersistsLatestSnapshot() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AstraAutosaveTests-\(UUID().uuidString)", isDirectory: true)
