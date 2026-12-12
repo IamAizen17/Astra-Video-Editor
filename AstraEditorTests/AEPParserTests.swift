@@ -153,6 +153,29 @@ final class AEPParserTests: XCTestCase {
         XCTAssertTrue(frame.layoutStatus.contains("tail bytes unresolved"))
     }
 
+    func testDecodesLayerQualityFlagsAndUnresolvedWords() throws {
+        var layerData = makeLayerData(id: 71, sourceID: 0, type: 3)
+        writeUInt16BE(2, to: &layerData, at: 4)
+        writeUInt32BE(0x200 | 0x8 | 0x4000 | 0x100, to: &layerData, at: 36)
+        writeUInt32BE(7, to: &layerData, at: 96)
+        writeUInt32BE(1234, to: &layerData, at: 8)
+        let ascii = Data("LayerTag".utf8)
+        layerData.replaceSubrange(64..<(64 + ascii.count), with: ascii)
+        let layer = makeList("Layr", makeChunk("ldta", layerData))
+        let item = makeList("Item", makeChunk("idta", makeIDTA(type: 4, id: 72))
+            + makeChunk("cdta", makeCompositionData()) + layer)
+        let snapshot = try AEPParser.parse(makeAEP(body: item))
+        let decoded = try XCTUnwrap(snapshot.items.first?.layers.first)
+        XCTAssertEqual(decoded.qualityCode, 2)
+        XCTAssertEqual(decoded.blendModeCode, 7)
+        XCTAssertEqual(decoded.adjustmentLayer, true)
+        XCTAssertTrue(decoded.flagInterpretations.contains { $0.name == "motionBlur" })
+        XCTAssertTrue(decoded.flagInterpretations.contains { $0.name == "adjustmentLayer" })
+        XCTAssertEqual(decoded.unmappedFlagBits, 0x100)
+        XCTAssertEqual(decoded.unresolvedWords["w8"], 1234)
+        XCTAssertEqual(decoded.layerASCII64, "LayerTag")
+    }
+
     func testDecodesFootageSourceDimensions() throws {
         var sourceSpec = Data(repeating: 0, count: 222)
         writeUInt32BE(1_920, to: &sourceSpec, at: 32)
