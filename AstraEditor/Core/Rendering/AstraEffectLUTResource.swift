@@ -127,6 +127,7 @@ struct AstraCubeLUT {
             texture.replace(
                 region: MTLRegionMake3D(0, 0, 0, size, size, size),
                 mipmapLevel: 0,
+                slice: 0,
                 withBytes: baseAddress,
                 bytesPerRow: size * 8,
                 bytesPerImage: size * size * 8
