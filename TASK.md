@@ -3,7 +3,7 @@
 ## System rebrand (2026-12-11)
 - [x] Rename app, test, effects resource directories, Swift symbols, XcodeGen targets/scheme, bundle display name and bundle identifier to Astra.
 - [x] Update app-facing copy, settings labels, repository links, docs and CI artifact/workflow names.
-- [x] Preserve legacy `.aetherpjf` project import and legacy UserDefaults migration; retain stable effect package extension and Metal entry-point ABI for compatibility.
+- [x] Remove unshipped Aether project-package compatibility, old AES-GCM password import, unwrapped-manifest migration and non-preview Aether preference migration. Keep preview preference migration plus renderer/effect/timeline compatibility required by current preview, rendering and export pipelines.
 - [x] Keep the existing AppIcon asset catalog unchanged; do not add the supplied new icon yet.
 - [ ] Run XcodeGen validation, iOS simulator build and unit tests on GitHub Actions; inspect failures and fix regressions.
 

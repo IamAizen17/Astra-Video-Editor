@@ -14,7 +14,8 @@ final class ProjectModelTests: XCTestCase {
         let project = EditorProject.make(name: "Encoded")
         let data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [])
         XCTAssertFalse(data.isEmpty)
-        XCTAssertEqual(data[9], 2)
+        XCTAssertEqual(data.prefix(8), Data("ASTRAPJF".utf8))
+        XCTAssertEqual(data[8], 1)
         let decoded = try ProjectPackageService.decode(data)
         XCTAssertEqual(decoded.project.name, "Encoded")
         XCTAssertTrue(decoded.mediaFiles.isEmpty)
@@ -27,14 +28,15 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertThrowsError(try ProjectPackageService.decode(data))
     }
 
-    func testLegacyProjectPackageRequiresPasswordOnlyForVersionOne() throws {
-        let legacyHeader = Data("AETHERPJF".utf8) + Data([1])
-        XCTAssertTrue(ProjectPackageService.requiresLegacyPassword(legacyHeader))
-        XCTAssertThrowsError(try ProjectPackageService.decode(legacyHeader)) { error in
-            XCTAssertEqual(error as? ProjectPackageError, .legacyPasswordRequired)
-        }
-        let currentHeader = Data("AETHERPJF".utf8) + Data([2])
-        XCTAssertFalse(ProjectPackageService.requiresLegacyPassword(currentHeader))
+    func testAstraProjectPackageUsesAstraMagicAndRejectsAetherPackages() throws {
+        let project = EditorProject.make(name: "Astra")
+        let data = try ProjectPackageService.encode(project: project, includeMedia: false, mediaFiles: [])
+        XCTAssertEqual(data.prefix(8), Data("ASTRAPJF".utf8))
+        XCTAssertEqual(data[8], 1)
+        XCTAssertEqual(try ProjectPackageService.decode(data).project.name, "Astra")
+
+        XCTAssertThrowsError(try ProjectPackageService.decode(Data("AETHERPJF".utf8) + Data([1])))
+        XCTAssertThrowsError(try ProjectPackageService.decode(Data("AETHERPJF".utf8) + Data([2])))
     }
 
     func testEffectPreviewSourceSettingRoundTripsAndDefaultsForLegacyProjects() throws {
@@ -261,18 +263,13 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertEqual(decoded.labelColor, "Blue")
     }
 
-    func testLegacyMediaAssetDefaultsToGreenLabel() throws {
+    func testMediaAssetRequiresCurrentLabelColorField() throws {
         let asset = MediaAsset(originalName: "clip.mov", relativePath: "Media/clip.mov", kind: .video)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(asset)
-        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let encoded = try JSONEncoder().encode(asset)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         object.removeValue(forKey: "labelColor")
-        let legacyData = try JSONSerialization.data(withJSONObject: object)
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let decoded = try decoder.decode(MediaAsset.self, from: legacyData)
-        XCTAssertEqual(decoded.labelColor, "Green")
+        let incomplete = try JSONSerialization.data(withJSONObject: object)
+        XCTAssertThrowsError(try JSONDecoder().decode(MediaAsset.self, from: incomplete))
     }
 
     func testNewProjectUsesSquareCompositionDefaults() {
@@ -422,22 +419,21 @@ final class ProjectRepositoryTests: XCTestCase {
         XCTAssertNotNil(object["project"])
     }
 
-    func testLegacyProjectManifestMigratesOnLoad() throws {
+    func testUnwrappedProjectManifestIsQuarantinedInsteadOfMigrated() throws {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let project = EditorProject.make(name: "Legacy Project")
+        let project = EditorProject.make(name: "Unwrapped")
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        let legacyData = try encoder.encode(project)
-        let manifest = directory.appendingPathComponent("\(project.id.uuidString).json")
-        try legacyData.write(to: manifest)
+        let data = try encoder.encode(project)
+        try data.write(to: directory.appendingPathComponent("\(project.id.uuidString).json"))
+
         let result = try ProjectRepository(rootDirectory: directory).loadProjects()
-        XCTAssertEqual(result.projects.map(\.name), ["Legacy Project"])
-        XCTAssertTrue(result.warnings.isEmpty)
-        let migratedData = try Data(contentsOf: manifest)
-        let migratedObject = try XCTUnwrap(JSONSerialization.jsonObject(with: migratedData) as? [String: Any])
-        XCTAssertEqual(migratedObject["schemaVersion"] as? Int, 1)
-        XCTAssertNotNil(migratedObject["project"])
+        XCTAssertTrue(result.projects.isEmpty)
+        XCTAssertEqual(result.warnings.count, 1)
+        XCTAssertTrue(result.warnings[0].contains("Recovery"))
+        let recovery = directory.appendingPathComponent("Recovery", isDirectory: true)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: recovery.path).count, 1)
     }
 
     func testMediaPathCannotEscapeProjectDirectory() throws {

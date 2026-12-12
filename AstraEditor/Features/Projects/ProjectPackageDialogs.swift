@@ -43,27 +43,16 @@ struct ProjectPackageExportSheet: View {
 
 struct ProjectPackageImportSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let requiresLegacyPassword: Bool
-    let onImport: (String?) -> Void
-    @State private var legacyPassword = ""
+    let onImport: () -> Void
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Form {
-                if requiresLegacyPassword {
-                    Section("Legacy password-protected file") {
-                        SecureField("Original project password", text: $legacyPassword)
-                        Text("This file uses the previous encrypted format. Enter its original password to import it. Newly exported files no longer use password encryption.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    Section("Import project") {
-                        Label("Ready to import", systemImage: "checkmark.circle")
-                        Text("The app will decode and validate this Astra project file automatically. No password is required.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+                Section("Import Astra project") {
+                    Label("Ready to import", systemImage: "checkmark.circle")
+                    Text("Astra will validate the project package and copy its included media into your project library.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Import Project")
@@ -73,11 +62,10 @@ struct ProjectPackageImportSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(requiresLegacyPassword ? "Import Legacy File" : "Import") {
-                        onImport(requiresLegacyPassword ? legacyPassword : nil)
+                    Button("Import") {
+                        onImport()
                         dismiss()
                     }
-                    .disabled(requiresLegacyPassword && legacyPassword.count < 8)
                 }
             }
         }

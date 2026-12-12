@@ -68,7 +68,7 @@ struct AppRootView: View {
         .onChange(of: projectStore.projects.map(\.id)) { ids in
             selectedProjectIDs.formIntersection(Set(ids))
         }
-        .onAppear { migrateLegacyPreferences() }
+        .onAppear { migratePreviewPreferences() }
     }
 
     private var navigationDock: some View {
@@ -173,18 +173,15 @@ struct AppRootView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func migrateLegacyPreferences() {
+    private func migratePreviewPreferences() {
         let defaults = UserDefaults.standard
-        let keys = ["app.language", "theme", "theme.background", "theme.surface", "theme.elevated", "theme.accent", "defaults.aspect", "defaults.resolution", "defaults.fps", "defaults.background", "preview.cacheWhenIdle", "preview.diskCacheEnabled", "editing.showAllLayersWhenSelected"]
-        for suffix in keys {
-            let legacyKey = "aether.\(suffix)"
-            let currentKey = "astra.\(suffix)"
-            if defaults.object(forKey: currentKey) == nil, let value = defaults.object(forKey: legacyKey) {
-                defaults.set(value, forKey: currentKey)
+        for suffix in ["preview.cacheWhenIdle", "preview.diskCacheEnabled"] {
+            let sourceKey = "aether.\(suffix)"
+            let destinationKey = "astra.\(suffix)"
+            if defaults.object(forKey: destinationKey) == nil,
+               let value = defaults.object(forKey: sourceKey) {
+                defaults.set(value, forKey: destinationKey)
             }
-        }
-        if defaults.string(forKey: "astra.theme") == "Aether Default" {
-            defaults.set("Astra Default", forKey: "astra.theme")
         }
     }
 

@@ -120,8 +120,8 @@ final class ProjectStore: ObservableObject {
         }
     }
 
-    func importProject(data: Data, fileName: String, password: String? = nil) async {
-        guard fileName.lowercased().hasSuffix(".astrapjf") || fileName.lowercased().hasSuffix(".aetherpjf") else {
+    func importProject(data: Data, fileName: String) async {
+        guard fileName.lowercased().hasSuffix(".astrapjf") else {
             let extensionName = (fileName as NSString).pathExtension.lowercased()
             switch extensionName {
             case "aep":
@@ -129,13 +129,13 @@ final class ProjectStore: ObservableObject {
             case "xml":
                 lastError = "XML import needs a defined interchange profile and is not supported yet."
             default:
-                lastError = "Only Astra .astrapjf or legacy .aetherpjf project files can be imported currently."
+                lastError = "Only Astra .astrapjf project files can be imported."
             }
             return
         }
         do {
             let package = try await Task.detached(priority: .userInitiated) {
-                try ProjectPackageService.decode(data, password: password)
+                try ProjectPackageService.decode(data)
             }.value
             var project = package.project
             project.id = UUID()

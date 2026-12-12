@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 enum ProjectRepositoryError: LocalizedError {
     case invalidMediaPath
@@ -202,23 +201,13 @@ struct ProjectRepository {
                 continue
             }
             do {
-                let legacyProject = try decoder.decode(EditorProject.self, from: data)
-                projects.append(legacyProject)
-                do {
-                    try save(legacyProject)
-                } catch {
-                    warnings.append("Loaded \(url.lastPathComponent), but could not migrate it: \(error.localizedDescription)")
-                }
+                let recoveryDirectory = directory.appendingPathComponent("Recovery", isDirectory: true)
+                try fileManager.createDirectory(at: recoveryDirectory, withIntermediateDirectories: true)
+                let recoveryURL = recoveryDirectory.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
+                try fileManager.moveItem(at: url, to: recoveryURL)
+                warnings.append("Moved unreadable project manifest \(url.lastPathComponent) into Recovery.")
             } catch {
-                do {
-                    let recoveryDirectory = directory.appendingPathComponent("Recovery", isDirectory: true)
-                    try fileManager.createDirectory(at: recoveryDirectory, withIntermediateDirectories: true)
-                    let recoveryURL = recoveryDirectory.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
-                    try fileManager.moveItem(at: url, to: recoveryURL)
-                    warnings.append("Moved unreadable project manifest \(url.lastPathComponent) into Recovery.")
-                } catch {
-                    warnings.append("Could not recover \(url.lastPathComponent): \(error.localizedDescription)")
-                }
+                warnings.append("Could not recover \(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
         projects.sort { $0.modifiedAt > $1.modifiedAt }

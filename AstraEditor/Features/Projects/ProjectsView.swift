@@ -26,7 +26,6 @@ struct ProjectsView: View {
     @State private var showingPackageImport = false
     @State private var pendingImportData: Data?
     @State private var pendingImportFileName = ""
-    @State private var requiresLegacyPackagePassword = false
     @State private var packageActivity: String?
 
     private var visibleProjects: [EditorProject] {
@@ -150,8 +149,7 @@ struct ProjectsView: View {
             }
         }
         .fileImporter(isPresented: $showingAstraImporter, allowedContentTypes: [
-            UTType(filenameExtension: "astrapjf", conformingTo: .data) ?? .data,
-            UTType(filenameExtension: "aetherpjf", conformingTo: .data) ?? .data
+            UTType(filenameExtension: "astrapjf", conformingTo: .data) ?? .data
         ], allowsMultipleSelection: false) { result in
             handleProjectImport(result)
         }
@@ -196,12 +194,12 @@ struct ProjectsView: View {
             }
         }
         .sheet(isPresented: $showingPackageImport) {
-            ProjectPackageImportSheet(requiresLegacyPassword: requiresLegacyPackagePassword) { legacyPassword in
+            ProjectPackageImportSheet {
                 guard let data = pendingImportData else { return }
                 let fileName = pendingImportFileName
                 packageActivity = "Importing project…"
                 Task { @MainActor in
-                    await store.importProject(data: data, fileName: fileName, password: legacyPassword)
+                    await store.importProject(data: data, fileName: fileName)
                     pendingImportData = nil
                     pendingImportFileName = ""
                     packageActivity = nil
@@ -226,7 +224,6 @@ struct ProjectsView: View {
                     } else {
                         pendingImportData = data
                         pendingImportFileName = fileName
-                        requiresLegacyPackagePassword = ProjectPackageService.requiresLegacyPassword(data)
                         showingPackageImport = true
                     }
                 } catch {

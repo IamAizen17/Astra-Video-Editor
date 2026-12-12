@@ -3,7 +3,7 @@
 Read this file before every implementation task.
 
 ## Repository workflow
-- The long-lived development branch is `test-flight`; the only project PR targets `main`.
+- The long-lived development branch is `rebranding`; continue using the existing Astra redesign PR targeting `main`.
 - Keep all work on the existing branch and update the existing PR. Do not create branches or PRs unless the owner explicitly requests a restart.
 - Never reset, force-push, or rewrite `main`.
 - Do not merge the PR without explicit owner approval.
