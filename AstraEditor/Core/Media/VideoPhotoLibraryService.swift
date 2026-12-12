@@ -24,20 +24,22 @@ enum VideoPhotoLibraryService {
             throw VideoPhotoLibraryError.missingFile
         }
 
-        let authorization = await withCheckedContinuation { continuation in
+        let authorization: PHAuthorizationStatus = await withCheckedContinuation {
+            (continuation: CheckedContinuation<PHAuthorizationStatus, Never>) in
             PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
                 continuation.resume(returning: status)
             }
         }
-        guard authorization == .authorized else {
+        guard authorization == .authorized || authorization == .limited else {
             throw VideoPhotoLibraryError.authorizationDenied
         }
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            var didCreateAsset = false
             PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+                didCreateAsset = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) != nil
             } completionHandler: { success, error in
-                if success {
+                if success && didCreateAsset {
                     continuation.resume()
                 } else {
                     continuation.resume(throwing: error ?? VideoPhotoLibraryError.assetCreationFailed)
