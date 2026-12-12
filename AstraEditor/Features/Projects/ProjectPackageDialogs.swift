@@ -72,7 +72,7 @@ struct ProjectPackageImportSheet: View {
                                 Text("No media included")
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(AstraTheme.primaryText)
-                                Text("You can add media after importing. Select the empty media layer and choose Replace to pick a source file.")
+                                Text("You can add media after importing. Select the missing media layer and choose Replace to attach a source file.")
                                     .font(.system(size: 10))
                                     .foregroundStyle(AstraTheme.secondaryText)
                                     .fixedSize(horizontal: false, vertical: true)
