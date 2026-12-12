@@ -136,7 +136,6 @@ final class TimelineFrameCompositor {
         return CIContext(options: [.cacheIntermediates: !lowMemoryDevice])
     }()
     private let requestCoordinator = RenderRequestCoordinator()
-    private let packageService = try? EffectPackageService()
     private let packageCacheLock = NSLock()
     private var compiledPackages: [String: CompiledEffectPackage]?
     private var migratedAstraPackages: [String: AstraCompiledEffectPackage] = [:]
@@ -1274,8 +1273,7 @@ final class TimelineFrameCompositor {
         if let cached {
             packages = cached
         } else {
-            guard let packageService else { throw EffectPackageError.fileOperation("Effect package storage is unavailable.") }
-            let installed = try packageService.installedPackages()
+            let installed = try AstraEffectPackageCatalogCache.shared.load().legacyPackages
             let loaded = Dictionary(uniqueKeysWithValues: installed.map { ($0.manifest.id, $0) })
             packageCacheLock.lock()
             if compiledPackages == nil { compiledPackages = loaded }
