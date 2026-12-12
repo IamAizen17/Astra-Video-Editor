@@ -572,7 +572,7 @@ The parser applies a 256 MiB file-size cap, 500,000 chunk cap and depth limit of
 
 ### Verification boundary
 
-Eight synthetic Swift parser tests pass under Swift 6.2.1 on Linux. They cover container structure, trailing data, little-endian item IDs, composition/layer timing, property names, negative keyframe ticks, vector keyframe values, opaque text-document lists, invalid signatures, oversized input and truncated chunks.
+Twelve synthetic Swift parser tests pass under Swift 6.2.1 on Linux. They cover container structure, trailing data, little-endian item IDs, composition/layer timing, property names, negative ticks, scalar/vector/spatial keyframes, effect parameter tables, conservative cdat interpretation, text-document escapes, raw-byte preservation, invalid/truncated inputs and a 100,000-record iterative stress stream.
 
 No original AEP fixture was available in the current implementation workspace for a Swift-vs-Python golden comparison. The macOS XcodeGen/iOS Simulator workflow remains required. The Parser Lab is inspection-only: editable Astra project conversion, full effect/text/marker decoding and AEPX support remain open work.
 
