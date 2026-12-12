@@ -101,4 +101,56 @@ final class EffectPackageABIv3Tests: XCTestCase {
         XCTAssertNoThrow(try button.validate(seenKeys: &keys))
         XCTAssertEqual(keys, ["reset"])
     }
+    func testArchiveServiceCompilesEveryDeclaredMetalPass() throws {
+        guard MTLCreateSystemDefaultDevice() != nil else {
+            throw XCTSkip("Metal is unavailable on this simulator.")
+        }
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraEffectABITest-\(UUID().uuidString)", isDirectory: true)
+        let packageURL = root.appendingPathComponent("com.astra.test.multi-pass.astraeffect", isDirectory: true)
+        try FileManager.default.createDirectory(at: packageURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let manifest = AstraEffectPackageManifest(
+            schemaVersion: 1, shaderContractVersion: 1, packageKind: .effect,
+            id: "com.astra.test.multi-pass", name: "Multi Pass", category: "Test",
+            version: "1.0.0", description: "Multi-pass compilation test",
+            shaderFile: "shader.metal", previewFile: nil,
+            passes: [
+                .init(id: "horizontal", entryPoint: "horizontalPass", scale: 0.5, target: "horizontalTexture"),
+                .init(id: "vertical", entryPoint: "verticalPass", scale: 1)
+            ],
+            temporal: nil, parameters: [], lookTools: nil
+        )
+        try JSONEncoder().encode(manifest).write(to: packageURL.appendingPathComponent("manifest.json"))
+        let shader = """
+        #include <metal_stdlib>
+        using namespace metal;
+        kernel void horizontalPass(
+            texture2d<half, access::read> input [[texture(0)]],
+            texture2d<half, access::write> output [[texture(1)]],
+            uint2 gid [[thread_position_in_grid]]
+        ) {
+            if (gid.x < output.get_width() && gid.y < output.get_height()) {
+                output.write(input.read(gid), gid);
+            }
+        }
+        kernel void verticalPass(
+            texture2d<half, access::read> input [[texture(0)]],
+            texture2d<half, access::write> output [[texture(1)]],
+            uint2 gid [[thread_position_in_grid]]
+        ) {
+            if (gid.x < output.get_width() && gid.y < output.get_height()) {
+                output.write(input.read(gid), gid);
+            }
+        }
+        """
+        try Data(shader.utf8).write(to: packageURL.appendingPathComponent("shader.metal"))
+
+        let compiled = try AstraEffectPackageArchiveService(rootDirectory: root).compile(at: packageURL)
+        XCTAssertEqual(Set(compiled.functions.keys), ["horizontal", "vertical"])
+        XCTAssertNotNil(compiled.library)
+        XCTAssertNotNil(compiled.shaderSHA256)
+    }
+
 }
