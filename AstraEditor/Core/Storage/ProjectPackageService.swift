@@ -177,10 +177,7 @@ enum ProjectPackageService {
         }
         let packagedPaths = Set(seenPaths)
         guard payload.project.media.allSatisfy({ asset in
-            if asset.relativePath.isEmpty {
-                return [.video, .image, .audio, .unknown].contains(asset.kind)
-            }
-            return packagedPaths.contains(asset.relativePath)
+            asset.relativePath.isEmpty || packagedPaths.contains(asset.relativePath)
         }) else {
             throw ProjectPackageError.missingMedia
         }
