@@ -261,7 +261,7 @@ final class RenderQueueService: ObservableObject {
                     onProgress: { [weak self] value in
                         self?.updateProgress(value, for: jobID)
                     },
-                    framePacingNanoseconds: 5_000_000
+                    framePacingNanoseconds: 12_000_000
                 )
                 if UserDefaults.standard.object(forKey: "astra.export.autoSaveToPhotos") as? Bool ?? true {
                     do {
