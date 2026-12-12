@@ -477,6 +477,26 @@ private struct AEPPropertyTreeRow: View {
                 Text("\(property.keyframes.count) keyframes · \(layouts)")
                     .font(.system(size: 8, design: .monospaced))
                     .foregroundStyle(AstraTheme.secondaryText)
+                ForEach(property.keyframes.prefix(4), id: \.index) { frame in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("KF \(frame.index) · \(frame.timeTicks ?? 0) ticks · \(frame.values.map { String(format: "%.4g", $0) }.joined(separator: ", "))")
+                            .font(.system(size: 8, design: .monospaced))
+                            .foregroundStyle(AstraTheme.primaryText)
+                        Text(frame.layoutStatus)
+                            .font(.system(size: 8))
+                            .foregroundStyle(AstraTheme.subtleText)
+                        if let distance = frame.spatialDistanceToNext {
+                            Text("Spatial slot0: \(frame.spatialSlot0.map { String(format: "%.4g", $0) } ?? "?") · distance: \(String(format: "%.4g", distance))")
+                                .font(.system(size: 8, design: .monospaced))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                        }
+                        if frame.influenceValuesValid == false {
+                            Text("Influence value outside observed 0…1 range")
+                                .font(.system(size: 8))
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                }
             }
             if !property.unknownChunkIndices.isEmpty {
                 Text("\(property.unknownChunkIndices.count) unknown child record(s) retained")
