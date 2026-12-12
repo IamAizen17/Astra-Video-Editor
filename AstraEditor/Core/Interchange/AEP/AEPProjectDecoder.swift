@@ -3,6 +3,17 @@ import Foundation
 struct AEPProjectDecoder {
     private static let itemTypes: [UInt16: String] = [1: "folder", 4: "composition", 7: "footage"]
     private static let layerTypes: [UInt32: String] = [0: "AV", 1: "Light (unverified)", 2: "Camera", 3: "Text", 4: "Shape"]
+    private static let layerFlagDefinitions: [(UInt32, String, String, String)] = [
+        (0x1, "videoSwitch", "Cleared on some hidden-like layers.", "hypothesis"),
+        (0x2, "bit1", "Observed on adjustment/solid layers; semantic meaning unresolved.", "unresolved"),
+        (0x4, "effectsSwitch", "Set on approximately all observed layers.", "hypothesis"),
+        (0x8, "motionBlur", "Candidate motion-blur switch.", "hypothesis"),
+        (0x80, "vectorLayerDefault", "Set on observed text and shape layers; likely collapse/continuous-raster switch.", "hypothesis"),
+        (0x200, "adjustmentLayer", "Correlates with adjustment-layer footage sources in the corpus.", "corpus-correlated"),
+        (0x400, "threeD", "Set on camera and 3D-looking layers.", "hypothesis"),
+        (0x4000, "cameraMarker", "Set on the observed camera layer.", "corpus-correlated"),
+        (0x8000, "nullMarker", "Set on observed null-named sources.", "hypothesis")
+    ]
     private static let effectParameterTypes: [UInt32: String] = [
         0: "LAYER", 1: "SLIDER", 2: "FIX_SLIDER", 3: "ANGLE", 4: "CHECKBOX", 5: "COLOR",
         6: "POINT", 7: "POPUP", 8: "CUSTOM", 9: "NO_DATA", 10: "FLOAT_SLIDER",
@@ -255,6 +266,18 @@ struct AEPProjectDecoder {
         let sourceItemID = AEPContainerReader.uint32BE(layerData, 40)
         let parentID = AEPContainerReader.uint32BE(layerData, 132)
         let flags = AEPContainerReader.uint32BE(layerData, 36)
+        let qualityCode = AEPContainerReader.uint16BE(layerData, 4)
+        let blendModeCode = AEPContainerReader.uint32BE(layerData, 96)
+        let flagInterpretations = layerFlagDefinitions.compactMap { bit, name, description, confidence in
+            flags.map { ($0 & bit) != 0 ? AEPFlagInterpretation(id: bit, name: name, description: description, confidence: confidence) : nil } ?? nil
+        }
+        let knownFlagMask = layerFlagDefinitions.reduce(UInt32(0)) { $0 | $1.0 }
+        let unresolvedWords = [8, 96, 108, 140, 144, 148, 152, 156].reduce(into: [String: UInt32]()) { result, offset in
+            if let value = AEPContainerReader.uint32BE(layerData, offset) { result["w\(offset)"] = value }
+        }
+        let layerASCII64 = layerData.count > 64
+            ? decodeFixedCString(layerData.subdata(in: 64..<min(layerData.count, 96)))
+            : nil
         let label = AEPContainerReader.uint16BE(layerData, 60)
         let start = decodeTime(layerData, offset: 12)
         let input = decodeTime(layerData, offset: 20)
@@ -275,6 +298,13 @@ struct AEPProjectDecoder {
             sourceItemID: sourceItemID == 0 ? nil : sourceItemID,
             parentLayerID: parentID == 0 ? nil : parentID,
             flags: flags,
+            qualityCode: qualityCode,
+            blendModeCode: blendModeCode,
+            adjustmentLayer: flags.map { ($0 & 0x200) != 0 },
+            flagInterpretations: flagInterpretations,
+            unmappedFlagBits: flags.map { $0 & ~knownFlagMask },
+            unresolvedWords: unresolvedWords,
+            layerASCII64: layerASCII64,
             labelColorIndex: label,
             startTime: start,
             inPointRelative: input,
