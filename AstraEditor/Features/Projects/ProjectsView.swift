@@ -242,19 +242,29 @@ struct ProjectsView: View {
                         try MediaImporter.readCoordinatedData(from: url)
                     }.value
                     if fileName.lowercased().hasSuffix(".aep") {
-                        await store.importProject(data: data, fileName: fileName)
+                        _ = await store.importProject(data: data, fileName: fileName)
+                        if let error = store.lastError {
+                            AppFeedbackCenter.shared.presentError("Project import unavailable", error)
+                        }
                     } else {
+                        let package = try await Task.detached(priority: .userInitiated) {
+                            try ProjectPackageService.decode(data)
+                        }.value
                         pendingImportData = data
                         pendingImportFileName = fileName
+                        pendingImportProject = package.project
+                        pendingImportMediaCount = package.mediaFiles.count
                         showingPackageImport = true
                     }
                 } catch {
                     store.lastError = "Project import failed: \\(error.localizedDescription)"
+                    AppFeedbackCenter.shared.presentError("Project import failed", error.localizedDescription)
                 }
                 packageActivity = nil
             }
         case .failure(let error):
             store.lastError = "Project import failed: \\(error.localizedDescription)"
+            AppFeedbackCenter.shared.presentError("Project import failed", error.localizedDescription)
         }
     }
     private func projectRow(_ project: EditorProject) -> some View {

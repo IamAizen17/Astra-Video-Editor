@@ -318,6 +318,7 @@ struct CompositionExportPanel: View {
     @State private var availableStorageBytes: Int64?
     @State private var isCheckingStorage = true
     @State private var estimatedOutputBytes: Int64 = 0
+    @State private var queueWasActive = false
 
     private let resolutions = ["Original", "480p", "720p", "1080p", "1440p", "2160p"]
     private let qualities = ["Low", "Medium", "High", "Ultra"]
@@ -374,6 +375,21 @@ struct CompositionExportPanel: View {
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(service.isExporting)
         .onChange(of: service.progress, perform: updateRenderEstimate)
+        .onChange(of: queueService.isWorking) { isWorking in
+            if isWorking {
+                queueWasActive = true
+            } else if queueWasActive {
+                queueWasActive = false
+                let hasPendingJobs = queueService.jobs.contains { $0.state == .queued || $0.state == .rendering }
+                if !hasPendingJobs {
+                    if queueService.jobs.contains(where: { $0.state == .failed }) {
+                        AppFeedbackCenter.shared.presentError("Render queue finished with errors", "One or more queued renders failed. Review the render queue for details.")
+                    } else if queueService.jobs.contains(where: { $0.state == .done }) {
+                        AppFeedbackCenter.shared.presentSuccess("Render queue complete", "All queued renders finished successfully.")
+                    }
+                }
+            }
+        }
         .onChange(of: selectedResolution) { _ in updateEstimatedOutputSize() }
         .onChange(of: selectedQuality) { _ in updateEstimatedOutputSize() }
         .onChange(of: selectedFrameRate) { _ in updateEstimatedOutputSize() }
@@ -830,6 +846,7 @@ struct CompositionExportPanel: View {
             )
         } catch {
             errorMessage = error.localizedDescription
+            AppFeedbackCenter.shared.presentError("Could not queue render", error.localizedDescription)
         }
     }
 
@@ -860,8 +877,10 @@ struct CompositionExportPanel: View {
                     outputURL: url,
                     settings: settings
                 )
+                AppFeedbackCenter.shared.presentSuccess("Render complete", "\\(project.name) was rendered successfully.")
             } catch {
                 errorMessage = error.localizedDescription
+                AppFeedbackCenter.shared.presentError("Render failed", error.localizedDescription)
             }
         }
     }
