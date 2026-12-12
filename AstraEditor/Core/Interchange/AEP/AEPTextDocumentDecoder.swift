@@ -18,8 +18,8 @@ struct AEPTextCharacterRun: Codable {
     let horizontalScale: Double?
     let verticalScale: Double?
     let tracking: Double?
-    let fillARGB: [Double]?
-    let strokeARGB: [Double]?
+    let fillARGB: [Double?]?
+    let strokeARGB: [Double?]?
     let unmappedKeys: [String]
 }
 
@@ -320,7 +320,7 @@ struct AEPTextDocumentDecoder {
         return current
     }
 
-    private static func paint(_ paintValue: AEPTextValue?) -> [Double]? {
-        value(at: paintValue, path: ["0", "1"])?.arrayValue?.compactMap(\.numberValue)
+    private static func paint(_ paintValue: AEPTextValue?) -> [Double?]? {
+        value(at: paintValue, path: ["0", "1"])?.arrayValue?.map(\.numberValue)
     }
 }
