@@ -201,7 +201,14 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
         )
         let data = try AstraEffectExecutionContextV1.pack(plan, layerInputCount: 0)
         XCTAssertEqual(data.count, 224)
-        let scale = data.suffix(16).withUnsafeBytes { $0.load(as: SIMD4<Float>.self) }
+        let scaleData = Data(data.suffix(16))
+        let scale = scaleData.withUnsafeBytes { source -> SIMD4<Float> in
+            var value = SIMD4<Float>(repeating: 0)
+            withUnsafeMutableBytes(of: &value) { destination in
+                destination.copyBytes(from: source)
+            }
+            return value
+        }
         XCTAssertEqual(scale.x, 2, accuracy: 0.0001)
         XCTAssertEqual(scale.y, 2, accuracy: 0.0001)
         XCTAssertEqual(scale.z, 0.5, accuracy: 0.0001)
