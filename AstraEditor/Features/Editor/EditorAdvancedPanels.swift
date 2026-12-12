@@ -2495,6 +2495,7 @@ struct EffectsPanel: View {
                                     next[index] = value
                                     let typed = parameter.type == .point ? EffectParameterValue.point(next[0], next[1]) : EffectParameterValue.point3D(next[0], next[1], next[2])
                                     setTypedPackageParameter(effect.id, parameter: parameter, value: typed, atFrame: localFrame)
+                                    onPreviewControlPointChange(normalizedEffectControlPoint(next[0], next[1]))
                                 }
                             ), format: .number.precision(.fractionLength(0...2)))
                             .keyboardType(.decimalPad)
@@ -2556,6 +2557,13 @@ struct EffectsPanel: View {
                         .foregroundStyle(AstraTheme.secondaryText)
                     }
                 }
+            }
+        }
+        .onAppear {
+            if (parameter.type == .point || parameter.type == .point3D),
+               let components = current?.components,
+               components.count >= 2 {
+                onPreviewControlPointChange(normalizedEffectControlPoint(components[0], components[1]))
             }
         }
     }
