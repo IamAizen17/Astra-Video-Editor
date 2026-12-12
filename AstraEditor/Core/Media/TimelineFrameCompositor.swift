@@ -2243,7 +2243,7 @@ final class TimelineFrameCompositor {
         return transform
     }
 
-    private func resolvedTransform(for layer: TimelineLayer, composition: TimelineComposition, frame: Int) -> TimelineTransform {
+    func resolvedTransform(for layer: TimelineLayer, composition: TimelineComposition, frame: Int) -> TimelineTransform {
         var result = evaluatedTransform(for: layer, frame: frame)
         var parentID = layer.parentLayerID
         var visited = Set<UUID>()

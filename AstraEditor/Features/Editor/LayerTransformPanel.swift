@@ -23,8 +23,9 @@ struct LayerTransformPanel: View {
     let currentFrame: Int
     let frameRate: Int
     let onSeekFrame: (Int) -> Void
-    let onPreviewChange: (TimelineTransform) -> Void
+    let onPreviewChange: (TimelineTransform, [TimelineKeyframe]) -> Void
     let onAnchorPointChange: (CGPoint?) -> Void
+    let anchorPointResolver: ((TimelineTransform, [TimelineKeyframe]) -> CGPoint?)?
     let onCancel: () -> Void
     let onClose: (() -> Void)?
     let onApply: (TimelineTransform, [TimelineKeyframe]) -> Void
@@ -52,8 +53,9 @@ struct LayerTransformPanel: View {
         compositionSize: CGSize,
         layerName: String = "Layer",
         sourceSize: CGSize? = nil,
-        onPreviewChange: @escaping (TimelineTransform) -> Void = { _ in },
+        onPreviewChange: @escaping (TimelineTransform, [TimelineKeyframe]) -> Void = { _, _ in },
         onAnchorPointChange: @escaping (CGPoint?) -> Void = { _ in },
+        anchorPointResolver: ((TimelineTransform, [TimelineKeyframe]) -> CGPoint?)? = nil,
         onCancel: @escaping () -> Void = {},
         onClose: (() -> Void)? = nil,
         onApply: @escaping (TimelineTransform, [TimelineKeyframe]) -> Void
@@ -67,6 +69,7 @@ struct LayerTransformPanel: View {
         self.onSeekFrame = onSeekFrame
         self.onPreviewChange = onPreviewChange
         self.onAnchorPointChange = onAnchorPointChange
+        self.anchorPointResolver = anchorPointResolver
         self.onCancel = onCancel
         self.onClose = onClose
         self.onApply = onApply
@@ -141,7 +144,7 @@ struct LayerTransformPanel: View {
         .background(AstraTheme.background.ignoresSafeArea())
         .onChange(of: transform, perform: { updated in
             didCommit = false
-            onPreviewChange(updated)
+            onPreviewChange(updated, keyframes)
             updateAnchorPointOverlay(for: updated)
         })
         .onChange(of: selectedTab, perform: { _ in updateAnchorPointOverlay(for: transform) })
@@ -157,9 +160,19 @@ struct LayerTransformPanel: View {
                 frameRate: frameRate,
                 initialProperty: activeProperty,
                 onSeekFrame: onSeekFrame,
-                onPreviewChange: { updated in keyframes = updated; refreshTransformFromKeyframes() },
+                onPreviewChange: { updated in
+                    keyframes = updated
+                    refreshTransformFromKeyframes()
+                    onPreviewChange(transform, keyframes)
+                    updateAnchorPointOverlay(for: transform)
+                },
                 onClose: { showingGraphEditor = false },
-                onApply: { updated in keyframes = updated; refreshTransformFromKeyframes() }
+                onApply: { updated in
+                    keyframes = updated
+                    refreshTransformFromKeyframes()
+                    onPreviewChange(transform, keyframes)
+                    updateAnchorPointOverlay(for: transform)
+                }
             )
         }
         .confirmationDialog("More Transform Options", isPresented: $showingMoreOptions, titleVisibility: .visible) {
@@ -422,7 +435,9 @@ struct LayerTransformPanel: View {
 
     private func updateAnchorPointOverlay(for value: TimelineTransform) {
         guard selectedTab == "anchor" else { onAnchorPointChange(nil); return }
-        onAnchorPointChange(TimelineTransformOverlayGeometry.normalizedAnchorPoint(for: value, compositionSize: compositionSize))
+        let point = anchorPointResolver?(value, keyframes)
+            ?? TimelineTransformOverlayGeometry.normalizedAnchorPoint(for: value, compositionSize: compositionSize)
+        onAnchorPointChange(point)
     }
 
     private func closePanel() {
@@ -507,6 +522,8 @@ struct LayerTransformPanel: View {
             keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: property, frame: currentFrame, values: activeValues, interpolation: .easeInOut)
         }
         didCommit = false
+        onPreviewChange(transform, keyframes)
+        updateAnchorPointOverlay(for: transform)
     }
 
     private func openGraphEditor() {
@@ -520,6 +537,8 @@ struct LayerTransformPanel: View {
                 keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: property, frame: currentFrame, values: activeValues, interpolation: .easeInOut)
             }
         }
+        onPreviewChange(transform, keyframes)
+        updateAnchorPointOverlay(for: transform)
         showingGraphEditor = true
     }
 
@@ -560,6 +579,8 @@ struct LayerTransformPanel: View {
         guard autoKeyframeEnabled || keyframes.contains(where: { $0.property == property }) else { return }
         keyframes = TimelineGraphEngine.addKeyframe(keyframes, property: property, frame: currentFrame, values: values, interpolation: .easeInOut)
         didCommit = false
+        onPreviewChange(transform, keyframes)
+        updateAnchorPointOverlay(for: transform)
     }
 }
 

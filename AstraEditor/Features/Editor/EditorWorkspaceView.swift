@@ -1606,8 +1606,24 @@ struct EditorWorkspaceView: View {
                 sourceSize: layer.shape.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) }
                     ?? frameCompositor.sourceSize(for: layer, project: project, repository: repository)
                     ?? CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
-                onPreviewChange: previewSelectedLayerTransform,
+                onPreviewChange: { updatedTransform, updatedKeyframes in
+                    previewSelectedLayerTransform(updatedTransform, keyframes: updatedKeyframes)
+                },
                 onAnchorPointChange: { anchorPointCrosshair = $0 },
+                anchorPointResolver: { updatedTransform, updatedKeyframes in
+                    var previewLayer = layer
+                    previewLayer.transform = updatedTransform
+                    previewLayer.keyframes = updatedKeyframes
+                    let resolved = frameCompositor.resolvedTransform(
+                        for: previewLayer,
+                        composition: composition,
+                        frame: currentFrame
+                    )
+                    return TimelineTransformOverlayGeometry.normalizedAnchorPoint(
+                        for: resolved,
+                        compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
+                    )
+                },
                 onCancel: {
                     previewSelectedLayerTransform(layer.transform)
                     anchorPointCrosshair = nil
@@ -3995,11 +4011,12 @@ struct EditorWorkspaceView: View {
         refreshCompositionPreview(idle: false)
     }
 
-    private func previewSelectedLayerTransform(_ transform: TimelineTransform) {
+    private func previewSelectedLayerTransform(_ transform: TimelineTransform, keyframes: [TimelineKeyframe]) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         project.compositions[compositionIndex].layers[layerIndex].transform = transform
+        project.compositions[compositionIndex].layers[layerIndex].keyframes = keyframes
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         refreshCompositionPreviewForEffectParameterChange()
     }
