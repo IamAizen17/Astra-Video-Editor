@@ -283,3 +283,114 @@ final class AstraMetalPackageEffectExecutor {
         }
     }
 }
+
+
+enum AstraEffectLegacyMigrator {
+    static func compile(_ package: CompiledEffectPackage) throws -> AstraCompiledEffectPackage {
+        let sourceURL = package.packageURL.appendingPathComponent(package.manifest.shaderFile)
+        var source = try String(contentsOf: sourceURL, encoding: .utf8)
+        source = source
+            .replacingOccurrences(of: "AstraEffectParameterBufferV2", with: "AstraEffectParameterBufferV1")
+            .replacingOccurrences(of: "AstraEffectParameterRecordV2", with: "AstraEffectParameterRecordV1")
+            .replacingOccurrences(of: "AstraEffectRenderContextV2", with: "AstraEffectRenderContextV1")
+            .replacingOccurrences(of: "aether_main", with: "astra_main")
+        guard let device = MTLCreateSystemDefaultDevice() else { throw EffectPackageError.missingMetalDevice }
+        let library: MTLLibrary
+        do {
+            library = try device.makeLibrary(source: source, options: nil)
+        } catch {
+            throw EffectPackageError.compilationFailed("ABI v1 shader migration failed: \(error.localizedDescription)")
+        }
+        guard let kernel = library.makeFunction(name: "astra_main"), kernel.functionType == .kernel else {
+            throw EffectPackageError.compilationFailed("Migrated package does not expose the Astra ABI v1 kernel.")
+        }
+        let manifest = try makeManifest(from: package.manifest)
+        try manifest.validate()
+        let digest = SHA256.hash(data: Data(source.utf8)).map { String(format: "%02x", $0) }.joined()
+        return AstraCompiledEffectPackage(
+            manifest: manifest,
+            packageURL: package.packageURL,
+            library: library,
+            functions: ["main": kernel],
+            shaderSHA256: digest
+        )
+    }
+
+    private static func makeManifest(from old: EffectPackageManifest) throws -> AstraEffectPackageManifest {
+        let typed = old.typedParameters ?? old.parameters.map {
+            EffectPackageTypedParameter(
+                key: $0.key, title: $0.title, type: .float,
+                defaultValue: .float($0.defaultValue), minimum: $0.minimum,
+                maximum: $0.maximum, step: $0.step, unit: $0.unit,
+                animatable: $0.animatable, interpolation: nil, group: nil, options: nil
+            )
+        }
+        let definitions = try typed.compactMap { parameter -> AstraEffectParameterDefinition? in
+            guard parameter.type != .group else { return nil }
+            let kind = AstraEffectParameterKind(rawValue: parameter.type.rawValue)
+            guard let kind else {
+                throw EffectPackageError.invalidPackage("Legacy parameter \(parameter.key) has no Astra ABI v1 type.")
+            }
+            let value = parameter.defaultValue.flatMap { convert($0, to: kind) }
+            if kind != .button && value == nil {
+                throw EffectPackageError.invalidPackage("Legacy parameter \(parameter.key) has an unsupported default value.")
+            }
+            return AstraEffectParameterDefinition(
+                key: parameter.key, title: parameter.title, type: kind,
+                defaultValue: value, minimum: parameter.minimum, maximum: parameter.maximum,
+                step: parameter.step, unit: parameter.unit, animatable: parameter.animatable,
+                interpolation: parameter.interpolation,
+                options: parameter.options,
+                children: nil, collapsedByDefault: nil, enableToggle: nil,
+                curveInterpolation: nil, lutFile: nil
+            )
+        }
+        let render = old.rendering
+        let offsets = render?.temporalFrameOffsets ?? []
+        let temporal = offsets.isEmpty ? nil : AstraEffectTemporalContract(
+            maximumFrames: offsets.count,
+            frameOffsets: offsets
+        )
+        let id = old.id.replacingOccurrences(of: "com.aether.", with: "com.astra.")
+        return AstraEffectPackageManifest(
+            schemaVersion: 1,
+            shaderContractVersion: 1,
+            packageKind: .effect,
+            id: id,
+            name: old.name,
+            category: old.category,
+            version: old.version,
+            description: old.description,
+            shaderFile: "shader.metal",
+            previewFile: old.previewFile,
+            passes: [.init(id: "main", entryPoint: "astra_main", scale: 1)],
+            temporal: temporal,
+            parameters: definitions,
+            lookTools: nil,
+            inputPadding: render?.inputPadding ?? 0,
+            outputExpansion: render?.outputExpansion ?? 0,
+            requiresFullFrame: render?.requiresFullFrame ?? false,
+            layerInputs: render?.layerInputs.map {
+                AstraEffectLayerInput(key: $0.key, title: $0.title, required: $0.required)
+            }
+        )
+    }
+
+    private static func convert(_ value: EffectParameterValue, to kind: AstraEffectParameterKind) -> AstraEffectParameterValue? {
+        switch kind {
+        case .float, .angle:
+            guard let scalar = value.components?.first else { return nil }
+            return kind == .float ? .float(scalar) : .angle(scalar)
+        case .integer: return value.integer.map(AstraEffectParameterValue.integer)
+        case .boolean: return value.boolean.map(AstraEffectParameterValue.boolean)
+        case .color: return value.components.flatMap { $0.count == 4 ? .color($0[0], $0[1], $0[2], $0[3]) : nil }
+        case .point: return value.components.flatMap { $0.count == 2 ? .point($0[0], $0[1]) : nil }
+        case .point3D: return value.components.flatMap { $0.count == 3 ? .point3D($0[0], $0[1], $0[2]) : nil }
+        case .enumeration: return value.string.map(AstraEffectParameterValue.enumeration)
+        case .path: return value.points.map(AstraEffectParameterValue.path)
+        case .layer: return .layer(value.string)
+        case .group, .button: return nil
+        case .gradientCurve, .lut, .qualifier, .channelSelector: return nil
+        }
+    }
+}

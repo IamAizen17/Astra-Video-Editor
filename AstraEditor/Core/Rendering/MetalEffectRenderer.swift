@@ -8,7 +8,7 @@ final class MetalEffectRenderer {
     private let renderEngine = AstraRenderEngine()
     private let packageService: EffectPackageService?
     private let packageCacheLock = NSLock()
-    private var bundledEffectPackages: [String: CompiledEffectPackage]?
+    private var bundledEffectPackages: [String: AstraCompiledEffectPackage]?
 
     init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         deviceManager = MetalDeviceManager(device: device)
@@ -97,17 +97,21 @@ final class MetalEffectRenderer {
             if !enabledEffects.isEmpty {
                 let packages = try builtInEffectPackages()
                 for effect in enabledEffects {
-                    let packageID = effect.kind.builtInPackageID
+                    let packageID = effect.kind.builtInPackageID.replacingOccurrences(of: "com.aether.", with: "com.astra.")
                     guard let package = packages[packageID] else {
                         NSLog("Astra skipped unavailable built-in effect package %@", packageID)
                         continue
                     }
-                    let typedOverrides: [String: EffectParameterValue] =
-                        effect.kind == .radialBlur ? ["type": .enumeration("zoom")] : [:]
-                    graph.appendPackageEffect(
-                        package,
-                        overrides: normalizedParameters(for: effect, manifest: package.manifest, atFrame: atFrame),
-                        typedOverrides: typedOverrides
+                    var typedOverrides = normalizedAstraParameters(for: effect, manifest: package.manifest, atFrame: atFrame)
+                    if effect.kind == .radialBlur {
+                        typedOverrides["type"] = .enumeration("zoom")
+                    }
+                    graph.appendAstraPackageEffect(
+                        AstraEffectInstance(
+                            package: package,
+                            parameterOverrides: typedOverrides,
+                            frame: atFrame
+                        )
                     )
                 }
             }
@@ -125,7 +129,7 @@ final class MetalEffectRenderer {
         return graph
     }
 
-    private func builtInEffectPackages() throws -> [String: CompiledEffectPackage] {
+    private func builtInEffectPackages() throws -> [String: AstraCompiledEffectPackage] {
         packageCacheLock.lock()
         let cached = bundledEffectPackages
         packageCacheLock.unlock()
@@ -134,38 +138,47 @@ final class MetalEffectRenderer {
         guard let packageService else {
             throw EffectPackageError.fileOperation("Bundled effect storage is unavailable.")
         }
-        let loaded = try packageService.bundledPackages()
+        let legacyPackages = try packageService.bundledPackages()
             .filter { $0.manifest.id.hasPrefix("com.aether.builtin.") }
-        var packages: [String: CompiledEffectPackage] = [:]
-        for package in loaded {
-            let identifier = package.manifest.id
-            guard packages[identifier] == nil else {
-                NSLog("Astra ignored duplicate bundled effect identifier %@", identifier)
-                continue
+        var packages: [String: AstraCompiledEffectPackage] = [:]
+        for legacy in legacyPackages {
+            do {
+                let package = try AstraEffectLegacyMigrator.compile(legacy)
+                guard packages[package.manifest.id] == nil else {
+                    NSLog("Astra ignored duplicate migrated effect identifier %@", package.manifest.id)
+                    continue
+                }
+                packages[package.manifest.id] = package
+            } catch {
+                NSLog("Astra skipped effect %@ during ABI v1 migration: %@", legacy.manifest.name, error.localizedDescription)
             }
-            packages[identifier] = package
         }
 
         packageCacheLock.lock()
-        if bundledEffectPackages == nil {
-            bundledEffectPackages = packages
-        }
+        if bundledEffectPackages == nil { bundledEffectPackages = packages }
         let result = bundledEffectPackages ?? packages
         packageCacheLock.unlock()
         return result
     }
 
-    private func normalizedParameters(
+    private func normalizedAstraParameters(
         for effect: TimelineEffect,
-        manifest: EffectPackageManifest,
+        manifest: AstraEffectPackageManifest,
         atFrame frame: Int
-    ) -> [String: Double] {
-        let animatedParameters = effect.evaluatedParameters(atFrame: frame)
-        return Dictionary(uniqueKeysWithValues: manifest.parameters.map { parameter in
-            let supplied = animatedParameters[parameter.key] ?? parameter.defaultValue
-            let value = supplied.isFinite ? supplied : parameter.defaultValue
-            return (parameter.key, min(max(value, parameter.minimum), parameter.maximum))
-        })
+    ) -> [String: AstraEffectParameterValue] {
+        let animated = effect.evaluatedParameters(atFrame: frame)
+        var result: [String: AstraEffectParameterValue] = [:]
+        for definition in AstraEffectParameterPacker.flatten(manifest.parameters) {
+            guard let number = animated[definition.key], number.isFinite else { continue }
+            switch definition.type {
+            case .float: result[definition.key] = .float(number)
+            case .angle: result[definition.key] = .angle(number)
+            case .integer: result[definition.key] = .integer(Int(number.rounded()))
+            case .boolean: result[definition.key] = .boolean(number >= 0.5)
+            default: break
+            }
+        }
+        return result
     }
 
     private func appendLegacyCoreImageEffects(_ effects: [TimelineEffect], atFrame frame: Int, to graph: inout RenderGraph) {
