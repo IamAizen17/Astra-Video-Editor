@@ -24,10 +24,8 @@ struct ProjectsView: View {
     @State private var showingExporter = false
     @State private var showingPackageExport = false
     @State private var showingPackageImport = false
-    @State private var pendingImportData: Data?
+    @State private var pendingImportPackage: DecodedProjectPackage?
     @State private var pendingImportFileName = ""
-    @State private var pendingImportProject: EditorProject?
-    @State private var pendingImportMediaCount = 0
     @State private var packageActivity: String?
 
     private var visibleProjects: [EditorProject] {
@@ -207,22 +205,19 @@ struct ProjectsView: View {
             }
         }
         .sheet(isPresented: $showingPackageImport) {
-            if let project = pendingImportProject {
-                ProjectPackageImportSheet(project: project, packagedMediaCount: pendingImportMediaCount) {
-                    guard let data = pendingImportData else { return }
+            if let package = pendingImportPackage {
+                ProjectPackageImportSheet(project: package.project, packagedMediaCount: package.mediaFiles.count) {
                     let fileName = pendingImportFileName
                     packageActivity = "Importing project…"
                     Task { @MainActor in
-                        let message = await store.importProject(data: data, fileName: fileName)
+                        let message = await store.importProject(package: package, fileName: fileName)
                         if let message {
                             AppFeedbackCenter.shared.presentSuccess("Project imported", message)
                         } else if let error = store.lastError {
                             AppFeedbackCenter.shared.presentError("Project import failed", error)
                         }
-                        pendingImportData = nil
+                        pendingImportPackage = nil
                         pendingImportFileName = ""
-                        pendingImportProject = nil
-                        pendingImportMediaCount = 0
                         packageActivity = nil
                     }
                 }
@@ -250,10 +245,8 @@ struct ProjectsView: View {
                         let package = try await Task.detached(priority: .userInitiated) {
                             try ProjectPackageService.decode(data)
                         }.value
-                        pendingImportData = data
+                        pendingImportPackage = package
                         pendingImportFileName = fileName
-                        pendingImportProject = package.project
-                        pendingImportMediaCount = package.mediaFiles.count
                         showingPackageImport = true
                     }
                 } catch {

@@ -113,7 +113,7 @@ final class AstraEffectPackageArchiveService {
         }
         let installed = try fileManager.contentsOfDirectory(at: rootDirectory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
         for lookURL in installed where lookURL.pathExtension.lowercased() == "astraeffect" && lookURL != destination {
-            guard let data = try? Data(contentsOf: lookURL.appendingPathComponent("manifest.json")),
+            guard let data = try? readRegularFile(lookURL.appendingPathComponent("manifest.json"), maximumBytes: Self.maximumManifestBytes),
                   let manifest = try? JSONDecoder().decode(AstraEffectPackageManifest.self, from: data),
                   manifest.packageKind == .look else { continue }
             if manifest.lookTools?.contains(where: { $0.packageID == packageID }) == true {
@@ -140,14 +140,17 @@ final class AstraEffectPackageArchiveService {
         var expandedBytes: Int64 = 0
         for entry in entries {
             let path = entry.path
-            guard Self.isSafeArchivePath(path), paths.insert(path).inserted else {
+            let normalizedPath = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard Self.isSafeArchivePath(path), paths.insert(normalizedPath).inserted else {
                 throw EffectPackageError.invalidPackage("The archive contains a duplicate or unsafe resource path.")
             }
             guard entry.type == .file || entry.type == .directory else {
                 throw EffectPackageError.invalidPackage("Symbolic links and special ZIP entries are not allowed.")
             }
 
-            let entryBytes = Int64(entry.uncompressedSize)
+            guard let entryBytes = Int64(exactly: entry.uncompressedSize) else {
+                throw EffectPackageError.invalidPackage("A ZIP entry declares an unsupported uncompressed size.")
+            }
             let (nextTotal, overflow) = expandedBytes.addingReportingOverflow(entryBytes)
             guard !overflow, entryBytes >= 0, nextTotal <= Self.maximumExpandedBytes else {
                 throw EffectPackageError.invalidPackage("The expanded package exceeds the 64 MiB safety limit.")

@@ -1062,3 +1062,18 @@ The prior incremental timeline UI is now a foundation only. Rebuild around a sin
 - [ ] Verify mixed Linear/Bezier/Hold interpolation and Rove Across Time.
 - [ ] Verify Position defaults to Speed Graph and Opacity defaults to Value Graph.
 - [ ] Run Simulator tests after each phase; physical-device checks remain distinct from Simulator checks.
+
+
+## Project import, feedback, benchmark safety, and Astra effect ABI (2026-12-12)
+
+- [x] Reduce Project-library thumbnails to 78 × 52 points.
+- [x] Bound the GPU/CPU benchmark to 720p on devices with 4 GB RAM or less and 1080p on larger devices; use a 1× renderer scale.
+- [x] Add a complete project-package inspection screen covering project settings, compositions, layer properties, media assets, clips, and markers.
+- [x] Replace persistent successful-import status text with a top-left, swipe-dismissible, timed toast.
+- [x] Add success/error sound and haptic feedback for project import/export and render completion/failure, with a Settings toggle.
+- [x] Decode imported project packages once and reuse the decoded project/media payload when the user confirms import.
+- [x] Create the new Astra effect ABI v1 schema, typed parameter values, ordered render passes, Look tool chains, validation, secure ZIP extraction, resource checks, and Metal kernel compilation.
+- [ ] Implement multi-pass Metal command encoding, temporal/layer texture binding, and RenderGraph integration.
+- [ ] Wire .astraeffect package import and management UI to the new archive service.
+- [ ] Port current effect packages without changing their rendered output; run the full existing effect suite and pixel-parity checks.
+- [ ] Run the latest iOS simulator build and full test suite after the final ABI/runtime changes.
