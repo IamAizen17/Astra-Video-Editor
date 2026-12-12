@@ -69,7 +69,7 @@ final class AstraEffectPackageCatalogCache {
         }
     }
 
-    func cachedSnapshot() -> AstraEffectPackageCatalogSnapshot? {
+    func snapshotIfLoaded() -> AstraEffectPackageCatalogSnapshot? {
         condition.lock()
         defer { condition.unlock() }
         return cachedSnapshot

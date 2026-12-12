@@ -2780,7 +2780,7 @@ struct EffectsPanel: View {
     }
 
     private func loadInstalledPackages() {
-        if let cached = AstraEffectPackageCatalogCache.shared.cachedSnapshot() {
+        if let cached = AstraEffectPackageCatalogCache.shared.snapshotIfLoaded() {
             installedPackages = cached.legacyPackages
             installedAstraPackages = Dictionary(uniqueKeysWithValues: cached.astraPackages.map { ($0.manifest.id, $0) })
             packageLoadDiagnostics = cached.legacyDiagnostics
