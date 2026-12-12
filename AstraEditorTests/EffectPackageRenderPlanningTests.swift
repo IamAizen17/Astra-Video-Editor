@@ -190,5 +190,23 @@ final class EffectPackageRenderPlanningTests: XCTestCase {
         XCTAssertEqual(plan.inputRegion, CGRect(x: 0, y: 0, width: 320, height: 180))
         XCTAssertEqual(plan.outputBounds, CGRect(x: 20, y: 30, width: 100, height: 60))
     }
+    func testAstraV1ExecutionContextAppendsPassScale() throws {
+        let plan = EffectPackageRenderPlan(
+            inputRegion: CGRect(x: 0, y: 0, width: 320, height: 180),
+            outputBounds: CGRect(x: 0, y: 0, width: 160, height: 90),
+            sourceExtent: CGRect(x: 0, y: 0, width: 320, height: 180),
+            temporalFrames: [],
+            layerReferences: [],
+            cacheIdentity: "scale-test"
+        )
+        let data = try AstraEffectExecutionContextV1.pack(plan, layerInputCount: 0)
+        XCTAssertEqual(data.count, 224)
+        let scale = data.suffix(16).withUnsafeBytes { $0.load(as: SIMD4<Float>.self) }
+        XCTAssertEqual(scale.x, 2, accuracy: 0.0001)
+        XCTAssertEqual(scale.y, 2, accuracy: 0.0001)
+        XCTAssertEqual(scale.z, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(scale.w, 0.5, accuracy: 0.0001)
+    }
+
 
 }

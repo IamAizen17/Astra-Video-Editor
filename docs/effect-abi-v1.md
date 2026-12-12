@@ -36,3 +36,8 @@ The typed schema and pure manifest validation are implemented. The Astra effect 
 The renderer now accepts Astra ABI v1 effect nodes and executes the manifest's ordered pass list through a dedicated Metal executor. Intermediate textures are allocated at each pass scale; temporal frames and layer references are bound through the established texture slots and execution-context layout. Built-in and layer-attached legacy package instances are converted in memory to ABI v1 manifests and recompiled with the Astra entry point, retaining their parameter definitions, frame inputs and existing package-version behavior.
 
 The migration adapter currently maps the existing v2 parameter value types to the v1 typed schema and preserves the established Metal record layout with the v1 header. Advanced v1 resource types such as LUT texture sampling still require a dedicated resource binding implementation. Bundled-effect migration tests must pass before this compatibility route is considered complete.
+
+
+## ABI v1 execution context
+
+The v1 render-context buffer preserves the established 208-byte region/dependency prefix and appends a 16-byte `float4 scaleInfo`, for a total of 224 bytes. Its components are input-pixels-per-output-pixel X/Y and output-to-source scale X/Y. Kernels that sample an input at a different pass scale use `scaleInfo.xy` when converting output thread positions into input texture coordinates. A v1 Metal context declares the original four 16-byte vectors, nine temporal-offset vectors, then `float4 scaleInfo`. Legacy v2 kernels adapted in memory continue to read the unchanged 208-byte prefix; the appended scale vector is ignored by those single-pass compatibility kernels.

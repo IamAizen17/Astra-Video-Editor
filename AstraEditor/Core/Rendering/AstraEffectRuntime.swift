@@ -29,6 +29,29 @@ struct AstraEffectInstance {
     }
 }
 
+enum AstraEffectExecutionContextV1 {
+    static func pack(_ plan: EffectPackageRenderPlan, layerInputCount: Int) throws -> Data {
+        guard plan.inputRegion.width > 0, plan.inputRegion.height > 0,
+              plan.outputBounds.width > 0, plan.outputBounds.height > 0 else {
+            throw EffectPackageError.invalidPackage("Astra ABI v1 render dimensions must be positive.")
+        }
+        let base = try AstraEffectExecutionContextV1.pack(plan, layerInputCount: layerInputCount)
+        let scale = SIMD4<Float>(
+            Float(plan.inputRegion.width / plan.outputBounds.width),
+            Float(plan.inputRegion.height / plan.outputBounds.height),
+            Float(plan.outputBounds.width / max(plan.sourceExtent.width, 1)),
+            Float(plan.outputBounds.height / max(plan.sourceExtent.height, 1))
+        )
+        guard [scale.x, scale.y, scale.z, scale.w].allSatisfy(\.isFinite) else {
+            throw EffectPackageError.invalidPackage("Astra ABI v1 render scale exceeds float32 range.")
+        }
+        var data = base
+        var packedScale = scale
+        withUnsafeBytes(of: &packedScale) { data.append(contentsOf: $0) }
+        return data
+    }
+}
+
 enum AstraEffectParameterPacker {
     static func pack(
         manifest: AstraEffectPackageManifest,
@@ -237,7 +260,7 @@ final class AstraMetalPackageEffectExecutor {
                 layerReferences: layerReferences,
                 cacheIdentity: "\(manifest.id):\(manifest.version):\(pass.id)"
             )
-            let contextData = try EffectPackageExecutionContextV2.pack(plan, layerInputCount: layerIndices.values.max().map { $0 + 1 } ?? 0)
+            let contextData = try AstraEffectExecutionContextV1.pack(plan, layerInputCount: layerIndices.values.max().map { $0 + 1 } ?? 0)
             guard let records = makeBuffer(payload.records, device: device),
                   let paths = makeBuffer(payload.pathPoints, device: device),
                   let renderContext = makeBuffer(contextData, device: device) else {
@@ -357,7 +380,7 @@ final class AstraMetalPackageEffectExecutor {
                 layerReferences: layerReferences,
                 cacheIdentity: "\(manifest.id):\(manifest.version):\(pass.id)"
             )
-            let contextData = try EffectPackageExecutionContextV2.pack(plan, layerInputCount: layerIndices.values.max().map { $0 + 1 } ?? 0)
+            let contextData = try AstraEffectExecutionContextV1.pack(plan, layerInputCount: layerIndices.values.max().map { $0 + 1 } ?? 0)
             guard let records = makeBuffer(payload.records, device: device),
                   let paths = makeBuffer(payload.pathPoints, device: device),
                   let renderContext = makeBuffer(contextData, device: device) else {
