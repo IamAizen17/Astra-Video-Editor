@@ -106,7 +106,7 @@ struct ProjectsView: View {
                     Image(systemName: "doc.badge.arrow.up").foregroundStyle(AstraTheme.accent)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Import project file").font(.system(size: 12, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                        Text("Astra Project Files (.astrapjf) are supported for project import and export.")
+                        Text("Astra project packages are supported. After Effects .aep conversion is being implemented.")
                             .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }

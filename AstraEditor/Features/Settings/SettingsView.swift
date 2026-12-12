@@ -654,8 +654,6 @@ private struct HelpSupportView: View {
         .navigationTitle("Help & Support").navigationBarTitleDisplayMode(.inline)
     }
 
-    }
-
     private func supportCard(_ title: String, detail: String, symbol: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(AstraTheme.accent)
