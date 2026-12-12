@@ -16,7 +16,7 @@ private enum TimelineTransformClipboard {
 }
 
 struct LayerTransformPanel: View {
-    let initialTransform: TimelineTransform
+    @State private var initialTransform: TimelineTransform
     let layerName: String
     let compositionSize: CGSize
     let sourceSize: CGSize
@@ -26,9 +26,8 @@ struct LayerTransformPanel: View {
     let onPreviewChange: (TimelineTransform, [TimelineKeyframe]) -> Void
     let onAnchorPointChange: (CGPoint?) -> Void
     let anchorPointResolver: ((TimelineTransform, [TimelineKeyframe]) -> CGPoint?)?
-    let onCancel: () -> Void
     let onClose: (() -> Void)?
-    let onApply: (TimelineTransform, [TimelineKeyframe]) -> Void
+    let onApply: (TimelineTransform, [TimelineKeyframe], TimelineTransform) -> Void
 
     @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
     @State private var keyframes: [TimelineKeyframe]
@@ -57,11 +56,10 @@ struct LayerTransformPanel: View {
         onPreviewChange: @escaping (TimelineTransform, [TimelineKeyframe]) -> Void = { _, _ in },
         onAnchorPointChange: @escaping (CGPoint?) -> Void = { _ in },
         anchorPointResolver: ((TimelineTransform, [TimelineKeyframe]) -> CGPoint?)? = nil,
-        onCancel: @escaping () -> Void = {},
         onClose: (() -> Void)? = nil,
-        onApply: @escaping (TimelineTransform, [TimelineKeyframe]) -> Void
+        onApply: @escaping (TimelineTransform, [TimelineKeyframe], TimelineTransform) -> Void
     ) {
-        self.initialTransform = transform
+        _initialTransform = State(initialValue: transform)
         self.layerName = layerName
         self.compositionSize = compositionSize
         self.sourceSize = sourceSize ?? compositionSize
@@ -71,7 +69,6 @@ struct LayerTransformPanel: View {
         self.onPreviewChange = onPreviewChange
         self.onAnchorPointChange = onAnchorPointChange
         self.anchorPointResolver = anchorPointResolver
-        self.onCancel = onCancel
         self.onClose = onClose
         self.onApply = onApply
         _transform = State(initialValue: transform)
@@ -152,6 +149,11 @@ struct LayerTransformPanel: View {
             updateAnchorPointOverlay(for: updated, keyframes: keyframesForPreview)
         })
         .onChange(of: selectedTab, perform: { _ in updateAnchorPointOverlay(for: transform) })
+        .onChange(of: currentFrame, perform: { _ in
+            refreshTransformFromKeyframes()
+            onPreviewChange(transform, keyframes)
+            updateAnchorPointOverlay(for: transform)
+        })
         .onAppear { updateAnchorPointOverlay(for: transform) }
         .onDisappear {
             commitChanges()
@@ -197,7 +199,10 @@ struct LayerTransformPanel: View {
                 Button("Fill to Comp") { setScaleMode(.fill) }
             }
             Button("Reset Current Property", role: .destructive) { resetCurrentProperty() }
-            Button("Reset All Transform", role: .destructive) { transform = .identity }
+            Button("Reset All Transform", role: .destructive) {
+                transform = .identity
+                scaleLinked = true
+            }
             Button("Cancel", role: .cancel) {}
         }
         .preferredColorScheme(.dark)
@@ -494,7 +499,7 @@ struct LayerTransformPanel: View {
 
     private func commitChanges() {
         guard !didCommit else { return }
-        onApply(transform, keyframes)
+        onApply(transform, keyframes, initialTransform)
         didCommit = true
     }
 

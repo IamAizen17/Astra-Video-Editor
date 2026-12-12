@@ -1624,13 +1624,9 @@ struct EditorWorkspaceView: View {
                         compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
                     )
                 },
-                onCancel: {
-                    previewSelectedLayerTransform(layer.transform, keyframes: layer.keyframes)
-                    anchorPointCrosshair = nil
-                },
                 onClose: { showingTransformSettings = false },
-                onApply: { updatedTransform, editedKeyframes in
-                    updateSelectedLayerTransform(updatedTransform, editedKeyframes, baseline: layer.transform)
+                onApply: { updatedTransform, editedKeyframes, baseline in
+                    updateSelectedLayerTransform(updatedTransform, editedKeyframes, baseline: baseline)
                 }
             )
         } else if showingShapeSettings,
