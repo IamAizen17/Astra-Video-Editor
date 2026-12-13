@@ -3176,8 +3176,8 @@ struct EditorWorkspaceView: View {
         }
 
         var queue = Array(requiredIDs)
-        while let requiredID = queue.popLast(),
-              let index = snapshot.compositions.firstIndex(where: { $0.id == requiredID }) {
+        while let requiredID = queue.popLast() {
+            guard let index = snapshot.compositions.firstIndex(where: { $0.id == requiredID }) else { continue }
             let composition = snapshot.compositions[index]
             for nestedID in composition.layers.compactMap(\.precompositionID) {
                 if requiredIDs.insert(nestedID).inserted {
