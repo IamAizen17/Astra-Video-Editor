@@ -22,7 +22,10 @@ final class AstraEffectPackageCatalogCache {
     private init() {
         packageChangeObserver = NotificationCenter.default.addObserver(
             forName: .astraEffectPackagesDidChange, object: nil, queue: nil
-        ) { [weak self] _ in self?.invalidate() }
+        ) { [weak self] notification in
+            guard notification.userInfo?["source"] as? String != "bundled" else { return }
+            self?.invalidate()
+        }
     }
 
     deinit {
