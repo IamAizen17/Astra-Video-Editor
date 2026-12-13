@@ -265,6 +265,10 @@ struct EditorWorkspaceView: View {
 
     private var selectedAsset: MediaAsset? { timelineMedia.first { $0.id == selectedAssetID } }
     private var selectedAssets: [MediaAsset] { timelineMedia.filter { selectedAssetIDs.contains($0.id) } }
+    private var primarySelectedAssetID: UUID? {
+        if let selectedAssetID, selectedAssetIDs.contains(selectedAssetID) { return selectedAssetID }
+        return timelineMedia.first(where: { selectedAssetIDs.contains($0.id) })?.id
+    }
     private var playheadSeconds: Double {
         playbackDriver.isPlaying
             ? TimelineTimebase.seconds(for: playbackDriver.frame, frameRate: activeComposition?.frameRate ?? project.frameRate)
@@ -935,7 +939,7 @@ struct EditorWorkspaceView: View {
         let availableIDs = Set(timelineMedia.map(\.id))
         selectedAssetIDs = Set(selectedAssetIDs.filter { availableIDs.contains($0) })
         if let selectedAssetID = selectedAssetID, !availableIDs.contains(selectedAssetID) {
-            self.selectedAssetID = selectedAssetIDs.first
+            self.selectedAssetID = primarySelectedAssetID
         }
         inspectMediaDurations(media)
     }
@@ -1815,7 +1819,7 @@ struct EditorWorkspaceView: View {
                 onClear: clearLayerSelection,
                 onDone: {
                     isSelectionMode = false
-                    if selectedAssetIDs.count == 1 { selectedAssetID = selectedAssetIDs.first }
+                    if selectedAssetIDs.count == 1 { selectedAssetID = primarySelectedAssetID }
                 },
                 onPullTogether: { pullSelectedClipsToPlayhead(preserveSpacing: false) },
                 onPullPreservingSpacing: { pullSelectedClipsToPlayhead(preserveSpacing: true) },
@@ -2305,7 +2309,7 @@ struct EditorWorkspaceView: View {
     private func invertLayerSelection() {
         let current = selectedAssetIDs
         selectedAssetIDs = Set(timelineMedia.map(\.id).filter { !current.contains($0) })
-        selectedAssetID = selectedAssetIDs.first
+        selectedAssetID = primarySelectedAssetID
         isSelectionMode = true
     }
 
@@ -3170,7 +3174,7 @@ struct EditorWorkspaceView: View {
         previewCache.invalidatePrecomposition(projectID: project.id, compositionID: compositionID, keeping: newRevision)
         let parentID = activeCompositionID ?? project.rootCompositionID
         selectedAssetIDs = Set(project.compositions.first(where: { $0.id == parentID })?.layers.filter { $0.precompositionID == compositionID }.map(\.id) ?? [])
-        selectedAssetID = selectedAssetIDs.first
+        selectedAssetID = primarySelectedAssetID
         isSelectionMode = false
         refreshCompositionPreview(idle: false)
     }

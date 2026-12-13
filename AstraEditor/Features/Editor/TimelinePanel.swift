@@ -104,9 +104,9 @@ struct TimelinePanel: View {
     @State private var zoomStartScale: CGFloat?
     @State private var zoomScale: CGFloat = 1
 
-    private let labelWidth: CGFloat = 40
-    private let reorderControlWidth: CGFloat = 22
-    private let rowHeight: CGFloat = 32
+    private let labelWidth: CGFloat = 72
+    private let reorderControlWidth: CGFloat = 24
+    private let rowHeight: CGFloat = 38
     private let basePointsPerSecond: CGFloat = 34.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * zoomScale }
     private var playheadTime: Double {
@@ -415,15 +415,25 @@ struct TimelinePanel: View {
             Button {
                 selectLayer(asset.id)
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: 3) {
                     Text(String(format: "%02d", index + 1))
                         .font(.system(size: 6, weight: .bold, design: .monospaced))
                         .foregroundStyle(selected ? AstraTheme.background : AstraTheme.secondaryText)
-                        .frame(width: 12, height: 12)
+                        .frame(width: 11, height: 12)
                         .background(selected ? tint : AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 3))
                     Image(systemName: icon(for: asset.kind))
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(selected ? tint : AstraTheme.secondaryText)
+                    Text(asset.originalName)
+                        .font(.system(size: 7, weight: .medium))
+                        .foregroundStyle(selected ? AstraTheme.primaryText : AstraTheme.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if lockedAssetIDs.contains(asset.id) {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 6, weight: .bold))
+                            .foregroundStyle(AstraTheme.accent)
+                    }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 4)
@@ -571,12 +581,9 @@ struct TimelinePanel: View {
                     .gesture(
                         DragGesture(minimumDistance: 5)
                             .onChanged { value in
-                                guard draggingTrimClipID == nil, !lockedAssetIDs.contains(asset.id) else { return }
-                                if abs(value.translation.height) > abs(value.translation.width) {
-                                    draggingLayerID = asset.id
-                                    layerDragTranslation = value.translation.height
-                                    return
-                                }
+                                guard draggingTrimClipID == nil,
+                                      !lockedAssetIDs.contains(asset.id),
+                                      abs(value.translation.width) > abs(value.translation.height) else { return }
                                 if draggingClipID != clip.id {
                                     draggingClipID = clip.id
                                     clipDragStartFrame = clip.startFrame
@@ -584,15 +591,6 @@ struct TimelinePanel: View {
                                 clipDragTranslation = value.translation.width
                             }
                             .onEnded { value in
-                                if abs(value.translation.height) > abs(value.translation.width) {
-                                    if !lockedAssetIDs.contains(asset.id),
-                                       let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
-                                        onReorderLayer(asset.id, targetID)
-                                    }
-                                    draggingLayerID = nil
-                                    layerDragTranslation = 0
-                                    return
-                                }
                                 guard let origin = clipDragStartFrame else {
                                     draggingClipID = nil
                                     clipDragTranslation = 0
