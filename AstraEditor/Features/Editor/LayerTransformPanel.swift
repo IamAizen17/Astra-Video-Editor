@@ -331,7 +331,15 @@ struct LayerTransformPanel: View {
                     scaleLinked = true
                 }
             } label: {
-                railAction("More", symbol: "ellipsis", active: false) {}
+                VStack(spacing: 4) {
+                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold))
+                    Text("MORE")
+                        .font(.system(size: 6, weight: .bold, design: .monospaced))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(AstraTheme.secondaryText)
+                .frame(width: 40, height: 42)
+                .contentShape(Rectangle())
             }
             Spacer(minLength: 0)
         }
