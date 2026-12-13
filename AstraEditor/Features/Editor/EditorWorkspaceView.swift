@@ -1311,7 +1311,7 @@ struct EditorWorkspaceView: View {
 
     private var elementsSheet: some View {
         ElementsPanel(currentProjectID: project.id, onAdd: { source, name in
-            guard let id = TimelineGraphEngine.addElement(to: &project, source: source, name: name, compositionID: activeCompositionID) else { return }
+            guard let id = TimelineGraphEngine.addElement(to: &project, source: source, name: name, compositionID: activeCompositionID, atFrame: currentFrame) else { return }
             store.save(project)
             selectedAssetID = id
             selectedAssetIDs = [id]
@@ -2486,7 +2486,7 @@ struct EditorWorkspaceView: View {
             composition.layers.compactMap(\.sourceMediaID)
         })
         let rootMedia = project.media.filter { !nestedMediaIDs.contains($0.id) }
-        let clips = TimelineEngine.ensureClips(media: rootMedia, existing: project.clips, frameRate: project.frameRate, defaultDurationFrames: durationFrames)
+        let clips = TimelineEngine.ensureClips(media: rootMedia, existing: project.clips, frameRate: project.frameRate, defaultDurationFrames: durationFrames, startFrame: currentFrame)
         let previousClips = project.clips
         let previousCompositions = project.compositions
         project.clips = clips
@@ -2505,6 +2505,7 @@ struct EditorWorkspaceView: View {
             let clip = project.clips.first(where: { $0.mediaID == asset.id }) ?? TimelineClip(
                 mediaID: asset.id,
                 trackIndex: project.compositions[compositionIndex].layers.count,
+                startFrame: currentFrame,
                 durationFrames: TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
             )
             project.clips.removeAll { $0.mediaID == asset.id }
@@ -3062,7 +3063,7 @@ struct EditorWorkspaceView: View {
 
     private func createNullParentForSelectedLayer() {
         guard let childID = selectedAssetID,
-              let nullID = TimelineGraphEngine.addElement(to: &project, source: .null, name: "Null Object", compositionID: activeCompositionID),
+              let nullID = TimelineGraphEngine.addElement(to: &project, source: .null, name: "Null Object", compositionID: activeCompositionID, atFrame: currentFrame),
               TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: [childID], to: nullID, compositionID: activeCompositionID) else { return }
         store.save(project)
         selectedAssetID = nullID
