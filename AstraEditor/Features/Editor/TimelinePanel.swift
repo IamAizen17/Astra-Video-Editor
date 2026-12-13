@@ -518,8 +518,7 @@ struct TimelinePanel: View {
                     .gesture(
                         DragGesture(minimumDistance: 5)
                             .onChanged { value in
-                                guard !isSelectedLayerLocked, draggingTrimClipID == nil else { return }
-                                if lockedAssetIDs.contains(asset.id) { return }
+                                guard draggingTrimClipID == nil, !lockedAssetIDs.contains(asset.id) else { return }
                                 if abs(value.translation.height) > abs(value.translation.width) {
                                     draggingLayerID = asset.id
                                     layerDragTranslation = value.translation.height
@@ -558,7 +557,7 @@ struct TimelinePanel: View {
 
                 ForEach(rowKeyframes) { keyframe in
                     Button {
-                        onSeek(TimelineTimebase.seconds(for: keyframe.frame, frameRate: fps))
+                        onSeek(TimelineTimebase.seconds(for: keyframe.frame + (layerStartFrames[asset.id] ?? 0), frameRate: fps))
                     } label: {
                         Image(systemName: "diamond.fill")
                             .font(.system(size: 8, weight: .bold))
@@ -598,12 +597,12 @@ struct TimelinePanel: View {
             .highPriorityGesture(
                 DragGesture(minimumDistance: 2)
                     .onChanged { value in
-                        guard !isSelectedLayerLocked else { return }
+                        guard !lockedAssetIDs.contains(asset.id) else { return }
                         draggingLayerID = asset.id
                         layerDragTranslation = value.translation.height
                     }
                     .onEnded { value in
-                        if !isSelectedLayerLocked,
+                        if !lockedAssetIDs.contains(asset.id),
                            let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
                             onReorderLayer(asset.id, targetID)
                         }
@@ -629,7 +628,7 @@ struct TimelinePanel: View {
             .highPriorityGesture(
                 DragGesture(minimumDistance: 2)
                     .onChanged { value in
-                        guard !isSelectedLayerLocked else { return }
+                        guard !lockedAssetIDs.contains(clip.mediaID) else { return }
                         if draggingTrimClipID != clip.id || draggingTrimEdge != edge {
                             draggingTrimClipID = clip.id
                             draggingTrimEdge = edge
@@ -705,7 +704,7 @@ struct TimelinePanel: View {
                 Rectangle().fill(AstraTheme.accent.opacity(0.22)).frame(height: 1)
                 ForEach(keyframes) { keyframe in
                     Button {
-                        onSeek(TimelineTimebase.seconds(for: keyframe.frame, frameRate: frameRate))
+                        onSeek(TimelineTimebase.seconds(for: keyframe.frame + (selectedAssetID.flatMap { layerStartFrames[$0] } ?? 0), frameRate: frameRate))
                     } label: {
                         Image(systemName: "diamond.fill")
                             .font(.system(size: 8, weight: .bold))
