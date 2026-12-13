@@ -30,6 +30,10 @@ struct LayerTransformPanel: View {
     let onApply: (TimelineTransform, [TimelineKeyframe]) -> Void
 
     @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
+    @AppStorage("astra.editing.trackpadSnapping") private var trackpadSnappingEnabled = true
+    @FocusState private var isReadoutFocused: Bool
+    @State private var editingReadoutID: String?
+    @State private var readoutInput = ""
     @State private var committedTransform: TimelineTransform
     @State private var keyframes: [TimelineKeyframe]
     @State private var transform: TimelineTransform
@@ -144,7 +148,7 @@ struct LayerTransformPanel: View {
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(AstraTheme.background.ignoresSafeArea())
+        .background(AstraTheme.background)
         .onChange(of: transform, perform: { updated in
             if suppressNextTransformPreview {
                 suppressNextTransformPreview = false
@@ -198,6 +202,9 @@ struct LayerTransformPanel: View {
         .confirmationDialog("More Transform Options", isPresented: $showingMoreOptions, titleVisibility: .visible) {
             Button("Copy \(activeTitle)") { copyCurrentProperty() }
             Button("Paste \(activeTitle)") { pasteCurrentProperty() }
+            Button(trackpadSnappingEnabled ? "Disable Trackpad Snapping" : "Enable Trackpad Snapping") {
+                trackpadSnappingEnabled.toggle()
+            }
                 .disabled(TimelineTransformClipboard.properties[activeProperty ?? ""] == nil)
             Button("Copy All Transform") { TimelineTransformClipboard.transform = transform }
             Button("Paste All Transform") {
@@ -266,12 +273,40 @@ struct LayerTransformPanel: View {
                         .font(.system(size: 7, weight: .bold, design: .monospaced))
                         .tracking(0.7)
                         .foregroundStyle(AstraTheme.subtleText)
-                    Text(item.value)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(AstraTheme.accent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    if editingReadoutID == item.id {
+                        HStack(spacing: 3) {
+                            TextField("Value", text: $readoutInput)
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .multilineTextAlignment(.center)
+                                .keyboardType(.decimalPad)
+                                .textFieldStyle(.plain)
+                                .focused($isReadoutFocused)
+                                .submitLabel(.done)
+                                .onSubmit(commitReadoutInput)
+                                .accessibilityLabel("\(item.title) value")
+                            Button(action: commitReadoutInput) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(AstraTheme.accent)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Apply \(item.title)")
+                        }
+                    } else {
+                        Button { beginEditingReadout(item.id) } label: {
+                            Text(item.value)
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(AstraTheme.accent)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .frame(maxWidth: .infinity)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Edit \(item.title), \(item.value)")
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -281,6 +316,14 @@ struct LayerTransformPanel: View {
         .frame(maxWidth: .infinity)
         .background(AstraTheme.surface)
         .overlay(alignment: .bottom) { Rectangle().fill(AstraTheme.separator).frame(height: 0.7) }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 14)
+                .onEnded { gesture in
+                    if isReadoutFocused && gesture.translation.height > 12 {
+                        commitReadoutInput()
+                    }
+                }
+        )
     }
 
     private var utilityRail: some View {
@@ -371,6 +414,8 @@ struct LayerTransformPanel: View {
                 y: $transform.positionY,
                 xRange: -Double(compositionSize.width)...Double(compositionSize.width),
                 yRange: -Double(compositionSize.height)...Double(compositionSize.height),
+                snappingEnabled: trackpadSnappingEnabled,
+                snapStep: 5,
                 onEditingChanged: { editing in
                     if !editing { commitKeyframe(property: "position", values: [transform.positionX, transform.positionY]) }
                 }
@@ -381,6 +426,7 @@ struct LayerTransformPanel: View {
                 y: $transform.anchorY,
                 xRange: 0...1,
                 yRange: 0...1,
+                snappingEnabled: false,
                 onEditingChanged: { editing in
                     if !editing { commitKeyframe(property: "anchor", values: [transform.anchorX, transform.anchorY]) }
                 }
@@ -519,6 +565,99 @@ struct LayerTransformPanel: View {
 
     private func readout(_ title: String, _ value: Double, _ suffix: String) -> AstraPropertyPanelReadout {
         AstraPropertyPanelReadout(id: title, title: title, value: "\(value.formatted(.number.precision(.fractionLength(0...2))))\(suffix)")
+    }
+
+    private func beginEditingReadout(_ identifier: String) {
+        guard let value = numericValue(for: identifier) else { return }
+        editingReadoutID = identifier
+        readoutInput = value.formatted(.number.locale(Locale(identifier: "en_US_POSIX")).precision(.fractionLength(0...2)))
+        isReadoutFocused = true
+    }
+
+    private func numericValue(for identifier: String) -> Double? {
+        switch identifier {
+        case "X": return transform.positionX
+        case "Y": return transform.positionY
+        case "ROTATION": return transform.rotation
+        case "UNIFORM SCALE", "X SCALE": return transform.scaleX
+        case "Y SCALE": return transform.scaleY
+        case "X SKEW": return transform.skewX
+        case "Y SKEW": return transform.skewY
+        case "ANCHOR X": return transform.anchorX
+        case "ANCHOR Y": return transform.anchorY
+        default: return nil
+        }
+    }
+
+    private func commitReadoutInput() {
+        guard let identifier = editingReadoutID else {
+            isReadoutFocused = false
+            return
+        }
+        let normalized = readoutInput.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(normalized), value.isFinite else {
+            editingReadoutID = nil
+            isReadoutFocused = false
+            return
+        }
+        let property: String
+        switch identifier {
+        case "X":
+            transform.positionX = min(max(value, -Double(compositionSize.width)), Double(compositionSize.width))
+            property = "position"
+        case "Y":
+            transform.positionY = min(max(value, -Double(compositionSize.height)), Double(compositionSize.height))
+            property = "position"
+        case "ROTATION":
+            transform.rotation = min(max(value, -360), 360)
+            property = "rotation"
+        case "UNIFORM SCALE":
+            let bounded = min(max(value, 0), 800)
+            transform.scaleX = bounded
+            transform.scaleY = bounded
+            scaleLinked = true
+            property = "scale"
+        case "X SCALE":
+            transform.scaleX = min(max(value, 0), 800)
+            if scaleLinked { transform.scaleY = transform.scaleX }
+            property = "scale"
+        case "Y SCALE":
+            transform.scaleY = min(max(value, 0), 800)
+            if scaleLinked { transform.scaleX = transform.scaleY }
+            property = "scale"
+        case "X SKEW":
+            transform.skewX = min(max(value, -80), 80)
+            property = "skew"
+        case "Y SKEW":
+            transform.skewY = min(max(value, -80), 80)
+            property = "skew"
+        case "ANCHOR X":
+            transform.anchorX = min(max(value, 0), 1)
+            property = "anchor"
+        case "ANCHOR Y":
+            transform.anchorY = min(max(value, 0), 1)
+            property = "anchor"
+        default:
+            editingReadoutID = nil
+            isReadoutFocused = false
+            return
+        }
+        if autoKeyframeEnabled || keyframes.contains(where: { $0.property == property }) {
+            keyframes = TimelineGraphEngine.addKeyframe(
+                keyframes,
+                property: property,
+                frame: currentFrame,
+                values: activeValues,
+                interpolation: .easeInOut
+            )
+        }
+        committedTransform = transform
+        hasUserEdits = true
+        didCommit = false
+        onPreviewChange(committedTransform, keyframes)
+        updateAnchorPointOverlay(for: transform)
+        editingReadoutID = nil
+        isReadoutFocused = false
     }
 
     private func copyCurrentProperty() {
