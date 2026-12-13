@@ -3117,11 +3117,11 @@ struct EditorWorkspaceView: View {
         pendingCompositionPrefetchFrame = nil
     }
 
-    private func refreshCompositionPreviewForEffectParameterChange() {
+    private func refreshLiveCompositionPreview() {
         os_signpost(
             .event,
             log: Self.previewDisplayLog,
-            name: "CompositionPreviewEffectParameterRefresh",
+            name: "CompositionPreviewLiveEditRefresh",
             "frame=%d revision=%d",
             currentFrame,
             activeComposition?.revision ?? -1
@@ -3867,7 +3867,7 @@ struct EditorWorkspaceView: View {
         layer.packageEffects = updatedEffects
         project.compositions[index].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreviewForEffectParameterChange()
+        refreshLiveCompositionPreview()
     }
 
     private func updateSelectedLayerEffects(_ effects: [TimelineEffect]) {
@@ -3878,7 +3878,7 @@ struct EditorWorkspaceView: View {
               let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
         project.compositions[index].layers[layerIndex].effects = effects
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreviewForEffectParameterChange()
+        refreshLiveCompositionPreview()
     }
 
     private func addShapeLayer(_ kind: TimelineShapeKind) {
@@ -3939,7 +3939,7 @@ struct EditorWorkspaceView: View {
         project.compositions[compositionIndex].layers[layerIndex].blendMode = blendMode
         project.compositions[compositionIndex].layers[layerIndex].transform.opacity = min(max(opacity.isFinite ? opacity : 100, 0), 100)
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreviewForEffectParameterChange()
+        refreshLiveCompositionPreview()
     }
 
     private func updateSelectedLayerAppearance(
@@ -3958,7 +3958,7 @@ struct EditorWorkspaceView: View {
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         project.compositions[compositionIndex].layers[layerIndex].shape = shape
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreviewForEffectParameterChange()
+        refreshLiveCompositionPreview()
     }
 
     private func updateSelectedShape(_ shape: TimelineShape, baseline: TimelineShape? = nil) {
@@ -4022,7 +4022,7 @@ struct EditorWorkspaceView: View {
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         project.compositions[compositionIndex].layers[layerIndex].keyframes = keyframes
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreviewForEffectParameterChange()
+        refreshLiveCompositionPreview()
     }
 
     private func updateSelectedKeyframes(_ keyframes: [TimelineKeyframe]) {
@@ -4044,7 +4044,7 @@ struct EditorWorkspaceView: View {
         project.compositions[compositionIndex].layers[layerIndex].transform = transform
         project.compositions[compositionIndex].layers[layerIndex].keyframes = keyframes
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreviewForEffectParameterChange()
+        refreshLiveCompositionPreview()
     }
 
     private func updateSelectedLayerTransform(
@@ -4077,7 +4077,7 @@ struct EditorWorkspaceView: View {
         layer.textAnimators = animators.isEmpty ? nil : animators
         project.compositions[compositionIndex].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreviewForEffectParameterChange()
+        refreshLiveCompositionPreview()
     }
 
     private func updateSelectedTextSettings(
