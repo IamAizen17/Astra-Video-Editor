@@ -214,11 +214,16 @@ struct EditorWorkspaceView: View {
     }
 
     private var timelineLockedAssetIDs: Set<UUID> {
-        Set((activeComposition?.layers ?? []).filter(\.isLocked).map { $0.sourceMediaID ?? $0.id })
+        guard let activeComposition else { return [] }
+        let lockedLayerIDs = TimelineFrameScheduler.lockedLayerIDs(in: activeComposition)
+        return Set(activeComposition.layers
+            .filter { lockedLayerIDs.contains($0.id) }
+            .map { $0.sourceMediaID ?? $0.id })
     }
 
     private var layerLocked: Bool {
-        activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.isLocked ?? false
+        guard let activeComposition, let selectedAssetID else { return false }
+        return TimelineFrameScheduler.lockedLayerIDs(in: activeComposition).contains(selectedAssetID)
     }
 
     private var timelineMedia: [MediaAsset] {
@@ -2945,7 +2950,7 @@ struct EditorWorkspaceView: View {
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
                   $0.id == id || $0.clips.contains(where: { $0.id == id })
               }),
-              !project.compositions[compositionIndex].layers[layerIndex].isLocked else { return }
+              !TimelineFrameScheduler.lockedLayerIDs(in: project.compositions[compositionIndex]).contains(project.compositions[compositionIndex].layers[layerIndex].id) else { return }
 
         if project.compositions[compositionIndex].layers[layerIndex].id == id,
            project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
@@ -2991,7 +2996,7 @@ struct EditorWorkspaceView: View {
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
                   $0.id == id || $0.clips.contains(where: { $0.id == id })
               }),
-              !project.compositions[compositionIndex].layers[layerIndex].isLocked else { return }
+              !TimelineFrameScheduler.lockedLayerIDs(in: project.compositions[compositionIndex]).contains(project.compositions[compositionIndex].layers[layerIndex].id) else { return }
 
         if project.compositions[compositionIndex].layers[layerIndex].id == id,
            project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
@@ -3040,7 +3045,7 @@ struct EditorWorkspaceView: View {
         }
         guard let sourceLayer = composition.layers.first(where: { $0.id == sourceID }),
               let targetLayer = composition.layers.first(where: { $0.id == targetID }),
-              !sourceLayer.isLocked,
+              !TimelineFrameScheduler.lockedLayerIDs(in: composition).contains(sourceLayer.id),
               isAudioLayer(sourceLayer) == isAudioLayer(targetLayer) else { return }
 
         let visualOrder = composition.layers.filter { !isAudioLayer($0) }

@@ -18,13 +18,9 @@ enum TimelineFrameScheduler {
         return TimelineTimebase.frame(for: nestedTime, frameRate: parentFrameRate)
     }
 
-    static func soloIncludedLayerIDs(in composition: TimelineComposition, soloLayerID: UUID?) -> Set<UUID>? {
-        guard let soloLayerID,
-              let selected = composition.layers.first(where: { $0.id == soloLayerID }) else { return nil }
-        guard selected.source == .group else { return [soloLayerID] }
-
-        var included: Set<UUID> = [soloLayerID]
-        var frontier: Set<UUID> = [soloLayerID]
+    static func descendantLayerIDs(in composition: TimelineComposition, of rootIDs: Set<UUID>) -> Set<UUID> {
+        var included = rootIDs
+        var frontier = rootIDs
         while !frontier.isEmpty {
             let children = composition.layers
                 .filter { layer in
@@ -38,6 +34,32 @@ enum TimelineFrameScheduler {
         return included
     }
 
+    static func soloIncludedLayerIDs(in composition: TimelineComposition, soloLayerID: UUID?) -> Set<UUID>? {
+        guard let soloLayerID,
+              composition.layers.contains(where: { $0.id == soloLayerID }) else { return nil }
+        return descendantLayerIDs(in: composition, of: [soloLayerID])
+    }
+
+    static func lockedLayerIDs(in composition: TimelineComposition) -> Set<UUID> {
+        let lockedRoots = Set(composition.layers.filter(\.isLocked).map(\.id))
+        return descendantLayerIDs(in: composition, of: lockedRoots)
+    }
+
+    static func visibleLayerIDs(in composition: TimelineComposition) -> Set<UUID> {
+        let layersByID = Dictionary(uniqueKeysWithValues: composition.layers.map { ($0.id, $0) })
+        return Set(composition.layers.compactMap { layer -> UUID? in
+            var current: TimelineLayer? = layer
+            var visited = Set<UUID>()
+            while let item = current {
+                guard visited.insert(item.id).inserted, item.isVisible else { return nil }
+                guard let parentID = item.parentLayerID else { return layer.id }
+                current = layersByID[parentID]
+                if current == nil { return nil }
+            }
+            return nil
+        })
+    }
+
     static func activeLayers(
         in composition: TimelineComposition,
         at frame: Int,
@@ -46,12 +68,14 @@ enum TimelineFrameScheduler {
         hiddenLayerID: UUID? = nil
     ) -> [TimelineLayer] {
         let soloIncludedIDs = soloIncludedLayerIDs(in: composition, soloLayerID: soloLayerID)
+        let hiddenIDs = hiddenLayerID.map { descendantLayerIDs(in: composition, of: [$0]) } ?? []
+        let visibleIDs = visibleLayerIDs(in: composition)
         return composition.layers
             .filter {
-                $0.isVisible &&
+                visibleIDs.contains($0.id) &&
                 !excludedLayerIDs.contains($0.id) &&
                 (soloIncludedIDs == nil || soloIncludedIDs!.contains($0.id)) &&
-                $0.id != hiddenLayerID &&
+                !hiddenIDs.contains($0.id) &&
                 frame >= $0.startFrame &&
                 frame < $0.endFrame &&
                 ($0.clips.isEmpty || $0.clips.contains { frame >= $0.startFrame && frame < $0.endFrame })

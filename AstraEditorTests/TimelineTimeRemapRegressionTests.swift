@@ -106,6 +106,39 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertNil(TimelineEngine.insertionIndex(before: UUID(), movingLayerID: first, in: order))
     }
 
+    func testGroupVisibilityAndLockPropagateToNestedChildren() {
+        let groupID = UUID()
+        let child = TimelineLayer(
+            name: "Child",
+            trackIndex: 0,
+            source: .shape,
+            startFrame: 0,
+            durationFrames: 30,
+            parentLayerID: groupID
+        )
+        let group = TimelineLayer(
+            id: groupID,
+            name: "Group",
+            trackIndex: 1,
+            source: .group,
+            startFrame: 0,
+            durationFrames: 30,
+            isVisible: false,
+            isLocked: true
+        )
+        let composition = TimelineComposition(
+            name: "Group state",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 30,
+            layers: [group, child]
+        )
+
+        XCTAssertTrue(TimelineFrameScheduler.activeLayers(in: composition, at: 5).isEmpty)
+        XCTAssertEqual(TimelineFrameScheduler.lockedLayerIDs(in: composition), [groupID, child.id])
+    }
+
     func testSoloingGroupIncludesNestedDescendantsButExcludesUnrelatedLayers() throws {
         let groupID = UUID()
         let nestedGroupID = UUID()
