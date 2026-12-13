@@ -202,10 +202,10 @@ struct LayerTransformPanel: View {
         .confirmationDialog("More Transform Options", isPresented: $showingMoreOptions, titleVisibility: .visible) {
             Button("Copy \(activeTitle)") { copyCurrentProperty() }
             Button("Paste \(activeTitle)") { pasteCurrentProperty() }
+                .disabled(TimelineTransformClipboard.properties[activeProperty ?? ""] == nil)
             Button(trackpadSnappingEnabled ? "Disable Trackpad Snapping" : "Enable Trackpad Snapping") {
                 trackpadSnappingEnabled.toggle()
             }
-                .disabled(TimelineTransformClipboard.properties[activeProperty ?? ""] == nil)
             Button("Copy All Transform") { TimelineTransformClipboard.transform = transform }
             Button("Paste All Transform") {
                 if let copied = TimelineTransformClipboard.transform {
