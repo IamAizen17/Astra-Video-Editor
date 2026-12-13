@@ -329,6 +329,7 @@ final class ProjectStore: ObservableObject {
         from urls: [URL],
         into project: EditorProject,
         duplicateDecisions: [URL: MediaImportDuplicateChoice] = [:],
+        startFrame: Int = 0,
         progress: @escaping @MainActor @Sendable (MediaImportProgress) -> Void = { _ in }
     ) async -> MediaImportBatchResult {
         var updated = project
@@ -358,7 +359,7 @@ final class ProjectStore: ObservableObject {
                         reusedAssets.append(existing)
                         let durationFrames = TimelineTimebase.frame(for: updated.duration, frameRate: updated.frameRate)
                         let track = updated.media.firstIndex(where: { $0.id == existing.id }) ?? 0
-                        updated.clips.append(TimelineClip(mediaID: existing.id, trackIndex: track, durationFrames: durationFrames))
+                        updated.clips.append(TimelineClip(mediaID: existing.id, trackIndex: track, startFrame: max(startFrame, 0), durationFrames: durationFrames))
                         continue
                     case .importAsNew:
                         break
@@ -370,7 +371,7 @@ final class ProjectStore: ObservableObject {
                 let asset = try await importer.importFile(from: url, to: mediaDirectory, progress: progress)
                 updated.media.append(asset)
                 let durationFrames = TimelineTimebase.frame(for: updated.duration, frameRate: updated.frameRate)
-                updated.clips.append(TimelineClip(mediaID: asset.id, trackIndex: updated.media.count - 1, durationFrames: durationFrames))
+                updated.clips.append(TimelineClip(mediaID: asset.id, trackIndex: updated.media.count - 1, startFrame: max(startFrame, 0), durationFrames: durationFrames))
                 importedAssets.append(asset)
             } catch {
                 failures[url] = error.localizedDescription
