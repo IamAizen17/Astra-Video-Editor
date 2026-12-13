@@ -998,6 +998,11 @@ struct EditorWorkspaceView: View {
 
     private func handleScenePhase(_ phase: ScenePhase) {
         if phase == .background {
+            projectAutosaveTask?.cancel()
+            projectAutosaveTask = nil
+            compositionSideEffectTask?.cancel()
+            compositionSideEffectTask = nil
+            store.save(project)
             let backgroundTaskID = UIApplication.shared.beginBackgroundTask(
                 withName: "AstraProjectAutosave",
                 expirationHandler: nil
