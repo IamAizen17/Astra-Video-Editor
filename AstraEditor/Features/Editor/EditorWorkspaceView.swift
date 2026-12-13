@@ -160,8 +160,7 @@ struct EditorWorkspaceView: View {
     @State private var loopEnabled = false
     @State private var showGrid = false
     @State private var compositionScale = 1.0
-    @State private var timelineExpanded = false
-    @State private var previewQuality = "Auto"
+        @State private var previewQuality = "Auto"
     @State private var previousPreviewScrubFrame: Int?
     @State private var previewScrubDirection = "forward-scrub"
     @State private var isScrubbingPreview = false
@@ -692,8 +691,7 @@ struct EditorWorkspaceView: View {
             }
         }
         .background(AstraTheme.background)
-        .animation(.easeOut(duration: 0.22), value: timelineExpanded)
-        .animation(.easeOut(duration: 0.18), value: isPropertyPanelPresented)
+         .animation(.easeOut(duration: 0.18), value: isPropertyPanelPresented)
         .onAppear {
             prepareWorkspace()
             refreshTimelineCacheCoverage()
@@ -816,18 +814,8 @@ struct EditorWorkspaceView: View {
             preview.frame(maxWidth: .infinity, maxHeight: .infinity)
             transport
             timelineHeader
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 18)
-                        .onEnded { value in
-                            if value.translation.height < -35 {
-                                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded = true }
-                            } else if value.translation.height > 35 {
-                                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded = false }
-                            }
-                        }
-                )
             timelinePanel
-                .frame(height: timelineExpanded ? min(geometry.size.height * 0.62, 360) : 184)
+                .frame(height: min(max(geometry.size.height * 0.58, 300), 440))
         }
     }
 
@@ -1242,7 +1230,7 @@ struct EditorWorkspaceView: View {
                     isIsolatedLayerMode: layerSolo && selectedAssetID != nil,
                     isolatedLayerName: selectedAsset?.originalName,
                     isCompositionRendering: activeComposition?.layers.isEmpty == false,
-                    fitScale: timelineExpanded ? 1 : 0.86,
+                    fitScale: 1,
                     scale: $compositionScale,
                     isScaleLocked: project.previewSettings.lockCompositionScale,
                     showGrid: showGrid,
@@ -2078,7 +2066,7 @@ struct EditorWorkspaceView: View {
                     .foregroundStyle(AstraTheme.secondaryText)
                 Spacer()
                 Menu {
-                    ForEach(["Auto", "Full", "Half", "Quarter", "Eighth"], id: \.self) { quality in
+                    ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "1/16"], id: \.self) { quality in
                         Button {
                             previewQuality = quality
                             project.previewSettings.quality = quality
@@ -2243,12 +2231,6 @@ struct EditorWorkspaceView: View {
             PlaybackTimecodeView(currentTime: currentTime, playbackState: playbackDriver.state, frameRate: activeComposition?.frameRate ?? project.frameRate)
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.75))
-            Button { withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded.toggle() } } label: {
-                Image(systemName: timelineExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.secondaryText)
-                    .frame(width: 26, height: 26)
-            }
-            .accessibilityLabel("Resize timeline")
         }
         .padding(.horizontal, 13).padding(.vertical, 6)
         .overlay(alignment: .top) { Capsule().fill(AstraTheme.secondaryText.opacity(0.32)).frame(width: 34, height: 3).padding(.top, 2) }
