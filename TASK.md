@@ -8,7 +8,10 @@
 - [x] Add sixteen synthetic parser tests; all sixteen pass in a temporary Swift 6.2.1/Linux package harness.
 - [x] Update project import UI to open the AEP Parser Lab instead of presenting AEP conversion as available.
 - [ ] Run XcodeGen validation and the full iOS Simulator build/test workflow on `feature/swift-aep-parser`.
-- [ ] Compare Swift output against the three original AEP fixtures and the Python reference parser. The fixture files were not available in the current workspace during this implementation.
+- [x] Recover the available `Fictic Edit Recreate.aep` sample from the Library and validate it with the Python forensic reference parser: 9,200,841 bytes, SHA-256 `a37b39620f044237d98ca0a535f3a3a6535952bfb03e1d6831fef0b794620f6c`, 131,493 chunk records, zero truncated chunks, 64/64 `iide`/`idta` ID matches, 19/19 composition frame-rate agreement and 6,424/6,424 finite keyframe/influence records. The second Library copy has the identical SHA-256 and is not an independent fixture.
+- [ ] Compare the Swift parser's output against this real fixture and the Python reference parser; obtain two additional distinct AEP fixtures before claiming broad-version coverage.
+- [x] Resolve footage `sspc` records inside the observed `Pin ` container, preserve direct-`sspc` compatibility, and decode width/height as 16-bit big-endian values at offsets +32/+36; add a nested-container regression test.
+- [ ] Run the updated branch's full XcodeGen and iOS Simulator CI workflow, then fix any failures.
 - [ ] Complete marker value semantics, effect-instance association, footage/proxy resolution, shape-path geometry, unmapped text-engine style keys and broader real-project fixture validation.
 - [ ] Define the versioned AEP-to-Astra intermediate representation and implement transactional conversion into editable Astra projects.
 - [ ] Add AEPX as an independent reader sharing the same intermediate representation.
