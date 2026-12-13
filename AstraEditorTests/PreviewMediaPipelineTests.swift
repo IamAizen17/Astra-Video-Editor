@@ -7,6 +7,34 @@ import XCTest
 @testable import AstraEditor
 
 final class PreviewMediaPipelineTests: XCTestCase {
+    func testVideoDecoderMapsPresentationTimesRelativeToTrackStart() {
+        let trackStart = CMTime(seconds: 1.5, preferredTimescale: 600)
+        let presentationTime = CMTime(seconds: 2.0, preferredTimescale: 600)
+
+        XCTAssertEqual(
+            PreviewVideoFrameDecoder.sourceFrameIndex(
+                for: presentationTime,
+                trackStartTime: trackStart,
+                frameRate: 30
+            ),
+            15
+        )
+        XCTAssertNil(
+            PreviewVideoFrameDecoder.sourceFrameIndex(
+                for: .invalid,
+                trackStartTime: trackStart,
+                frameRate: 30
+            )
+        )
+        XCTAssertNil(
+            PreviewVideoFrameDecoder.sourceFrameIndex(
+                for: presentationTime,
+                trackStartTime: trackStart,
+                frameRate: 0
+            )
+        )
+    }
+
     @MainActor
     func testClosingProjectPreservesDiskBackedMediaFrames() async throws {
         let cache = PreviewFrameCache()
