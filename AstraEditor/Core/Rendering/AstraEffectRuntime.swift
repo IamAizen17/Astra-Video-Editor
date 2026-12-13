@@ -66,8 +66,6 @@ final class AstraEffectPackageCatalogCache {
             )
             condition.lock()
             guard invalidationGeneration == loadGeneration else {
-                isLoading = false
-                condition.broadcast()
                 condition.unlock()
                 throw EffectPackageError.fileOperation("The effect catalog changed while loading.")
             }
