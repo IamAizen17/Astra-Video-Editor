@@ -302,7 +302,6 @@ final class CompositionExportService: ObservableObject {
         do {
             for outputFrame in 0..<frameCount {
                 try checkCancellation()
-                try await waitUntilReady(videoInput, writer: writer)
 
                 let outputTime = Double(outputFrame) / Double(exportSettings.frameRate)
                 let compositionFrame = min(
@@ -331,6 +330,8 @@ final class CompositionExportService: ObservableObject {
                 os_signpost(.event, log: Self.performanceLog, name: "ExportFrameRendered",
                             "frame=%d duration_ms=%.3f", outputFrame, renderDuration)
 
+                try await waitUntilReady(videoInput, writer: writer)
+                try checkCancellation()
                 let appendStart = DispatchTime.now().uptimeNanoseconds
                 let pixelBuffer = renderedBuffer.pixelBuffer
                 let presentationTime = CMTime(value: Int64(outputFrame), timescale: Int32(exportSettings.frameRate))
