@@ -2,6 +2,142 @@ import XCTest
 @testable import AstraEditor
 
 final class TimelineTimeRemapRegressionTests: XCTestCase {
+    func testTrimStartCanExtendBackIntoAvailableForwardSourceFrames() throws {
+        let clip = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 20,
+            durationFrames: 10,
+            sourceDurationFrames: 100
+        )
+
+        let extended = try XCTUnwrap(TimelineEngine.trimStart(clip, to: 5))
+
+        XCTAssertEqual(extended.startFrame, 5)
+        XCTAssertEqual(extended.sourceStartFrame, 15)
+        XCTAssertEqual(extended.durationFrames, 15)
+        XCTAssertEqual(extended.endFrame, clip.endFrame)
+    }
+
+    func testTrimEndCanExtendToAvailableSourceBoundary() throws {
+        let clip = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 20,
+            durationFrames: 10,
+            sourceDurationFrames: 100
+        )
+
+        let extended = try XCTUnwrap(TimelineEngine.trimEnd(clip, to: 30))
+
+        XCTAssertEqual(extended.startFrame, 10)
+        XCTAssertEqual(extended.durationFrames, 20)
+        XCTAssertEqual(extended.sourceFrame(atDestinationOffset: 19), 39)
+        XCTAssertNil(TimelineEngine.trimEnd(clip, to: 100))
+    }
+
+    func testReverseTrimStartExtendsWithinKnownSourceDuration() throws {
+        let clip = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 50,
+            durationFrames: 10,
+            isReversed: true,
+            sourceDurationFrames: 100
+        )
+
+        let extended = try XCTUnwrap(TimelineEngine.trimStart(clip, to: 5))
+
+        XCTAssertEqual(extended.startFrame, 5)
+        XCTAssertEqual(extended.sourceStartFrame, 55)
+        XCTAssertEqual(extended.durationFrames, 15)
+        XCTAssertEqual(extended.endFrame, clip.endFrame)
+    }
+
+    func testEnsureClipsPreservesExistingTrackOrderAndAppendsNewMedia() {
+        let first = MediaAsset(id: UUID(), originalName: "First", relativePath: "Media/first.mov", kind: .video)
+        let second = MediaAsset(id: UUID(), originalName: "Second", relativePath: "Media/second.mov", kind: .video)
+        let third = MediaAsset(id: UUID(), originalName: "Third", relativePath: "Media/third.mov", kind: .video)
+        let existing = [
+            TimelineClip(mediaID: first.id, trackIndex: 9, startFrame: 0, durationFrames: 20),
+            TimelineClip(mediaID: second.id, trackIndex: 2, startFrame: 5, durationFrames: 30)
+        ]
+
+        let result = TimelineEngine.ensureClips(
+            media: [second, third, first],
+            existing: existing,
+            frameRate: 30,
+            defaultDurationFrames: 90
+        )
+        let tracks = Dictionary(uniqueKeysWithValues: result.map { ($0.mediaID, $0.trackIndex) })
+
+        XCTAssertEqual(tracks[first.id], 9)
+        XCTAssertEqual(tracks[second.id], 2)
+        XCTAssertEqual(tracks[third.id], 10)
+    }
+
+    func testSoloingGroupIncludesNestedDescendantsButExcludesUnrelatedLayers() {
+        let groupID = UUID()
+        let nestedGroupID = UUID()
+        let child = TimelineLayer(
+            name: "Child",
+            trackIndex: 0,
+            source: .shape,
+            startFrame: 0,
+            durationFrames: 30,
+            parentLayerID: groupID
+        )
+        let nestedGroup = TimelineLayer(
+            id: nestedGroupID,
+            name: "Nested Group",
+            trackIndex: 1,
+            source: .group,
+            startFrame: 0,
+            durationFrames: 30,
+            parentLayerID: groupID
+        )
+        let nestedChild = TimelineLayer(
+            name: "Nested Child",
+            trackIndex: 2,
+            source: .text,
+            startFrame: 0,
+            durationFrames: 30,
+            parentLayerID: nestedGroupID
+        )
+        let group = TimelineLayer(
+            id: groupID,
+            name: "Group",
+            trackIndex: 3,
+            source: .group,
+            startFrame: 0,
+            durationFrames: 30
+        )
+        let unrelated = TimelineLayer(
+            name: "Unrelated",
+            trackIndex: 4,
+            source: .shape,
+            startFrame: 0,
+            durationFrames: 30
+        )
+        let composition = TimelineComposition(
+            name: "Group solo",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 30,
+            layers: [group, child, nestedGroup, nestedChild, unrelated]
+        )
+
+        let included = TimelineFrameScheduler.soloIncludedLayerIDs(in: composition, soloLayerID: groupID)
+        XCTAssertEqual(included, [groupID, child.id, nestedGroupID, nestedChild.id])
+
+        let active = TimelineFrameScheduler.activeLayers(in: composition, at: 5, soloLayerID: groupID)
+        XCTAssertEqual(Set(active.map(\\.id)), included)
+        XCTAssertFalse(active.contains(where: { $0.id == unrelated.id }))
+    }
     func testRequiredVisualSourceClassificationPreventsPartialComposites() {
         let videoID = UUID()
         let audioID = UUID()
