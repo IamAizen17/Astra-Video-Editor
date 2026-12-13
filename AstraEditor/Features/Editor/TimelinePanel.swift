@@ -234,7 +234,7 @@ struct TimelinePanel: View {
 
                         if layout.pointsPerSecond >= 12 && tickInterval <= 5 {
                             for subdivision in 1..<6 {
-                                let subX = layout.x(forSeconds: tickTime + Double(subdivision) / 6)
+                                let subX = layout.x(forSeconds: tickTime + tickInterval * Double(subdivision) / 6)
                                 var minorTick = Path()
                                 minorTick.move(to: CGPoint(x: subX, y: 25))
                                 minorTick.addLine(to: CGPoint(x: subX, y: 29))
@@ -459,13 +459,38 @@ struct TimelinePanel: View {
                     let startSeconds = TimelineTimebase.seconds(for: clip.startFrame, frameRate: fps)
                     let durationSeconds = Double(clip.durationFrames) / Double(fps)
                     let clipWidth = max(CGFloat(durationSeconds) * layout.pointsPerSecond, 10)
+                    let moving = draggingClipID == clip.id
+                    let moveDeltaFrames = moving
+                        ? layout.frameDelta(forTranslation: clipDragTranslation, frameRate: fps)
+                        : 0
+                    let moveTargetFrame = moving
+                        ? snappedFrame((clipDragStartFrame ?? clip.startFrame) + moveDeltaFrames, excluding: clip.id, frameRate: fps)
+                        : clip.startFrame
+                    let movePreviewOffset = moving
+                        ? CGFloat(moveTargetFrame - clip.startFrame) / CGFloat(fps) * layout.pointsPerSecond
+                        : 0
                     let clipOffset = max(
-                        layout.x(forSeconds: startSeconds) + (draggingClipID == clip.id ? clipDragTranslation : 0),
+                        layout.x(forSeconds: startSeconds) + movePreviewOffset,
                         layout.x(forFrame: 0, frameRate: fps)
                     )
                     let trimming = draggingTrimClipID == clip.id
-                    let leadingDelta = trimming && draggingTrimEdge == .leading ? trimTranslation : 0
-                    let trailingDelta = trimming && draggingTrimEdge == .trailing ? trimTranslation : 0
+                    let trimDeltaFrames = trimming
+                        ? layout.frameDelta(forTranslation: trimTranslation, frameRate: fps)
+                        : 0
+                    let leadingTarget = min(
+                        max(snappedFrame(clip.startFrame + trimDeltaFrames, excluding: clip.id, frameRate: fps), 0),
+                        max(clip.endFrame - 1, 0)
+                    )
+                    let trailingTarget = max(
+                        clip.startFrame + 1,
+                        snappedFrame(clip.endFrame + trimDeltaFrames, excluding: clip.id, frameRate: fps)
+                    )
+                    let leadingDelta = trimming && draggingTrimEdge == .leading
+                        ? CGFloat(leadingTarget - clip.startFrame) / CGFloat(fps) * layout.pointsPerSecond
+                        : 0
+                    let trailingDelta = trimming && draggingTrimEdge == .trailing
+                        ? CGFloat(trailingTarget - clip.endFrame) / CGFloat(fps) * layout.pointsPerSecond
+                        : 0
                     let visibleOffset = clipOffset + leadingDelta
                     let visibleWidth = max(clipWidth - leadingDelta + trailingDelta, 10)
 
@@ -685,7 +710,9 @@ struct TimelinePanel: View {
             } else {
                 selectedAssetIDs.insert(id)
             }
-            selectedAssetID = selectedAssetIDs.first
+            selectedAssetID = selectedAssetIDs.contains(id)
+                ? id
+                : orderedMedia.first(where: { selectedAssetIDs.contains($0.id) })?.id
         } else {
             let isCurrent = selectedAssetID == id
             selectedAssetID = isCurrent ? nil : id
@@ -734,7 +761,13 @@ struct TimelinePanel: View {
     }
 
     private func rulerTickInterval(for pointsPerSecond: CGFloat) -> Double {
-        1
+        let fps = Double(TimelineTimebase.normalizedFrameRate(frameRate))
+        let candidates = [
+            1 / fps, 2 / fps, 3 / fps, 5 / fps, 10 / fps, 15 / fps,
+            0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600
+        ]
+        let minimumSpacing = 64 / Double(max(pointsPerSecond, 0.001))
+        return candidates.first(where: { $0 >= minimumSpacing }) ?? 600
     }
 
     private func markerTint(_ value: String) -> Color {
@@ -751,6 +784,10 @@ struct TimelinePanel: View {
     }
 
     private func rulerLabel(_ seconds: Double) -> String {
+        if pointsPerSecond >= 100 {
+            let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
+            return TimelineTimebase.timecode(for: frame, frameRate: frameRate)
+        }
         let wholeSeconds = max(Int(seconds.rounded()), 0)
         return String(format: "%02d:%02d", wholeSeconds / 60, wholeSeconds % 60)
     }
