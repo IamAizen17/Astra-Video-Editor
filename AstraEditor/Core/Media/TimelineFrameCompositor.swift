@@ -798,6 +798,12 @@ final class TimelineFrameCompositor {
         return UIImage(cgImage: cgImage)
     }
 
+    func invalidateMediaDimensions(for mediaID: UUID) {
+        mediaDimensionsLock.lock()
+        mediaDimensionsCache.removeValue(forKey: mediaID)
+        mediaDimensionsLock.unlock()
+    }
+
     func reloadInstalledEffectPackages() {
         packageCacheLock.lock()
         compiledPackages = nil
