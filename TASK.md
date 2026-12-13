@@ -1,5 +1,17 @@
 # Astra Video Editor Task Plan
 
+## Editor panel, effects and live-preview responsiveness (2026-12-13)
+- [x] Constrain contextual property panels to their measured bottom-dock region and remove safe-area background expansion that could paint over the workspace.
+- [x] Shorten panel/timeline transitions and remove the root-level selection animation that animated the full editor tree.
+- [x] Make Move & Transform numeric readouts directly editable with decimal keyboard input, explicit apply, and a downward-swipe dismissal gesture.
+- [x] Add persistent Trackpad Snapping preference to Transform Options and Settings; apply five-pixel relative increments to Move only. Anchor trackpad explicitly bypasses snapping.
+- [x] Keep effect package catalog shared and preloaded at app launch; synchronize the open Effects panel when the package-change notification fires, and avoid invalidating renderer caches on initial catalog hydration.
+- [x] Submit the latest composition frame immediately during live property edits instead of waiting for sequential pre-render work to finish.
+- [x] Debounce project persistence and composition-side effects while values are changing; flush the latest project when the editor closes.
+- [x] Add unit coverage for trackpad snapping math.
+- [ ] Run the full iOS Simulator build and test workflow; inspect and fix all failures.
+- [ ] Verify panel sizing, keyboard entry/dismissal, effect import synchronization, snapping and live preview latency on physical iPhone/iPad hardware. Do not claim near-instant rendering or 60 FPS without device measurements.
+
 ## Build regression fix (2026-12-12)
 - [x] Correct composition-layer transform semantics: normalized anchor coordinates place the layer center in composition space; position offsets are applied on the compositor's output coordinate axes. The first correction incorrectly inverted Y and was caught by the off-center-anchor golden assertions.
 - [ ] Verify the off-center-anchor and combined-transform golden cases, then run the complete iOS Simulator test workflow on `rebranding`.
