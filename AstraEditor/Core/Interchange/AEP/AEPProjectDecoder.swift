@@ -56,8 +56,10 @@ struct AEPProjectDecoder {
             let name = direct.first(where: { $0.identifier == "Utf8" }).flatMap { decodeUTF8(container.payload(of: $0), maximumLength: limits.maximumStringLength) }
             let composition = direct.first(where: { $0.identifier == "cdta" })
                 .map { decodeComposition(container.payload(of: $0)) }
-            let footage = direct.first(where: { $0.identifier == "sspc" })
-                .map { decodeFootage(container.payload(of: $0)) }
+            let footageSpec = direct.first(where: { $0.identifier == "sspc" })
+                ?? direct.first(where: { $0.isContainer && $0.listType == "Pin " })
+                    .flatMap { container.children(of: $0).first(where: { $0.identifier == "sspc" }) }
+            let footage = footageSpec.map { decodeFootage(container.payload(of: $0)) }
             let layers = direct.filter { $0.isContainer && $0.listType == "Layr" }.map {
                 decodeLayer($0, container: container, ticksPerFrame: composition?.ticksPerFrame,
                             decodedNodeCount: &decodedNodeCount, limits: limits)
@@ -199,8 +201,8 @@ struct AEPProjectDecoder {
 
     private static func decodeFootage(_ data: Data) -> AEPFootageInfo {
         AEPFootageInfo(
-            width: AEPContainerReader.uint32BE(data, 32).map(Int.init),
-            height: AEPContainerReader.uint32BE(data, 36).map(Int.init),
+            width: AEPContainerReader.uint16BE(data, 32).map(Int.init),
+            height: AEPContainerReader.uint16BE(data, 36).map(Int.init),
             sourceSpecBytes: data
         )
     }
