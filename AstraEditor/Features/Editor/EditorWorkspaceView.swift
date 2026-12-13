@@ -1886,14 +1886,19 @@ struct EditorWorkspaceView: View {
         let projectID = project.id
         let compositionID = initialComposition.id
         let revision = initialComposition.revision
-        var snapshot = initialComposition
-        snapshot.durationFrames = TimelineEngine.timelineDurationFrames(for: snapshot)
         var projectSnapshot = project
-        for index in projectSnapshot.compositions.indices {
-            projectSnapshot.compositions[index].durationFrames = TimelineEngine.timelineDurationFrames(for: projectSnapshot.compositions[index])
+        var durationQueue = [initialComposition.id]
+        var visitedCompositions = Set<UUID>()
+        while let compositionID = durationQueue.popLast(),
+              visitedCompositions.insert(compositionID).inserted,
+              let compositionIndex = projectSnapshot.compositions.firstIndex(where: { $0.id == compositionID }) {
+            let composition = projectSnapshot.compositions[compositionIndex]
+            projectSnapshot.compositions[compositionIndex].durationFrames = TimelineEngine.timelineDurationFrames(for: composition)
+            durationQueue.append(contentsOf: composition.layers.compactMap(\.precompositionID))
         }
+        var snapshot = initialComposition
         if let compositionIndex = projectSnapshot.compositions.firstIndex(where: { $0.id == snapshot.id }) {
-            projectSnapshot.compositions[compositionIndex].durationFrames = snapshot.durationFrames
+            snapshot.durationFrames = projectSnapshot.compositions[compositionIndex].durationFrames
         }
         let identityKey = activeCompositionPreviewIdentityKey
         let solo = soloLayerID
