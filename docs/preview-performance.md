@@ -12,6 +12,13 @@ Keep the composition preview responsive while preserving frame-accurate multi-la
 - Each request carries a generation and sequence. Seek, composition changes, backgrounding and explicit invalidation advance the generation; stale work must not publish. Re-requesting a frame already in flight clears a different queued frame, because the active request will satisfy the latest playhead position.
 - The playback clock derives the requested frame from CADisplayLink.targetTimestamp. Display refresh remains system-scheduled and best-effort.
 
+## Live editing responsiveness
+
+- Transform, effect, shape, text and keyframe edits submit a foreground composition-frame request immediately. The frame pump keeps its newest-pending-frame behavior so rapid updates do not queue an unbounded render backlog.
+- Sequential pre-render remains a background cache-fill path and must not delay the first foreground frame for a changed property.
+- Project persistence and composition-wide secondary work are debounced during continuous property changes. The editor flushes the latest project snapshot when closing the workspace or entering the background.
+- Effect package manifests and shaders are catalogued once at app startup. Package-change notifications invalidate the shared catalog and synchronize an open Effects panel; opening/closing the panel must not reinstall or recompile an unchanged bundle set.
+
 ## Composition correctness
 
 - TimelineFrameScheduler selects visible layers whose composition interval contains the requested frame.
