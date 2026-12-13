@@ -1887,15 +1887,7 @@ struct EditorWorkspaceView: View {
         let compositionID = initialComposition.id
         let revision = initialComposition.revision
         var projectSnapshot = project
-        var durationQueue = [initialComposition.id]
-        var visitedCompositions = Set<UUID>()
-        while let compositionID = durationQueue.popLast(),
-              visitedCompositions.insert(compositionID).inserted,
-              let compositionIndex = projectSnapshot.compositions.firstIndex(where: { $0.id == compositionID }) {
-            let composition = projectSnapshot.compositions[compositionIndex]
-            projectSnapshot.compositions[compositionIndex].durationFrames = TimelineEngine.timelineDurationFrames(for: composition)
-            durationQueue.append(contentsOf: composition.layers.compactMap(\.precompositionID))
-        }
+        prepareCompositionDurations(in: &projectSnapshot, startingAt: initialComposition.id, includeAncestors: false)
         var snapshot = initialComposition
         if let compositionIndex = projectSnapshot.compositions.firstIndex(where: { $0.id == snapshot.id }) {
             snapshot.durationFrames = projectSnapshot.compositions[compositionIndex].durationFrames
@@ -3167,6 +3159,39 @@ struct EditorWorkspaceView: View {
 
 
 
+    private func prepareCompositionDurations(
+        in snapshot: inout EditorProject,
+        startingAt compositionID: UUID,
+        includeAncestors: Bool
+    ) {
+        var requiredIDs: Set<UUID> = [compositionID]
+        if includeAncestors {
+            var childID = compositionID
+            while childID != snapshot.rootCompositionID {
+                guard let parent = snapshot.compositions.first(where: { composition in
+                    composition.layers.contains(where: { $0.precompositionID == childID })
+                }), requiredIDs.insert(parent.id).inserted else { break }
+                childID = parent.id
+            }
+        }
+
+        var queue = Array(requiredIDs)
+        while let requiredID = queue.popLast(),
+              let index = snapshot.compositions.firstIndex(where: { $0.id == requiredID }) {
+            let composition = snapshot.compositions[index]
+            for nestedID in composition.layers.compactMap(\.precompositionID) {
+                if requiredIDs.insert(nestedID).inserted {
+                    queue.append(nestedID)
+                }
+            }
+        }
+
+        for index in snapshot.compositions.indices where requiredIDs.contains(snapshot.compositions[index].id) {
+            let composition = snapshot.compositions[index]
+            snapshot.compositions[index].durationFrames = TimelineEngine.timelineDurationFrames(for: composition)
+        }
+    }
+
     private func schedulePrecompositionPrefetch(idle: Bool = true) {
         guard let active = activeComposition else { return }
         guard compositionPrefetchTask == nil else {
@@ -3179,9 +3204,7 @@ struct EditorWorkspaceView: View {
             return
         }
         var snapshot = project
-        for index in snapshot.compositions.indices {
-            snapshot.compositions[index].durationFrames = TimelineEngine.timelineDurationFrames(for: snapshot.compositions[index])
-        }
+        prepareCompositionDurations(in: &snapshot, startingAt: active.id, includeAncestors: true)
         guard let active = snapshot.compositions.first(where: { $0.id == active.id }) else { return }
         let projectID = project.id
         let rootID = project.rootCompositionID
