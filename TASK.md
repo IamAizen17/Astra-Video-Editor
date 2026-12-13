@@ -1341,7 +1341,7 @@ The prior incremental timeline UI is now a foundation only. Rebuild around a sin
 
 ## Timeline interaction rebuild follow-up (2026-12-13)
 
-- [ ] Add live snap-target resolution as a testable timeline-engine operation; preserve existing clip/marker/playhead snapping tolerance and non-negative frame guarantees.
-- [ ] Show a shared vertical snap guide while moving or trimming a clip, and clear it on gesture completion/cancellation.
-- [ ] Add regression tests for nearest candidate selection, tolerance boundaries, empty candidates, and negative proposals.
+- [x] Add live snap-target resolution as a testable timeline-engine operation; preserve existing clip/marker/playhead snapping tolerance and non-negative frame guarantees.
+- [x] Show a shared vertical snap guide while moving or trimming a clip, clamp trim guides to valid source bounds, and clear them on gesture completion/cancellation.
+- [x] Add regression tests for nearest candidate selection, deterministic ties, tolerance boundaries, empty candidates, and negative proposals.
 - [ ] Run the full Simulator workflow and inspect the final diff before proceeding to the next timeline interaction slice.
