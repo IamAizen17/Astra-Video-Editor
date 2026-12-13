@@ -279,7 +279,7 @@ struct LayerTransformPanel: View {
                                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .multilineTextAlignment(.center)
-                                .keyboardType(.decimalPad)
+                                .keyboardType(.numbersAndPunctuation)
                                 .textFieldStyle(.plain)
                                 .focused($isReadoutFocused)
                                 .submitLabel(.done)
