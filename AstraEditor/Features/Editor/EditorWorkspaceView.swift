@@ -1836,7 +1836,7 @@ struct EditorWorkspaceView: View {
             visibleClips = timelineClips
         }
 
-        TimelinePanel(
+        return TimelinePanel(
             media: visibleMedia,
             clips: visibleClips,
             selectedAssetID: $selectedAssetID,
