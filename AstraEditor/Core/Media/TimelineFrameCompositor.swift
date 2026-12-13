@@ -126,7 +126,7 @@ final class TimelineFrameCompositor {
     private let effectRenderer = MetalEffectRenderer()
     private let previewPixelBufferPool = CompositionPreviewPixelBufferPool()
     private static let previewPixelBufferContext = CIContext(options: [.cacheIntermediates: false])
-    private static let previewPixelBufferColorSpace = CGColorSpaceCreateDeviceRGB()
+    private static let previewPixelBufferColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
     private let videoFrameDecoder = PreviewVideoFrameDecoder()
     private let previewQualityController = PreviewQualityController()
     private let previewScaleLock = NSLock()
