@@ -56,6 +56,9 @@ struct TimelinePanel: View {
     @Binding var selectedAssetIDs: Set<UUID>
     @Binding var isSelectionMode: Bool
     var isSelectedLayerLocked: Bool = false
+    var lockedAssetIDs: Set<UUID> = []
+    var layerStartFrames: [UUID: Int] = [:]
+    var onSelectMarker: (TimelineMarker) -> Void = { _ in }
     var clipSnappingEnabled: Bool = true
     var magneticTimelineEnabled: Bool = true
     var showKeyframeTracks: Bool = false
@@ -92,7 +95,7 @@ struct TimelinePanel: View {
     private let labelWidth: CGFloat = 40
     private let reorderControlWidth: CGFloat = 22
     private let rowHeight: CGFloat = 32
-    private let basePointsPerSecond: CGFloat = 68.0 / 30.0
+    private let basePointsPerSecond: CGFloat = 34.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * zoomScale }
     private var playheadTime: Double {
         playbackState.isPlaying
@@ -242,9 +245,10 @@ struct TimelinePanel: View {
                 .frame(width: layout.laneWidth, height: 35)
 
                 ForEach(markers) { marker in
-                    let markerColor: Color = marker.color == "Orange" ? .orange : AstraTheme.accent
+                    let markerColor = markerTint(marker.color)
                     Button {
                         onSeek(TimelineTimebase.seconds(for: marker.frame, frameRate: frameRate))
+                        onSelectMarker(marker)
                     } label: {
                         VStack(spacing: 0) {
                             Image(systemName: "diamond.fill")
@@ -515,6 +519,7 @@ struct TimelinePanel: View {
                         DragGesture(minimumDistance: 5)
                             .onChanged { value in
                                 guard !isSelectedLayerLocked, draggingTrimClipID == nil else { return }
+                                if lockedAssetIDs.contains(asset.id) { return }
                                 if abs(value.translation.height) > abs(value.translation.width) {
                                     draggingLayerID = asset.id
                                     layerDragTranslation = value.translation.height
@@ -528,7 +533,7 @@ struct TimelinePanel: View {
                             }
                             .onEnded { value in
                                 if abs(value.translation.height) > abs(value.translation.width) {
-                                    if !isSelectedLayerLocked,
+                                    if !lockedAssetIDs.contains(asset.id),
                                        let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
                                         onReorderLayer(asset.id, targetID)
                                     }
@@ -562,7 +567,7 @@ struct TimelinePanel: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .offset(x: layout.centeredX(forFrame: keyframe.frame, frameRate: fps, itemWidth: 14), y: 0)
+                    .offset(x: layout.centeredX(forFrame: keyframe.frame + (layerStartFrames[asset.id] ?? 0), frameRate: fps, itemWidth: 14), y: 0)
                     .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
                 }
             }
@@ -632,7 +637,7 @@ struct TimelinePanel: View {
                         trimTranslation = value.translation.width
                     }
                     .onEnded { value in
-                        guard !isSelectedLayerLocked else { return }
+                        guard !lockedAssetIDs.contains(clip.mediaID) else { return }
                         let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
                         let target: Int
                         switch edge {
@@ -709,7 +714,7 @@ struct TimelinePanel: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .offset(x: layout.centeredX(forFrame: keyframe.frame, frameRate: frameRate, itemWidth: 14))
+                    .offset(x: layout.centeredX(forFrame: keyframe.frame + (selectedAssetID.flatMap { layerStartFrames[$0] } ?? 0), frameRate: frameRate, itemWidth: 14))
                     .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
                 }
             }
@@ -729,13 +734,20 @@ struct TimelinePanel: View {
     }
 
     private func rulerTickInterval(for pointsPerSecond: CGFloat) -> Double {
-        if pointsPerSecond >= 42 { return 1 }
-        if pointsPerSecond >= 21 { return 2 }
-        if pointsPerSecond >= 8.4 { return 5 }
-        if pointsPerSecond >= 4.2 { return 10 }
-        if pointsPerSecond >= 2.8 { return 15 }
-        if pointsPerSecond >= 1.4 { return 30 }
-        return 60
+        1
+    }
+
+    private func markerTint(_ value: String) -> Color {
+        switch value.lowercased() {
+        case "orange": return .orange
+        case "yellow": return .yellow
+        case "green": return .green
+        case "blue": return .blue
+        case "purple": return .purple
+        case "red": return .red
+        case "white": return .white
+        default: return AstraTheme.accent
+        }
     }
 
     private func rulerLabel(_ seconds: Double) -> String {
