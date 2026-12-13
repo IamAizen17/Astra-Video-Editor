@@ -1248,8 +1248,8 @@ struct EffectsPanel: View {
                     }
                 }
         )
-        .animation(.spring(response: 0.30, dampingFraction: 0.88), value: selectedEffectID)
-        .animation(.spring(response: 0.30, dampingFraction: 0.88), value: selectedPackageEffectID)
+        .animation(.easeOut(duration: 0.16), value: selectedEffectID)
+        .animation(.easeOut(duration: 0.16), value: selectedPackageEffectID)
         .onAppear {
             stack = effects
             packageStack = packageEffects
