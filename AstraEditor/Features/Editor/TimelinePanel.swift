@@ -100,6 +100,7 @@ struct TimelinePanel: View {
     @State private var draggingTrimClipID: UUID?
     @State private var draggingTrimEdge: TimelineTrimEdge?
     @State private var trimTranslation: CGFloat = 0
+    @State private var activeSnapFrame: Int?
     @State private var rangeSelectionAnchorIndex: Int?
     @State private var rangeSelectionBaseIDs: Set<UUID> = []
     @State private var collapsedLayerIDs: Set<UUID> = []
@@ -251,6 +252,17 @@ struct TimelinePanel: View {
                     .shadow(color: AstraTheme.accent.opacity(0.35), radius: 3)
                     .offset(x: labelWidth + layout.x(forSeconds: playheadTime), y: 47)
                     .allowsHitTesting(false)
+            }
+            .overlay(alignment: .topLeading) {
+                if let activeSnapFrame {
+                    Rectangle()
+                        .fill(Color.cyan.opacity(0.95))
+                        .frame(width: 1, height: max(geometry.size.height - 35, 1))
+                        .shadow(color: Color.cyan.opacity(0.45), radius: 3)
+                        .offset(x: labelWidth + layout.x(forFrame: activeSnapFrame, frameRate: frameRate), y: 35)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .simultaneousGesture(
@@ -649,12 +661,16 @@ struct TimelinePanel: View {
                                     draggingClipID = clip.id
                                     clipDragStartFrame = clip.startFrame
                                 }
+                                let origin = clipDragStartFrame ?? clip.startFrame
+                                let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
+                                activeSnapFrame = snapCandidateFrame(max(origin + delta, 0), excluding: clip.id, frameRate: fps)
                                 clipDragTranslation = value.translation.width
                             }
                             .onEnded { value in
                                 guard let origin = clipDragStartFrame else {
                                     draggingClipID = nil
                                     clipDragTranslation = 0
+                                    activeSnapFrame = nil
                                     return
                                 }
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
@@ -663,6 +679,7 @@ struct TimelinePanel: View {
                                 draggingClipID = nil
                                 clipDragStartFrame = nil
                                 clipDragTranslation = 0
+                                activeSnapFrame = nil
                             }
                     )
                 }
@@ -743,11 +760,20 @@ struct TimelinePanel: View {
             .highPriorityGesture(
                 DragGesture(minimumDistance: 2)
                     .onChanged { value in
-                        guard !lockedAssetIDs.contains(clip.mediaID) else { return }
+                        guard !lockedAssetIDs.contains(clip.mediaID) else {
+                            draggingTrimClipID = nil
+                            draggingTrimEdge = nil
+                            trimTranslation = 0
+                            activeSnapFrame = nil
+                            return
+                        }
                         if draggingTrimClipID != clip.id || draggingTrimEdge != edge {
                             draggingTrimClipID = clip.id
                             draggingTrimEdge = edge
                         }
+                        let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
+                        let proposedFrame = edge == .leading ? clip.startFrame + delta : clip.endFrame + delta
+                        activeSnapFrame = snapCandidateFrame(proposedFrame, excluding: clip.id, frameRate: frameRate)
                         trimTranslation = value.translation.width
                     }
                     .onEnded { value in
@@ -766,12 +792,13 @@ struct TimelinePanel: View {
                         draggingTrimClipID = nil
                         draggingTrimEdge = nil
                         trimTranslation = 0
+                        activeSnapFrame = nil
                     }
             )
             .accessibilityLabel(edge == .leading ? "Trim clip start" : "Trim clip end")
     }
 
-    private func snappedFrame(_ proposedFrame: Int, excluding clipID: UUID, frameRate: Int) -> Int {
+    private func snapCandidates(excluding clipID: UUID, frameRate: Int) -> [Int] {
         var candidates: [Int] = []
         if clipSnappingEnabled {
             candidates += clips
@@ -782,13 +809,22 @@ struct TimelinePanel: View {
             candidates += markers.map(\.frame)
             candidates.append(TimelineTimebase.frame(for: playheadTime, frameRate: frameRate))
         }
-        return max(
-            TimelineEngine.snappedFrame(
-                proposedFrame,
-                candidates: candidates,
-                tolerance: max(frameRate / 8, 1)
-            ),
-            0
+        return candidates
+    }
+
+    private func snapCandidateFrame(_ proposedFrame: Int, excluding clipID: UUID, frameRate: Int) -> Int? {
+        TimelineEngine.nearestSnapCandidateFrame(
+            proposedFrame,
+            candidates: snapCandidates(excluding: clipID, frameRate: frameRate),
+            tolerance: max(frameRate / 8, 1)
+        )
+    }
+
+    private func snappedFrame(_ proposedFrame: Int, excluding clipID: UUID, frameRate: Int) -> Int {
+        TimelineEngine.snappedFrame(
+            proposedFrame,
+            candidates: snapCandidates(excluding: clipID, frameRate: frameRate),
+            tolerance: max(frameRate / 8, 1)
         )
     }
 
