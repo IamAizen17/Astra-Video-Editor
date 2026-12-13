@@ -130,11 +130,13 @@ struct TimelinePanel: View {
         let orderedAudio = media.filter { $0.kind == .audio }.sorted(by: sortByTrack)
         let allLayers = orderedVisual + orderedAudio
         let layersByID = Dictionary(uniqueKeysWithValues: allLayers.map { ($0.id, $0) })
-        let childrenByParent = Dictionary(grouping: allLayers.filter { child in
+        var childrenByParent: [UUID: [MediaAsset]] = [:]
+        for child in allLayers {
             guard let parentID = layerParentIDs[child.id],
-                  let parent = layersByID[parentID] else { return false }
-            return (child.kind == .audio) == (parent.kind == .audio)
-        }, by: { layerParentIDs[$0.id]! })
+                  let parent = layersByID[parentID],
+                  (child.kind == .audio) == (parent.kind == .audio) else { continue }
+            childrenByParent[parentID, default: []].append(child)
+        }
 
         var ordered: [MediaAsset] = []
         var visited = Set<UUID>()
@@ -469,6 +471,11 @@ struct TimelinePanel: View {
                     Image(systemName: icon(for: asset.kind))
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(selected ? tint : AstraTheme.secondaryText)
+                    if hasChildren(asset.id) {
+                        Image(systemName: collapsedLayerIDs.contains(asset.id) ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 6, weight: .bold))
+                            .foregroundStyle(AstraTheme.subtleText)
+                    }
                     Text(asset.originalName)
                         .font(.system(size: 7, weight: .medium))
                         .foregroundStyle(selected ? AstraTheme.primaryText : AstraTheme.secondaryText)
@@ -849,7 +856,7 @@ struct TimelinePanel: View {
         let candidates = [
             1 / fps, 2 / fps, 3 / fps, 5 / fps, 10 / fps, 15 / fps,
             0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600
-        ]
+        ].sorted()
         let minimumSpacing = 64 / Double(max(pointsPerSecond, 0.001))
         return candidates.first(where: { $0 >= minimumSpacing }) ?? 600
     }
