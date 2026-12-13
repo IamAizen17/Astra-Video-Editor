@@ -636,7 +636,8 @@ struct EditorWorkspaceView: View {
                 currentFrame: currentFrame,
                 onSave: saveMarker,
                 onCopy: { markerClipboard = $0 },
-                onPaste: pasteMarker
+                onPaste: pasteMarker,
+                canPaste: markerClipboard != nil
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -4300,6 +4301,7 @@ private struct TimelineMarkerEditorPanel: View {
     let onSave: (TimelineMarker) -> Void
     let onCopy: (TimelineMarker) -> Void
     let onPaste: () -> Void
+    let canPaste: Bool
 
     init(
         marker: TimelineMarker,
@@ -4307,7 +4309,8 @@ private struct TimelineMarkerEditorPanel: View {
         currentFrame: Int,
         onSave: @escaping (TimelineMarker) -> Void,
         onCopy: @escaping (TimelineMarker) -> Void,
-        onPaste: @escaping () -> Void
+        onPaste: @escaping () -> Void,
+        canPaste: Bool
     ) {
         _marker = State(initialValue: marker)
         _frameText = State(initialValue: String(marker.frame))
@@ -4316,6 +4319,7 @@ private struct TimelineMarkerEditorPanel: View {
         self.onSave = onSave
         self.onCopy = onCopy
         self.onPaste = onPaste
+        self.canPaste = canPaste
     }
 
     private var editingFrame: Int {
@@ -4369,6 +4373,7 @@ private struct TimelineMarkerEditorPanel: View {
                     } label: {
                         Label("Paste Marker at Playhead (Frame \(currentFrame))", systemImage: "doc.on.clipboard")
                     }
+                    .disabled(!canPaste)
                 }
             }
             .navigationTitle("Marker Details")
