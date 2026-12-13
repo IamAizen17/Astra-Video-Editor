@@ -150,8 +150,9 @@ final class TimelineFrameCompositor {
             forName: .astraEffectPackagesDidChange,
             object: nil,
             queue: nil
-        ) { [weak self] _ in
-            guard let self else { return }
+        ) { [weak self] notification in
+            guard notification.userInfo?["source"] as? String != "bundled",
+                  let self else { return }
             self.packageCacheLock.lock()
             self.compiledPackages = nil
             self.migratedAstraPackages.removeAll()
