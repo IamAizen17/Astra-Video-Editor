@@ -4310,6 +4310,10 @@ private struct TimelineMarkerEditorPanel: View {
         self.onPaste = onPaste
     }
 
+    private var editingFrame: Int {
+        max(Int(frameText) ?? marker.frame, 0)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -4318,14 +4322,14 @@ private struct TimelineMarkerEditorPanel: View {
                     HStack {
                         Label("Current Frame", systemImage: "film")
                         Spacer()
-                        Text("\(marker.frame)")
+                        Text("\(editingFrame)")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                     HStack {
                         Label("Time", systemImage: "clock")
                         Spacer()
-                        Text(TimelineTimebase.timecode(for: marker.frame, frameRate: frameRate))
+                        Text(TimelineTimebase.timecode(for: editingFrame, frameRate: frameRate))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
