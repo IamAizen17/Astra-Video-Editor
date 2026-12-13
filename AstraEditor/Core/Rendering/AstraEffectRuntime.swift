@@ -16,6 +16,7 @@ final class AstraEffectPackageCatalogCache {
     private var cachedSnapshot: AstraEffectPackageCatalogSnapshot?
     private var didInstallBundledPackages = false
     private var isLoading = false
+    private var invalidationGeneration: UInt64 = 0
     private var packageChangeObserver: NSObjectProtocol?
 
     private init() {
@@ -36,6 +37,7 @@ final class AstraEffectPackageCatalogCache {
             return cachedSnapshot
         }
         isLoading = true
+        let loadGeneration = invalidationGeneration
         condition.unlock()
 
         do {
@@ -63,6 +65,12 @@ final class AstraEffectPackageCatalogCache {
                 astraPackages: astraPackages
             )
             condition.lock()
+            guard invalidationGeneration == loadGeneration else {
+                isLoading = false
+                condition.broadcast()
+                condition.unlock()
+                return try load()
+            }
             cachedSnapshot = snapshot
             isLoading = false
             condition.broadcast()
@@ -70,9 +78,11 @@ final class AstraEffectPackageCatalogCache {
             return snapshot
         } catch {
             condition.lock()
+            let shouldRetry = invalidationGeneration != loadGeneration
             isLoading = false
             condition.broadcast()
             condition.unlock()
+            if shouldRetry { return try load() }
             throw error
         }
     }
@@ -87,6 +97,7 @@ final class AstraEffectPackageCatalogCache {
 
     func invalidate() {
         condition.lock()
+        invalidationGeneration &+= 1
         cachedSnapshot = nil
         condition.unlock()
     }
