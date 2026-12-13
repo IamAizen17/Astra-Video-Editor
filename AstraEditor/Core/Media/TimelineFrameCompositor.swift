@@ -1764,14 +1764,14 @@ final class TimelineFrameCompositor {
                 let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
                 let key = "image-\(mediaID.uuidString)-\(url.path)-\(Int(renderSize.width))x\(Int(renderSize.height))-\(fileSize)-\(modified)"
                 if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
-                let decodeSize = sourceRenderSize(for: asset, composition: composition, renderScale: renderScale, sourceSize: resolvedSourceSize)
+                let decodeSize = sourceRenderSize(for: composition, renderScale: renderScale)
                 let decoded = await Self.decodeImageThumbnail(at: url, maximumPixelSize: Int(max(decodeSize.width, decodeSize.height).rounded(.up)))
                 guard requestCoordinator.isCurrent(requestID), let decoded else { return nil }
                 rasterLayerCache.setObject(decoded, forKey: key as NSString, cost: Self.imageCost(decoded))
                 return decoded
             case .video:
                 guard let sample = TimelineFrameScheduler.sourceFrameSample(for: layer, at: localFrame + layer.startFrame) else { return nil }
-                let maximumSize = sourceRenderSize(for: asset, composition: composition, renderScale: renderScale, sourceSize: resolvedSourceSize)
+                let maximumSize = sourceRenderSize(for: composition, renderScale: renderScale)
                 let sourceFrameRate = TimelineTimebase.normalizedFrameRate(composition.frameRate)
                 guard let first = await loadVideoFrame(
                     sample.lowerFrame,
@@ -2039,14 +2039,11 @@ final class TimelineFrameCompositor {
         return nil
     }
 
-    private func sourceRenderSize(for asset: MediaAsset, composition: TimelineComposition, renderScale: CGFloat, sourceSize: CGSize?) -> CGSize {
-        let sourceWidth = sourceSize?.width ?? CGFloat(asset.pixelWidth ?? composition.width)
-        let sourceHeight = sourceSize?.height ?? CGFloat(asset.pixelHeight ?? composition.height)
-        let sourceMaximumDimension = max(max(sourceWidth, sourceHeight), 1)
-        let decodeScale = min(max(renderScale, 0.01), 4096 / sourceMaximumDimension)
+    private func sourceRenderSize(for composition: TimelineComposition, renderScale: CGFloat) -> CGSize {
+        let safeScale = min(max(renderScale.isFinite ? renderScale : 1, 0.01), 1)
         return CGSize(
-            width: max(max(CGFloat(composition.width) * renderScale, sourceWidth * decodeScale), 1),
-            height: max(max(CGFloat(composition.height) * renderScale, sourceHeight * decodeScale), 1)
+            width: max((CGFloat(composition.width) * safeScale).rounded(.up), 1),
+            height: max((CGFloat(composition.height) * safeScale).rounded(.up), 1)
         )
     }
 
