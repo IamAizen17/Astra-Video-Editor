@@ -2867,7 +2867,7 @@ enum TimelineGraphEngine {
             name: name,
             kind: kind,
             trackIndex: nextTrack,
-            durationFrames: root.durationFrames,
+            durationFrames: max(root.durationFrames - max(atFrame, 0), 1),
             width: Double(root.width) * 0.35,
             height: Double(root.height) * 0.35,
             startFrame: atFrame
