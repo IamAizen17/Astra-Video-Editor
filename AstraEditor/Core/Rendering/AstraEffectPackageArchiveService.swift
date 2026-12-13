@@ -84,7 +84,7 @@ final class AstraEffectPackageArchiveService {
             throw EffectPackageError.fileOperation(error.localizedDescription)
         }
         let installed = try compile(at: destination)
-        NotificationCenter.default.post(name: .astraEffectPackagesDidChange, object: nil)
+        NotificationCenter.default.post(name: .astraEffectPackagesDidChange, object: nil, userInfo: ["source": "import"])
         return installed
     }
 
@@ -219,7 +219,7 @@ final class AstraEffectPackageArchiveService {
         }
 
         if didChange {
-            NotificationCenter.default.post(name: .astraEffectPackagesDidChange, object: nil)
+            NotificationCenter.default.post(name: .astraEffectPackagesDidChange, object: nil, userInfo: ["source": "bundled"])
         }
         return try installedPackages()
     }
