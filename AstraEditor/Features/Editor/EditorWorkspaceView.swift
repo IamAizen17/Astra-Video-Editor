@@ -117,6 +117,8 @@ struct EditorWorkspaceView: View {
     @State private var isRenamingLayer = false
     @State private var copiedAsset: MediaAsset?
     @State private var copiedStyleColor: String?
+    @State private var editingMarker: TimelineMarker?
+    @State private var markerClipboard: TimelineMarker?
 
     @State private var layerLocked = false
     @State private var layerHidden = false
@@ -205,6 +207,16 @@ struct EditorWorkspaceView: View {
         return project.compositions.first(where: { composition in
             composition.layers.contains(where: { $0.precompositionID == activeID })
         })?.id
+    }
+
+    private var timelineLayerStartFrames: [UUID: Int] {
+        (activeComposition?.layers ?? []).reduce(into: [:]) { result, layer in
+            result[layer.sourceMediaID ?? layer.id] = layer.startFrame
+        }
+    }
+
+    private var timelineLockedAssetIDs: Set<UUID> {
+        Set((activeComposition?.layers ?? []).filter(\.isLocked).map { $0.sourceMediaID ?? $0.id })
     }
 
     private var timelineMedia: [MediaAsset] {
@@ -618,6 +630,18 @@ struct EditorWorkspaceView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(item: $editingMarker) { marker in
+            TimelineMarkerEditorPanel(
+                marker: marker,
+                frameRate: activeComposition?.frameRate ?? project.frameRate,
+                currentFrame: currentFrame,
+                onSave: saveMarker,
+                onCopy: { markerClipboard = $0 },
+                onPaste: pasteMarker
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
 
         .alert(Text(isRenamingLayer ? "Rename Layer" : "Rename Project"), isPresented: $showingRename) {
             TextField(isRenamingLayer ? "Layer name" : "Project name", text: $renameValue)
@@ -1810,6 +1834,9 @@ struct EditorWorkspaceView: View {
             selectedAssetIDs: $selectedAssetIDs,
             isSelectionMode: $isSelectionMode,
             isSelectedLayerLocked: layerLocked,
+            lockedAssetIDs: timelineLockedAssetIDs,
+            layerStartFrames: timelineLayerStartFrames,
+            onSelectMarker: { marker in editingMarker = marker },
             clipSnappingEnabled: project.editingSettings.clipSnapping,
             magneticTimelineEnabled: project.editingSettings.magneticTimeline,
             showKeyframeTracks: showKeyframeTracks,
@@ -3508,8 +3535,37 @@ struct EditorWorkspaceView: View {
     }
 
     private func addMarker() {
-        project.markers = TimelineEngine.toggleMarker(project.markers, at: currentFrame)
+        if let existing = project.markers.first(where: { $0.frame == currentFrame }) {
+            editingMarker = existing
+            return
+        }
+        let marker = TimelineMarker(
+            frame: currentFrame,
+            title: "Marker \(project.markers.count + 1)",
+            color: "Orange"
+        )
+        project.markers.append(marker)
+        project.markers.sort { $0.frame < $1.frame }
         store.save(project)
+        editingMarker = marker
+    }
+
+    private func saveMarker(_ marker: TimelineMarker) {
+        guard let index = project.markers.firstIndex(where: { $0.id == marker.id }) else { return }
+        project.markers[index] = marker
+        project.markers.sort { $0.frame < $1.frame }
+        store.save(project)
+    }
+
+    private func pasteMarker() {
+        guard let copied = markerClipboard else { return }
+        var pasted = copied
+        pasted.id = UUID()
+        pasted.frame = currentFrame
+        project.markers.append(pasted)
+        project.markers.sort { $0.frame < $1.frame }
+        store.save(project)
+        editingMarker = pasted
     }
 
     private func jumpToMarker(_ direction: Int) {
