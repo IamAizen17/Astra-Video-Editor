@@ -20,6 +20,7 @@ struct SettingsView: View {
     @AppStorage("astra.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @AppStorage("astra.preview.diskCacheEnabled") private var diskCacheEnabled = true
     @AppStorage("astra.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
+    @AppStorage("astra.editing.trackpadSnapping") private var trackpadSnappingEnabled = true
     @AppStorage("astra.feedback.enabled") private var taskFeedbackEnabled = true
     @AppStorage("astra.theme") private var theme = "Astra Default"
     @AppStorage("astra.theme.background") private var customThemeBackground = "#080B0C"
@@ -148,6 +149,20 @@ struct SettingsView: View {
                     }
                     .tint(AstraTheme.accent)
                     .accessibilityLabel("Show all timeline layers when a layer is selected")
+                    divider
+                    Toggle(isOn: $trackpadSnappingEnabled) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Trackpad Snapping")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AstraTheme.primaryText)
+                            Text("Snap Move trackpad values to five-pixel increments. Anchor editing always remains free of snapping.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(AstraTheme.accent)
+                    .accessibilityLabel("Trackpad snapping")
                 }
 
                 section("PREFERENCES", "Application-level display preferences.") {
