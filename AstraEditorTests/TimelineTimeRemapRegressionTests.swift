@@ -2,6 +2,30 @@ import XCTest
 @testable import AstraEditor
 
 final class TimelineTimeRemapRegressionTests: XCTestCase {
+    func testNearestSnapCandidateRespectsDistanceAndDeterministicTies() {
+        XCTAssertEqual(
+            TimelineEngine.nearestSnapCandidateFrame(101, candidates: [100, 102], tolerance: 2),
+            100
+        )
+        XCTAssertEqual(
+            TimelineEngine.nearestSnapCandidateFrame(108, candidates: [100, 110], tolerance: 2),
+            110
+        )
+        XCTAssertNil(
+            TimelineEngine.nearestSnapCandidateFrame(105, candidates: [100, 110], tolerance: 4)
+        )
+        XCTAssertNil(
+            TimelineEngine.nearestSnapCandidateFrame(10, candidates: [], tolerance: 5)
+        )
+        XCTAssertNil(
+            TimelineEngine.nearestSnapCandidateFrame(-10, candidates: [-12, -8], tolerance: 5)
+        )
+        XCTAssertEqual(
+            TimelineEngine.snappedFrame(-3, candidates: [], tolerance: 5),
+            0
+        )
+    }
+
     func testTrimStartCanExtendBackIntoAvailableForwardSourceFrames() throws {
         let clip = TimelineClip(
             mediaID: UUID(),
