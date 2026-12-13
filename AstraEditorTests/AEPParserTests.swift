@@ -118,7 +118,7 @@ final class AEPParserTests: XCTestCase {
     func testDecodesNmrdMarkerNameSlots() throws {
         let strings = ["Marker comment", "Text one", "Text two", "", ""]
         let payload = strings.reduce(makeChunk("NmHd", Data(repeating: 0, count: 20))) { partial, value in
-            partial + makeChunk("Utf8", Data((value + "\\0").utf8))
+            partial + makeChunk("Utf8", Data((value + "\0").utf8))
         }
         let snapshot = try AEPParser.parse(makeAEP(body: makeList("Nmrd", payload)))
         let marker = try XCTUnwrap(snapshot.markerNameRecords.first)
