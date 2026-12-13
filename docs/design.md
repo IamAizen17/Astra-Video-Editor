@@ -137,9 +137,10 @@ Provides precise spatial editing:
 - Tap any numeric readout to edit its value with the system keyboard; provide an explicit apply action and a downward-swipe keyboard dismissal gesture.
 - Linked and independent scale.
 - Rotation ruler and optional dial.
-- Anchor-point editing.
+- Anchor-point editing without snapping.
 - Composition-space handles and guides.
-- Snapping and adjustable sensitivity.
+- Optional Trackpad Snapping for Move, persisted in editor options and Settings; Anchor always remains unsnapped.
+- Adjustable sensitivity.
 - Fine/coarse movement modes.
 - Keyframe controls for each supported property.
 - Reset and copy/paste transform values.
