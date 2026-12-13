@@ -2697,10 +2697,11 @@ enum TimelineGraphEngine {
         trackIndex: Int,
         durationFrames: Int,
         width: Double,
-        height: Double
+        height: Double,
+        startFrame: Int = 0
     ) -> TimelineLayer {
         let shape = TimelineShape(kind: kind, width: width, height: height)
-        return TimelineLayer(name: name, trackIndex: trackIndex, source: .shape, shape: shape, durationFrames: durationFrames)
+        return TimelineLayer(name: name, trackIndex: trackIndex, source: .shape, shape: shape, startFrame: max(startFrame, 0), durationFrames: durationFrames)
     }
 
     static func precompose(
@@ -2855,7 +2856,8 @@ enum TimelineGraphEngine {
         to project: inout EditorProject,
         kind: TimelineShapeKind,
         name: String,
-        compositionID: UUID? = nil
+        compositionID: UUID? = nil,
+        atFrame: Int = 0
     ) -> UUID? {
         let targetID = compositionID ?? project.rootCompositionID
         guard let rootIndex = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
@@ -2867,7 +2869,8 @@ enum TimelineGraphEngine {
             trackIndex: nextTrack,
             durationFrames: root.durationFrames,
             width: Double(root.width) * 0.35,
-            height: Double(root.height) * 0.35
+            height: Double(root.height) * 0.35,
+            startFrame: atFrame
         )
         root.layers.append(layer)
         root.revision += 1
@@ -2990,13 +2993,14 @@ enum TimelineGraphEngine {
         to project: inout EditorProject,
         points: [[Double]],
         name: String = "Vector Path",
-        compositionID: UUID? = nil
+        compositionID: UUID? = nil,
+        atFrame: Int = 0
     ) -> UUID? {
         let targetID = compositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == targetID }), points.count >= 2 else { return nil }
         var composition = project.compositions[index]
         let shape = TimelineShape(kind: .path, width: Double(composition.width), height: Double(composition.height), fillHex: "#57E99A", strokeHex: "#FFFFFF", strokeWidth: 5, points: points)
-        let layer = TimelineLayer(name: name, trackIndex: (composition.layers.map(\.trackIndex).max() ?? -1) + 1, source: .shape, shape: shape, durationFrames: composition.durationFrames)
+        let layer = TimelineLayer(name: name, trackIndex: (composition.layers.map(\.trackIndex).max() ?? -1) + 1, source: .shape, shape: shape, startFrame: max(atFrame, 0), durationFrames: max(composition.durationFrames - max(atFrame, 0), 1))
         composition.layers.append(layer)
         composition.revision += 1
         project.compositions[index] = composition
@@ -3004,7 +3008,7 @@ enum TimelineGraphEngine {
         return layer.id
     }
 
-    static func addTextLayer(to project: inout EditorProject, text: String, compositionID: UUID? = nil) -> UUID? {
+    static func addTextLayer(to project: inout EditorProject, text: String, compositionID: UUID? = nil, atFrame: Int = 0) -> UUID? {
         let targetID = compositionID ?? project.rootCompositionID
         guard let rootIndex = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
         var root = project.compositions[rootIndex]
@@ -3014,7 +3018,8 @@ enum TimelineGraphEngine {
             trackIndex: nextTrack,
             source: .text,
             text: text,
-            durationFrames: root.durationFrames
+            startFrame: max(atFrame, 0),
+            durationFrames: max(root.durationFrames - max(atFrame, 0), 1)
         )
         root.layers.append(layer)
         root.revision += 1
