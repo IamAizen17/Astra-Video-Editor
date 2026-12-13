@@ -647,12 +647,21 @@ struct LayerTransformPanel: View {
             isReadoutFocused = false
             return
         }
+        let values: [Double]
+        switch property {
+        case "position": values = [transform.positionX, transform.positionY]
+        case "rotation": values = [transform.rotation]
+        case "scale": values = [transform.scaleX, transform.scaleY]
+        case "skew": values = [transform.skewX, transform.skewY]
+        case "anchor": values = [transform.anchorX, transform.anchorY]
+        default: values = []
+        }
         if autoKeyframeEnabled || keyframes.contains(where: { $0.property == property }) {
             keyframes = TimelineGraphEngine.addKeyframe(
                 keyframes,
                 property: property,
                 frame: currentFrame,
-                values: activeValues,
+                values: values,
                 interpolation: .easeInOut
             )
         }
