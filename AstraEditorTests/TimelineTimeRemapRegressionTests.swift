@@ -20,6 +20,43 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertEqual(extended.endFrame, clip.endFrame)
     }
 
+    func testTrimPreviewBoundsMatchForwardAndReverseSourceAvailability() {
+        let forward = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 100,
+            sourceStartFrame: 20,
+            durationFrames: 10,
+            playbackRate: 2,
+            sourceDurationFrames: 100
+        )
+        XCTAssertEqual(forward.minimumStartFrame, 90)
+        XCTAssertEqual(forward.maximumEndFrame, 140)
+
+        let reverse = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 100,
+            sourceStartFrame: 50,
+            durationFrames: 10,
+            playbackRate: 2,
+            isReversed: true,
+            sourceDurationFrames: 100
+        )
+        XCTAssertEqual(reverse.minimumStartFrame, 76)
+        XCTAssertEqual(reverse.maximumEndFrame, 126)
+
+        let unknownReverse = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 100,
+            sourceStartFrame: 50,
+            durationFrames: 10,
+            isReversed: true
+        )
+        XCTAssertEqual(unknownReverse.minimumStartFrame, 100)
+    }
+
     func testTimelineCoordinateSpaceKeepsViewportIndependentFromPlayhead() {
         let layout = TimelineCoordinateSpace(
             laneWidth: 300,

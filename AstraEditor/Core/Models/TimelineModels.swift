@@ -44,6 +44,32 @@ struct TimelineClip: Codable, Identifiable, Equatable {
         return frame
     }
 
+    var maximumLeadingExtensionFrames: Int {
+        guard startFrame > 0 else { return 0 }
+        if reversesPlayback, !holdsSourceFrame, sourceDurationFrames == nil { return 0 }
+
+        var lower = 0
+        var upper = startFrame
+        while lower < upper {
+            let midpoint = lower + (upper - lower + 1) / 2
+            if sourceFrame(atSignedDestinationOffset: -midpoint) != nil {
+                lower = midpoint
+            } else {
+                upper = midpoint - 1
+            }
+        }
+        return lower
+    }
+
+    var minimumStartFrame: Int {
+        max(startFrame - maximumLeadingExtensionFrames, 0)
+    }
+
+    var maximumEndFrame: Int {
+        let (end, overflow) = startFrame.addingReportingOverflow(maximumSourceBoundedDurationFrames)
+        return overflow ? Int.max : end
+    }
+
     var maximumPlayableDurationFrames: Int {
         var lower = 0
         var upper = max(durationFrames, 0)
@@ -1455,7 +1481,8 @@ enum TimelineEngine {
 
     static func trimStart(_ clip: TimelineClip, to frame: Int) -> TimelineClip? {
         let newStartFrame = max(frame, 0)
-        guard newStartFrame < clip.endFrame else { return nil }
+        guard newStartFrame >= clip.minimumStartFrame,
+              newStartFrame < clip.endFrame else { return nil }
         let destinationDelta = newStartFrame - clip.startFrame
         if destinationDelta < 0, clip.reversesPlayback, clip.sourceDurationFrames == nil {
             return nil

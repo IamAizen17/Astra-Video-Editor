@@ -578,12 +578,18 @@ struct TimelinePanel: View {
                         ? layout.frameDelta(forTranslation: trimTranslation, frameRate: fps)
                         : 0
                     let leadingTarget = min(
-                        max(snappedFrame(clip.startFrame + trimDeltaFrames, excluding: clip.id, frameRate: fps), 0),
+                        max(
+                            snappedFrame(clip.startFrame + trimDeltaFrames, excluding: clip.id, frameRate: fps),
+                            clip.minimumStartFrame
+                        ),
                         max(clip.endFrame - 1, 0)
                     )
-                    let trailingTarget = max(
-                        clip.startFrame + 1,
-                        snappedFrame(clip.endFrame + trimDeltaFrames, excluding: clip.id, frameRate: fps)
+                    let trailingTarget = min(
+                        max(
+                            clip.startFrame + 1,
+                            snappedFrame(clip.endFrame + trimDeltaFrames, excluding: clip.id, frameRate: fps)
+                        ),
+                        clip.maximumEndFrame
                     )
                     let leadingDelta = trimming && draggingTrimEdge == .leading
                         ? CGFloat(leadingTarget - clip.startFrame) / CGFloat(fps) * layout.pointsPerSecond
