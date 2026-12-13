@@ -4295,6 +4295,103 @@ private struct MoreEditorToolsPanel: View {
     }
 }
 
+private struct TimelineMarkerEditorPanel: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var marker: TimelineMarker
+    @State private var frameText: String
+    let frameRate: Int
+    let currentFrame: Int
+    let onSave: (TimelineMarker) -> Void
+    let onCopy: (TimelineMarker) -> Void
+    let onPaste: () -> Void
+
+    init(
+        marker: TimelineMarker,
+        frameRate: Int,
+        currentFrame: Int,
+        onSave: @escaping (TimelineMarker) -> Void,
+        onCopy: @escaping (TimelineMarker) -> Void,
+        onPaste: @escaping () -> Void
+    ) {
+        _marker = State(initialValue: marker)
+        _frameText = State(initialValue: String(marker.frame))
+        self.frameRate = frameRate
+        self.currentFrame = currentFrame
+        self.onSave = onSave
+        self.onCopy = onCopy
+        self.onPaste = onPaste
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Marker") {
+                    TextField("Marker name", text: $marker.title)
+                    HStack {
+                        Label("Current Frame", systemImage: "film")
+                        Spacer()
+                        Text("\(marker.frame)")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Label("Time", systemImage: "clock")
+                        Spacer()
+                        Text(TimelineTimebase.timecode(for: marker.frame, frameRate: frameRate))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Label("Position (frames)", systemImage: "arrow.left.and.right")
+                        Spacer()
+                        TextField("Frame", text: $frameText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 110)
+                            .monospacedDigit()
+                    }
+                    Picker("Color", selection: $marker.color) {
+                        ForEach(["Orange", "Yellow", "Green", "Blue", "Purple", "Red", "White"], id: \.self) { color in
+                            Text(color).tag(color)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+
+                Section {
+                    Button {
+                        onCopy(marker)
+                    } label: {
+                        Label("Copy Marker", systemImage: "doc.on.doc")
+                    }
+                    Button {
+                        onPaste()
+                    } label: {
+                        Label("Paste Marker at Playhead (Frame \(currentFrame))", systemImage: "doc.on.clipboard")
+                    }
+                }
+            }
+            .navigationTitle("Marker Details")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let frame = Int(frameText), frame >= 0 {
+                            marker.frame = frame
+                        }
+                        onSave(marker)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
 private struct EditorProjectChangeObserver: ViewModifier {
     let project: EditorProject
     let action: (EditorProject) -> Void
