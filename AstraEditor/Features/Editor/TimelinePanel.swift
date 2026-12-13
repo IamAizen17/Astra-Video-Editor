@@ -773,11 +773,27 @@ struct TimelinePanel: View {
                         }
                         let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
                         let proposedFrame = edge == .leading ? clip.startFrame + delta : clip.endFrame + delta
-                        activeSnapFrame = snapCandidateFrame(proposedFrame, excluding: clip.id, frameRate: frameRate)
+                        let snapCandidate = snapCandidateFrame(proposedFrame, excluding: clip.id, frameRate: frameRate)
+                        switch edge {
+                        case .leading:
+                            activeSnapFrame = snapCandidate.flatMap {
+                                $0 >= clip.minimumStartFrame && $0 < clip.endFrame ? $0 : nil
+                            }
+                        case .trailing:
+                            activeSnapFrame = snapCandidate.flatMap {
+                                $0 > clip.startFrame && $0 <= clip.maximumEndFrame ? $0 : nil
+                            }
+                        }
                         trimTranslation = value.translation.width
                     }
                     .onEnded { value in
-                        guard !lockedAssetIDs.contains(clip.mediaID) else { return }
+                        guard !lockedAssetIDs.contains(clip.mediaID) else {
+                            draggingTrimClipID = nil
+                            draggingTrimEdge = nil
+                            trimTranslation = 0
+                            activeSnapFrame = nil
+                            return
+                        }
                         let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
                         let target: Int
                         switch edge {
