@@ -2040,7 +2040,7 @@ final class TimelineFrameCompositor {
     }
 
     private func sourceRenderSize(for composition: TimelineComposition, renderScale: CGFloat) -> CGSize {
-        let safeScale = min(max(renderScale.isFinite ? renderScale : 1, 0.01), 1)
+        let safeScale = max(renderScale.isFinite ? renderScale : 1, 0.01)
         return CGSize(
             width: max((CGFloat(composition.width) * safeScale).rounded(.up), 1),
             height: max((CGFloat(composition.height) * safeScale).rounded(.up), 1)
