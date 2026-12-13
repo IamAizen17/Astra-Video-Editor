@@ -213,7 +213,7 @@ actor PreviewVideoFrameDecoder {
                 session.reader.cancelReading()
                 sessions.removeValue(forKey: key)
                 accessOrder.removeAll { $0 == key }
-                return nil
+                return await imageUsingGenerator(url: url, key: key, frame: frame, frameRate: frameRate, maximumSize: maximumSize)
             }
 
             let seconds = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
@@ -251,6 +251,7 @@ actor PreviewVideoFrameDecoder {
         for generator in transformedGenerators.values { generator.cancelAllCGImageGeneration() }
         transformedGenerators.removeAll()
         transformedGeneratorAccessOrder.removeAll()
+        sourceStartTimes.removeAll()
         decodedFrameRing.removeAll()
         transformedImageCache.removeAllObjects()
     }
