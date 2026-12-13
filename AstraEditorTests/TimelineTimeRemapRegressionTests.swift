@@ -181,6 +181,73 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertNil(TimelineEngine.insertionIndex(before: UUID(), movingLayerID: first, in: order))
     }
 
+    func testAudioSchedulerRespectsGroupSoloAndVisibility() {
+        var project = EditorProject.make(name: "Audio group state")
+        let groupID = UUID()
+        let groupedAudio = MediaAsset(
+            id: UUID(),
+            originalName: "Grouped audio",
+            relativePath: "Media/grouped.m4a",
+            kind: .audio
+        )
+        let unrelatedAudio = MediaAsset(
+            id: UUID(),
+            originalName: "Unrelated audio",
+            relativePath: "Media/unrelated.m4a",
+            kind: .audio
+        )
+        let groupedClip = TimelineClip(
+            mediaID: groupedAudio.id,
+            trackIndex: 0,
+            startFrame: 0,
+            durationFrames: 30,
+            sourceDurationFrames: 100
+        )
+        let groupedLayer = TimelineLayer(
+            id: groupedAudio.id,
+            name: groupedAudio.originalName,
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: groupedAudio.id,
+            clips: [groupedClip],
+            startFrame: 0,
+            durationFrames: 30,
+            parentLayerID: groupID
+        )
+        let group = TimelineLayer(
+            id: groupID,
+            name: "Audio Group",
+            trackIndex: 2,
+            source: .group,
+            startFrame: 0,
+            durationFrames: 30
+        )
+        let unrelatedLayer = TimelineLayer(
+            id: unrelatedAudio.id,
+            name: unrelatedAudio.originalName,
+            trackIndex: 1,
+            source: .media,
+            sourceMediaID: unrelatedAudio.id,
+            clips: [TimelineClip(mediaID: unrelatedAudio.id, trackIndex: 1, startFrame: 0, durationFrames: 30, sourceDurationFrames: 100)],
+            startFrame: 0,
+            durationFrames: 30
+        )
+        project.media = [groupedAudio, unrelatedAudio]
+        project.compositions[0].layers = [group, groupedLayer, unrelatedLayer]
+
+        let soloSegments = TimelineAudioScheduler.segments(
+            in: project.compositions[0],
+            project: project,
+            soloLayerID: groupID
+        )
+        XCTAssertEqual(Set(soloSegments.map(\.layerID)), Set([groupedLayer.id]))
+
+        project.compositions[0].layers[0].isVisible = false
+        let hiddenSegments = TimelineAudioScheduler.segments(in: project.compositions[0], project: project)
+        XCTAssertFalse(hiddenSegments.contains(where: { $0.layerID == groupedLayer.id }))
+        XCTAssertTrue(hiddenSegments.contains(where: { $0.layerID == unrelatedLayer.id }))
+    }
+
     func testGroupVisibilityAndLockPropagateToNestedChildren() {
         let groupID = UUID()
         let child = TimelineLayer(

@@ -136,9 +136,15 @@ enum TimelineAudioScheduler {
         defer { ancestors.remove(composition.id) }
 
         let frameRate = Double(composition.frameRate)
-        for layer in composition.layers where layer.isVisible {
-            guard layer.id != hiddenLayerID else { continue }
-            let matchesSolo = layer.id == soloLayerID
+        let visibleLayerIDs = TimelineFrameScheduler.visibleLayerIDs(in: composition)
+        let hiddenLayerIDs = hiddenLayerID.map {
+            TimelineFrameScheduler.descendantLayerIDs(in: composition, of: [$0])
+        } ?? []
+        let soloIncludedLayerIDs = TimelineFrameScheduler.soloIncludedLayerIDs(in: composition, soloLayerID: soloLayerID)
+
+        for layer in composition.layers where visibleLayerIDs.contains(layer.id) {
+            guard !hiddenLayerIDs.contains(layer.id) else { continue }
+            let matchesSolo = soloIncludedLayerIDs?.contains(layer.id) ?? false
             let nestedContainsSolo: Bool
             if let soloLayerID, layer.source == .precomposition,
                let nestedID = layer.precompositionID,

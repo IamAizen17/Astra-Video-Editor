@@ -2217,7 +2217,9 @@ struct EditorWorkspaceView: View {
                     .disabled(!timelineHistory.canRedo)
                     .accessibilityLabel("Redo")
                 Button { showingFullscreenComposition = true } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    Image(systemName: isTimelineFullScreen
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right")
                         .frame(width: 30, height: 36)
                 }
                 .accessibilityLabel("Full screen composition")
@@ -2340,7 +2342,9 @@ struct EditorWorkspaceView: View {
                     isTimelineFullScreen.toggle()
                 }
             } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                Image(systemName: isTimelineFullScreen
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 10, weight: .semibold))
                     .frame(width: 28, height: 28)
                     .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
