@@ -2142,13 +2142,12 @@ struct EditorWorkspaceView: View {
                     HStack(spacing: 6) {
                         Image(systemName: hasMarkerAtPlayhead ? "bookmark.fill" : "bookmark")
                             .font(.system(size: 11, weight: .bold))
-                        Text(hasMarkerAtPlayhead ? "EDIT MARKER" : "ADD MARKER")
+                        Text(hasMarkerAtPlayhead ? "EDIT" : "MARK")
                             .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                            .tracking(0.35)
+                            .tracking(0.45)
                     }
                     .foregroundStyle(hasMarkerAtPlayhead ? AstraTheme.accent : AstraTheme.primaryText)
-                    .padding(.horizontal, 10)
-                    .frame(height: 36)
+                    .frame(width: 68, height: 36)
                     .background(
                         hasMarkerAtPlayhead ? AstraTheme.accent.opacity(0.16) : AstraTheme.elevated,
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -2159,7 +2158,7 @@ struct EditorWorkspaceView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(hasMarkerAtPlayhead ? "Remove marker at frame \(currentFrame)" : "Add marker at frame \(currentFrame)")
+                .accessibilityLabel(hasMarkerAtPlayhead ? "Edit marker at frame \(currentFrame)" : "Add marker at frame \(currentFrame)")
                 Menu {
                     Button { selectedAssetID = project.media.first?.id; selectedAssetIDs = Set(project.media.first.map { [$0.id] } ?? []) } label: { Label("Select First Layer", systemImage: "square.stack") }
                     Button { duplicateSelectedLayer() } label: { Label("Duplicate Layer", systemImage: "plus.square.on.square") }.disabled(selectedAsset == nil)
@@ -2186,7 +2185,7 @@ struct EditorWorkspaceView: View {
                 } label: { Image(systemName: "square.dashed").frame(width: 30, height: 38) }
                 .accessibilityLabel("Composition view")
             }
-            .frame(width: 116, alignment: .trailing)
+            .frame(width: 144, alignment: .trailing)
         }
         .overlay(alignment: .center) {
             HStack(spacing: 13) {
