@@ -1,4 +1,246 @@
-# Astra Video Editor Task Plan
+# Astra Editor: Editor and Timeline Rebuild Plan
+
+> Updated: 2026-12-13  
+> Target branch: `rebranding`  
+> Scope: native SwiftUI editor workspace, timeline interaction, timeline domain engine, playback, preview, audio, rendering, persistence and regression coverage.  
+> Product direction: an original professional mobile editor using the interaction principles of Alight Motion and established compositing-editor conventions. This is not a pixel-for-pixel clone.
+
+## Engineering rules
+
+- [ ] Preserve the existing project format and backwards compatibility unless a migration is explicitly designed and tested.
+- [ ] Keep all work on `rebranding` and the existing PR. Do not create branches or PRs.
+- [ ] Keep the app native Swift/SwiftUI and iOS/iPadOS 16 compatible.
+- [ ] Preserve the existing composition renderer, Metal preview surface, effects runtime, keyframe data, audio engine and import pipeline where they are sound.
+- [ ] Do not replace working subsystems with placeholders or simplify away existing editing features.
+- [ ] Every edit operation must be frame-accurate, undoable, saveable and reproducible after reopening.
+- [ ] Do not perform expensive sorting, decoding, allocation or project-wide synchronization inside per-frame SwiftUI body evaluation.
+- [ ] Keep gestures deterministic, cancellable and mutually exclusive where appropriate.
+- [ ] Validate every model change with unit tests and every interaction change with UI/integration coverage where feasible.
+- [ ] Do not claim physical-device performance or correctness without measurements on actual hardware.
+
+## Current audit findings
+
+The editor has substantial existing functionality, but the workspace and timeline do not yet provide a coherent professional multi-track editing workflow. The highest-risk findings are:
+
+- [ ] Timeline horizontal navigation is coupled to playhead time. Horizontal drag currently scrubs rather than maintaining an independent viewport.
+- [ ] Timeline coordinate state is not independently modeled for pan, zoom anchor and playhead position.
+- [ ] Clip trim operations cannot reliably extend a previously trimmed clip back into available source media.
+- [ ] `TimelineEngine.ensureClips` rewrites existing track indices from media enumeration order, which can destroy persisted ordering.
+- [ ] Lock UI state is transient workspace state instead of persisted `TimelineLayer.isLocked`.
+- [ ] Solo scheduling filters only the selected layer ID and does not resolve group descendants.
+- [ ] Group track-index allocation can collide with the zero-clamped model index.
+- [ ] The timeline renders a flat asset list even though the project model supports parent-child relationships.
+- [ ] Timeline clip, layer, project and composition duration/placement values are duplicated and synchronized through multiple manual code paths.
+- [ ] Keyframe evaluators are repeatedly built during compositor evaluation instead of being compiled and reused per revision.
+- [ ] Audio scheduler behavior for reverse and hold clips is incomplete and must be explicitly implemented or surfaced as a limitation.
+- [ ] Graph Editor time navigation is independent from the timeline viewport.
+- [ ] Timeline interaction UI has insufficient touch targets and gesture arbitration.
+- [ ] Editor workspace, timeline view, model/engine and compositor files are oversized and mix unrelated responsibilities.
+- [ ] Physical-device performance, complex nested timelines and high-layer-count editing still require qualification.
+
+## P0: Correctness and data integrity
+
+### Timeline model and persistence
+- [ ] Define authoritative ownership for composition duration, layer placement, clip placement, source in/out, track order and nested composition offsets.
+- [ ] Preserve existing track order when ensuring or reconstructing clips.
+- [ ] Allocate stable track indices for newly imported media without renumbering existing tracks.
+- [ ] Keep `EditorProject.clips`, root composition layers and per-layer clips synchronized through one tested model operation.
+- [ ] Verify reorder -> save -> close -> reopen -> same order for visual and audio tracks.
+- [ ] Verify nested composition ordering and parent-child relationships survive persistence.
+- [ ] Prevent duplicate track indices or define deterministic tie-breaking independent of UUID ordering.
+- [ ] Make group creation allocate a valid track index without negative-index clamping collisions.
+- [ ] Keep audio tracks grouped below visual tracks without corrupting their stored order.
+- [ ] Make duration policy explicit: content extent, configured minimum duration and user-set composition duration must not be conflated.
+- [ ] Recalculate content extent after deletion, trim, split, movement, import and precomposition without silently shrinking a user-defined duration.
+- [ ] Ensure every edit invalidates the affected composition and all required ancestors exactly once.
+- [ ] Verify project migration and legacy clip reconstruction against existing saved projects.
+
+### Clip editing engine
+- [ ] Implement source-bounded leading-edge trim in both directions.
+- [ ] Implement source-bounded trailing-edge trim in both directions.
+- [ ] Correctly handle forward, reverse, hold-frame and non-1x playback-rate clips.
+- [ ] Preserve source-frame mapping when moving, trimming, splitting and duplicating clips.
+- [ ] Clamp destination start to frame zero and prevent integer overflow.
+- [ ] Handle unknown source duration conservatively without inventing extendable media.
+- [ ] Ensure clip extension cannot exceed actual source boundaries.
+- [ ] Ensure adjacent clip segments do not overlap unintentionally unless overlap is explicitly supported.
+- [ ] Verify trim/split operations update layer bounds and root-project clip mirrors.
+- [ ] Add property-based or table-driven tests for source-frame mapping and trim boundaries.
+
+### Layer state
+- [ ] Persist lock/unlock on `TimelineLayer.isLocked`.
+- [ ] Enforce locks in clip move, trim, reorder, delete, split, keyframe edits, transform gestures and batch operations.
+- [ ] Persist visibility and solo state where they are intended to be project properties; keep temporary preview isolation separate.
+- [ ] Resolve solo for groups and descendants.
+- [ ] Define solo behavior for nested precompositions, audio, nulls, adjustment layers and mattes.
+- [ ] Prevent hierarchy cycles and invalid parent references.
+- [ ] Make grouping and ungrouping preserve visual order, transforms, keyframes, effects, audio and clip timing.
+
+## P1: Timeline viewport and interaction rebuild
+
+### Viewport and navigation
+- [ ] Introduce a dedicated timeline viewport model with independent `centerTime/offset`, `zoomScale`, `visibleTimeRange` and playhead frame.
+- [ ] Keep one shared coordinate transform per render/update and pass it to ruler, clips, keyframe lanes, cache strip, playhead and graph editor.
+- [ ] Horizontal pan must move the viewport, not the playhead.
+- [ ] Ruler scrubbing must move the playhead without changing viewport offset.
+- [ ] Support programmatic seek and playback-follow without resetting a manually navigated viewport.
+- [ ] Implement pinch zoom around the gesture anchor so the time under the fingers remains stable.
+- [ ] Add fit-composition and fit-selection navigation.
+- [ ] Add frame-step, second-step and timecode navigation with consistent frame rounding.
+- [ ] Add edge auto-scroll during clip/keyframe movement and trimming.
+- [ ] Keep playhead visible during playback with a configurable follow mode.
+- [ ] Support very long compositions without unbounded view width or integer overflow.
+- [ ] Ensure timeline coordinates remain stable across rotation, split view, safe-area changes and panel resizing.
+
+### Gesture arbitration
+- [ ] Separate viewport pan, ruler scrub, clip move, trim, track reorder, range select, keyframe move and vertical scroll.
+- [ ] Avoid simultaneous gestures mutating multiple editor states.
+- [ ] Add clear gesture start/cancel/commit phases.
+- [ ] Make cancellation restore the pre-gesture model state.
+- [ ] Use frame-snapped model values while preserving smooth visual drag feedback.
+- [ ] Add haptic feedback for snap points, frame boundaries and edit commits where supported.
+- [ ] Provide accessible controls for operations that cannot be performed reliably with gestures.
+
+### Clips and tracks
+- [ ] Increase touch targets for clip edges, track controls and reorder handles.
+- [ ] Add independent clip-body movement and left/right trim handles.
+- [ ] Support clip edge extension within source bounds.
+- [ ] Show live snap guides and snap targets while dragging, not only on gesture completion.
+- [ ] Snap to playhead, clip edges, markers, composition boundaries and keyframes according to user settings.
+- [ ] Keep snapping preferences consistent across mouse/trackpad and touch input.
+- [ ] Add edge auto-scroll while dragging clips and trim handles.
+- [ ] Keep clip drag offset stable when the pointer begins away from the clip origin.
+- [ ] Support selecting clips independently from selecting their containing layer.
+- [ ] Support layer reorder with stable insertion previews and audio/visual track boundaries.
+- [ ] Preserve selected layer and clip identity through reorder and edit commits.
+
+### Layer list and hierarchy
+- [ ] Replace flat asset listing with a proper track list derived from composition layers.
+- [ ] Display layer name, type, thumbnail/icon and relevant source identity.
+- [ ] Add per-track visibility, lock, solo, audio mute/solo and expand/collapse controls.
+- [ ] Render group hierarchy with indentation and expandable/collapsible children.
+- [ ] Define parent selection and child selection behavior.
+- [ ] Keep group parent rows distinct from renderable child tracks.
+- [ ] Provide a clear visual separation between visual and audio tracks.
+- [ ] Identify the root/composition track separately from the first ordinary media layer.
+- [ ] Make multi-selection primary selection deterministic and independent of Set iteration order.
+- [ ] Support swipe/range selection from the layer-info column without triggering reorder or scroll.
+- [ ] Ensure property-panel presentation does not discard surrounding timeline context.
+
+## P2: Animation and keyframe workflow
+
+- [ ] Add direct keyframe selection and dragging inside each layer's timeline lane.
+- [ ] Support multi-keyframe selection, move, copy, paste and delete.
+- [ ] Preserve temporal Bezier speed/influence while moving keyframes.
+- [ ] Preserve spatial tangents and roving behavior after edits.
+- [ ] Add frame snapping and snap guides for keyframe movement.
+- [ ] Keep keyframe local time and composition time conversions centralized.
+- [ ] Synchronize Graph Editor visible time range with the timeline viewport.
+- [ ] Synchronize playhead, selection and current property between timeline and Graph Editor.
+- [ ] Keep graph edits live, undoable and persisted.
+- [ ] Handle duplicate keyframe frames deterministically.
+- [ ] Verify keyframe rebasing after split, trim, duplicate, group and precompose.
+- [ ] Add regression coverage for all animated properties, effect parameters, audio automation and time remap.
+
+## P2: Editor workspace and property panels
+
+- [ ] Rebuild the workspace around a docked preview and an independently resizable timeline.
+- [ ] Support compact, expanded and full-screen timeline modes.
+- [ ] Preserve useful timeline context while property panels are open.
+- [ ] Use a consistent contextual inspector/dock for transform, effects, appearance, text, shape, audio, speed and remapping.
+- [ ] Keep panel navigation, selection and keyboard focus predictable.
+- [ ] Avoid full-workspace relayout for small property state changes.
+- [ ] Keep numeric editing, touch gestures, keyboard dismissal and live preview synchronized.
+- [ ] Ensure transform anchor, position, scale and rotation controls share one coordinate convention.
+- [ ] Keep property edits transactional and undoable.
+- [ ] Verify panel layout on small iPhones, large iPhones and iPads in portrait/landscape.
+
+## P2: Preview and compositor
+
+- [ ] Preserve the MTKView/Metal-backed preview display and existing frame-store sequence guard.
+- [ ] Compile and cache keyframe evaluators by composition revision, layer ID and property.
+- [ ] Invalidate compiled animation data only when the relevant layer/revision changes.
+- [ ] Avoid repeated keyframe filtering, sorting and allocations in per-frame compositor paths.
+- [ ] Consolidate duplicated composition logic between preview CIImage and final render paths.
+- [ ] Keep preview and export rendering semantically identical.
+- [ ] Profile CPU/GPU cost by layer, effect, source decode and composition stage.
+- [ ] Bound concurrent decode, render, proxy and prefetch work.
+- [ ] Ensure stale render requests cannot publish over newer playhead or project revisions.
+- [ ] Test nested precomposition cache identity and invalidation.
+- [ ] Verify blend modes, masks, mattes, adjustment layers, groups and visibility in multi-layer composites.
+- [ ] Verify preview quality changes do not alter export quality or output dimensions.
+- [ ] Measure frame presentation, dropped frames, memory and thermal behavior on physical devices.
+- [ ] Qualify 1080p 60 FPS targets on supported hardware rather than assuming performance from Simulator.
+
+## P2: Audio timeline and playback
+
+- [ ] Define reverse-clip audio behavior and implement reverse playback or expose a clear unsupported-state warning.
+- [ ] Define hold-frame audio behavior and avoid silently scheduling incorrect audio.
+- [ ] Synchronize audio and video across clip moves, trims, splits, speed changes and time remapping.
+- [ ] Verify audio automation evaluation and effect processing use layer-local time consistently.
+- [ ] Verify audio fades at clip boundaries and across split segments.
+- [ ] Verify nested composition audio scheduling and frame-rate conversion.
+- [ ] Implement consistent solo/mute/visibility semantics for audio and visual tracks.
+- [ ] Ensure waveform generation is cancellable, cached and invalidated when source media changes.
+- [ ] Stress test many audio tracks and effects without blocking UI or preview scheduling.
+
+## P2: History, autosave and transactions
+
+- [ ] Group continuous gestures into one undo transaction.
+- [ ] Make compound operations (split, precompose, group, multi-select edit) atomic.
+- [ ] Preserve selection, playhead and viewport state appropriately across undo/redo.
+- [ ] Prevent autosave snapshots from creating duplicate history entries.
+- [ ] Evaluate memory cost of full-project snapshots for large projects.
+- [ ] Consider command-based or diff-based history after correctness coverage is established.
+- [ ] Verify crash-safe atomic persistence during active editing.
+- [ ] Ensure close, backgrounding and scene transitions flush pending edits.
+
+## P3: Architecture and maintainability
+
+- [ ] Extract timeline viewport and coordinate conversion from `TimelinePanel`.
+- [ ] Extract gesture arbitration into a dedicated interaction controller.
+- [ ] Extract track list and layer hierarchy into dedicated views.
+- [ ] Extract clip and keyframe lane rendering into reusable components.
+- [ ] Move editor commands and mutations out of `EditorWorkspaceView`.
+- [ ] Split `TimelineModels.swift` into domain models, editing operations, graph evaluation and history.
+- [ ] Split `TimelineFrameCompositor.swift` into layer composition, source resolution, effect processing and output publication.
+- [ ] Keep SwiftUI view bodies declarative and avoid project-wide work in body evaluation.
+- [ ] Add diagnostics for edit transaction, timeline coordinate, playback and render scheduling.
+
+## Required regression and acceptance tests
+
+- [ ] Pan timeline without changing playhead.
+- [ ] Scrub ruler without changing viewport offset.
+- [ ] Zoom around a fixed anchor without content jump.
+- [ ] Playhead-follow during playback without breaking manual navigation.
+- [ ] Move clip left/right and clamp at frame zero.
+- [ ] Trim either edge inward and outward within source bounds.
+- [ ] Trim forward, reverse, hold and retimed clips.
+- [ ] Reorder visual tracks and audio tracks independently.
+- [ ] Save/reopen after reorder and preserve exact order.
+- [ ] Lock track and reject every destructive or positional edit.
+- [ ] Solo ordinary layer, group, nested composition and audio layer.
+- [ ] Group/ungroup while preserving render order and animation.
+- [ ] Select multiple layers deterministically and undo the operation.
+- [ ] Move keyframes and preserve Bezier evaluation.
+- [ ] Split and precompose animated clips without changing rendered values.
+- [ ] Verify timeline duration after adding, removing, trimming and moving final clips.
+- [ ] Verify no stale preview frame appears after rapid scrubbing or project mutation.
+- [ ] Verify audio/video sync during normal playback and scrubbing.
+- [ ] Stress test 50+ tracks, 500+ clips and nested compositions.
+- [ ] Run full iOS Simulator build and test workflow.
+- [ ] Run unsigned IPA archive workflow when required.
+- [ ] Perform physical-device verification on the minimum supported performance tier and a current iPhone/iPad.
+
+## Implementation log
+
+- [ ] No implementation from this rebuild has been marked complete yet. Check off each item only after code changes and relevant tests are verified.
+- [ ] Keep a short dated entry here after each implementation batch, including commit SHA and CI result.
+- [ ] Physical-device items remain unchecked until tested on hardware.
+
+---
+
+## Historical project task log
 
 ## Editor panel, effects and live-preview responsiveness (2026-12-13)
 - [x] Constrain contextual property panels to their measured bottom-dock region and remove safe-area background expansion that could paint over the workspace.
