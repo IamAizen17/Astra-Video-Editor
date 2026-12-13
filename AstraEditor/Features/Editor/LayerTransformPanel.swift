@@ -163,7 +163,10 @@ struct LayerTransformPanel: View {
             onPreviewChange(committedTransform, keyframesForPreview)
             updateAnchorPointOverlay(for: updated, keyframes: keyframesForPreview)
         })
-        .onChange(of: selectedTab, perform: { _ in updateAnchorPointOverlay(for: transform) })
+        .onChange(of: selectedTab, perform: { _ in
+            if editingReadoutID != nil { commitReadoutInput() }
+            updateAnchorPointOverlay(for: transform)
+        })
         .onChange(of: currentFrame, perform: { _ in
             refreshTransformFromKeyframes()
             updateAnchorPointOverlay(for: transform)
@@ -552,6 +555,8 @@ struct LayerTransformPanel: View {
     }
 
     private func closePanel() {
+        if editingReadoutID != nil { commitReadoutInput() }
+        isReadoutFocused = false
         commitChanges()
         onAnchorPointChange(nil)
         if let onClose { onClose() } else { dismiss() }
