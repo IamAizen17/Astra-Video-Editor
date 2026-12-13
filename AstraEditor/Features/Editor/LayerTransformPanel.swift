@@ -665,6 +665,9 @@ struct LayerTransformPanel: View {
                 interpolation: .easeInOut
             )
         }
+        if transform != committedTransform {
+            suppressNextTransformPreview = true
+        }
         committedTransform = transform
         hasUserEdits = true
         didCommit = false
