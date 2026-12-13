@@ -145,6 +145,8 @@ struct EditorWorkspaceView: View {
     @State private var showingBlendSettings = false
     @State private var mediaInformationAsset: MediaAsset?
     @State private var showingExportSheet = false
+    @State private var projectAutosaveTask: Task<Void, Never>?
+    @State private var compositionSideEffectTask: Task<Void, Never>?
     @State private var notice = ""
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
@@ -658,17 +660,16 @@ struct EditorWorkspaceView: View {
                 propertyPanelOverlay
                     .frame(maxWidth: min(geometry.size.width, 760))
                     .frame(maxWidth: .infinity)
-                    .frame(height: panelHeight)
+                    .frame(height: panelHeight, alignment: .top)
                     .background(AstraTheme.background)
-                    .ignoresSafeArea(edges: .bottom)
+                    .clipped()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(20)
             }
         }
         .background(AstraTheme.background)
-        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: selectedAssetIDs)
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: timelineExpanded)
-        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: isPropertyPanelPresented)
+        .animation(.easeOut(duration: 0.22), value: timelineExpanded)
+        .animation(.easeOut(duration: 0.18), value: isPropertyPanelPresented)
         .onAppear {
             prepareWorkspace()
             refreshTimelineCacheCoverage()
@@ -709,15 +710,35 @@ struct EditorWorkspaceView: View {
          }
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
         .onChange(of: project) { updatedProject in
-            store.save(updatedProject)
+            projectAutosaveTask?.cancel()
+            projectAutosaveTask = Task { @MainActor in
+                do {
+                    try await Task.sleep(nanoseconds: 350_000_000)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                store.save(updatedProject)
+                projectAutosaveTask = nil
+            }
         }
         .onChange(of: project.media) { media in
             handleMediaChange(media)
             refreshAudioMix()
         }
         .onChange(of: project.compositions) { _ in
-            refreshAudioMix()
-            refreshTimelineCacheCoverage()
+            compositionSideEffectTask?.cancel()
+            compositionSideEffectTask = Task { @MainActor in
+                do {
+                    try await Task.sleep(nanoseconds: 180_000_000)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                refreshAudioMix()
+                refreshTimelineCacheCoverage()
+                compositionSideEffectTask = nil
+            }
         }
         .onChange(of: playbackClockConfiguration) { _ in configurePlaybackClock() }
         .onChange(of: activeCompositionID) { _ in
@@ -894,6 +915,11 @@ struct EditorWorkspaceView: View {
     }
 
     private func closeWorkspace() {
+        projectAutosaveTask?.cancel()
+        projectAutosaveTask = nil
+        compositionSideEffectTask?.cancel()
+        compositionSideEffectTask = nil
+        store.save(project)
         MemoryPressureMonitor.shared.unregister(memoryPressureRegistration)
         memoryPressureRegistration = nil
         Task { await store.flushPendingSaves(project) }
@@ -3096,6 +3122,7 @@ struct EditorWorkspaceView: View {
             activeComposition?.revision ?? -1
         )
         pendingCompositionPrefetchFrame = currentFrame
+        scheduleActiveCompositionPreviewFrameLoad()
         if compositionPrefetchTask == nil {
             schedulePrecompositionPrefetch(idle: false)
         }
@@ -3835,7 +3862,6 @@ struct EditorWorkspaceView: View {
         layer.packageEffects = updatedEffects
         project.compositions[index].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
         refreshCompositionPreviewForEffectParameterChange()
     }
 
@@ -3847,7 +3873,6 @@ struct EditorWorkspaceView: View {
               let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
         project.compositions[index].layers[layerIndex].effects = effects
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
         refreshCompositionPreviewForEffectParameterChange()
     }
 
@@ -3909,7 +3934,7 @@ struct EditorWorkspaceView: View {
         project.compositions[compositionIndex].layers[layerIndex].blendMode = blendMode
         project.compositions[compositionIndex].layers[layerIndex].transform.opacity = min(max(opacity.isFinite ? opacity : 100, 0), 100)
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreview(idle: false)
+        refreshCompositionPreviewForEffectParameterChange()
     }
 
     private func updateSelectedLayerAppearance(
@@ -3928,7 +3953,7 @@ struct EditorWorkspaceView: View {
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         project.compositions[compositionIndex].layers[layerIndex].shape = shape
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreview(idle: false)
+        refreshCompositionPreviewForEffectParameterChange()
     }
 
     private func updateSelectedShape(_ shape: TimelineShape, baseline: TimelineShape? = nil) {
@@ -3992,7 +4017,7 @@ struct EditorWorkspaceView: View {
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         project.compositions[compositionIndex].layers[layerIndex].keyframes = keyframes
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreview(idle: false)
+        refreshCompositionPreviewForEffectParameterChange()
     }
 
     private func updateSelectedKeyframes(_ keyframes: [TimelineKeyframe]) {
@@ -4047,7 +4072,7 @@ struct EditorWorkspaceView: View {
         layer.textAnimators = animators.isEmpty ? nil : animators
         project.compositions[compositionIndex].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreview(idle: false)
+        refreshCompositionPreviewForEffectParameterChange()
     }
 
     private func updateSelectedTextSettings(
