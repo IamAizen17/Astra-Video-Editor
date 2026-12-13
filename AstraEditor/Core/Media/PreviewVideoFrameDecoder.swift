@@ -206,6 +206,9 @@ actor PreviewVideoFrameDecoder {
                let oldestKey = transformedGeneratorAccessOrder.first {
                 transformedGenerators.removeValue(forKey: oldestKey)?.cancelAllCGImageGeneration()
                 transformedGeneratorAccessOrder.removeFirst()
+                if sessions[oldestKey] == nil {
+                    sourceStartTimes.removeValue(forKey: oldestKey)
+                }
             }
             transformedGenerators[key] = generator
             touchTransformedGenerator(key)
@@ -334,6 +337,9 @@ actor PreviewVideoFrameDecoder {
                let oldestKey = transformedGeneratorAccessOrder.first {
                 transformedGenerators.removeValue(forKey: oldestKey)?.cancelAllCGImageGeneration()
                 transformedGeneratorAccessOrder.removeFirst()
+                if sessions[oldestKey] == nil {
+                    sourceStartTimes.removeValue(forKey: oldestKey)
+                }
             }
             transformedGenerators[key] = generator
         }
