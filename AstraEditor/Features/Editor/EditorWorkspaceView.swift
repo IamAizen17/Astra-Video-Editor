@@ -1089,7 +1089,7 @@ struct EditorWorkspaceView: View {
         if let replacementTarget { pendingReplacementAsset = replacementTarget }
         Task { @MainActor in
             let previousIDs = Set(project.media.map(\.id))
-            let result = await store.importMedia(from: urls, into: project, duplicateDecisions: decisions) { progress in
+            let result = await store.importMedia(from: urls, into: project, duplicateDecisions: decisions, startFrame: currentFrame) { progress in
                 importProgress = progress
             }
             if let replacementTarget {
