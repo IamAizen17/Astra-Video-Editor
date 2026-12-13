@@ -119,6 +119,20 @@ actor PreviewVideoFrameDecoder {
         transformedImageCache = imageCache
     }
 
+    nonisolated static func sourceFrameIndex(
+        for presentationTime: CMTime,
+        trackStartTime: CMTime,
+        frameRate: Int
+    ) -> Int? {
+        guard frameRate > 0,
+              presentationTime.isNumeric,
+              trackStartTime.isNumeric else { return nil }
+        let elapsed = CMTimeGetSeconds(CMTimeSubtract(presentationTime, trackStartTime))
+        let frameValue = elapsed * Double(frameRate)
+        guard frameValue.isFinite, frameValue >= -1, frameValue < Double(Int.max) else { return nil }
+        return max(Int(frameValue.rounded()), 0)
+    }
+
     func image(at url: URL, frame: Int, frameRate: Int, maximumSize: CGSize) async -> UIImage? {
         guard frame >= 0, frameRate > 0,
               maximumSize.width.isFinite, maximumSize.height.isFinite,
@@ -218,8 +232,12 @@ actor PreviewVideoFrameDecoder {
 
             let seconds = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
             guard seconds.isFinite else { continue }
-            let sourceStartSeconds = CMTimeGetSeconds(session.sourceStartTime)
-            decodedFrame = max(Int(((seconds - (sourceStartSeconds.isFinite ? sourceStartSeconds : 0)) * Double(frameRate)).rounded()), 0)
+            guard let frameIndex = Self.sourceFrameIndex(
+                for: CMSampleBufferGetPresentationTimeStamp(sample),
+                trackStartTime: session.sourceStartTime,
+                frameRate: frameRate
+            ) else { continue }
+            decodedFrame = frameIndex
             sampleResult = sample
             if let pixelBuffer = CMSampleBufferGetImageBuffer(sample) {
                 let frameKey = "\(key)#frame-\(decodedFrame)" as NSString
