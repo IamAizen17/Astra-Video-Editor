@@ -1821,9 +1821,24 @@ struct EditorWorkspaceView: View {
     }
 
     private var timelinePanel: some View {
+        let visibleMedia: [MediaAsset]
+        let visibleClips: [TimelineClip]
+        if isPropertyPanelPresented {
+            if let selectedAssetID {
+                visibleMedia = timelineMedia.filter { $0.id == selectedAssetID }
+                visibleClips = timelineClips.filter { $0.mediaID == selectedAssetID }
+            } else {
+                visibleMedia = []
+                visibleClips = []
+            }
+        } else {
+            visibleMedia = timelineMedia
+            visibleClips = timelineClips
+        }
+
         TimelinePanel(
-            media: timelineMedia,
-            clips: timelineClips,
+            media: visibleMedia,
+            clips: visibleClips,
             selectedAssetID: $selectedAssetID,
             selectedAssetIDs: $selectedAssetIDs,
             isSelectionMode: $isSelectionMode,
