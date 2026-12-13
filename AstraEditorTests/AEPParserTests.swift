@@ -178,8 +178,8 @@ final class AEPParserTests: XCTestCase {
 
     func testDecodesFootageSourceDimensions() throws {
         var sourceSpec = Data(repeating: 0, count: 222)
-        writeUInt32BE(1_920, to: &sourceSpec, at: 32)
-        writeUInt32BE(1_080, to: &sourceSpec, at: 36)
+        writeUInt16BE(1_920, to: &sourceSpec, at: 32)
+        writeUInt16BE(1_080, to: &sourceSpec, at: 36)
         let item = makeList("Item", makeChunk("idta", makeIDTA(type: 7, id: 31))
             + makeChunk("Utf8", Data("Footage".utf8)) + makeChunk("sspc", sourceSpec))
         let snapshot = try AEPParser.parse(makeAEP(body: item))
