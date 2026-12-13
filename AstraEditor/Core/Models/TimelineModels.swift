@@ -1413,6 +1413,12 @@ enum TimelineEngine {
         return max(max(composition.durationFrames, layerEnd), max(clipEnd, max(minimumFrames, 1)))
     }
 
+    static func insertionIndex(before targetID: UUID, movingLayerID: UUID, in displayOrder: [UUID]) -> Int? {
+        guard let sourceIndex = displayOrder.firstIndex(of: movingLayerID),
+              let targetIndex = displayOrder.firstIndex(of: targetID) else { return nil }
+        return targetIndex - (sourceIndex < targetIndex ? 1 : 0)
+    }
+
     static func reorderLayers(
         _ layers: [TimelineLayer],
         displayOrder: [UUID],

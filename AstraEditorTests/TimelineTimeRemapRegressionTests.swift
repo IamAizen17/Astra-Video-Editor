@@ -79,6 +79,19 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertEqual(tracks[third.id], 10)
     }
 
+    func testReorderInsertionIndexAlwaysPlacesLayerBeforeTarget() {
+        let first = UUID()
+        let second = UUID()
+        let third = UUID()
+        let order = [first, second, third]
+
+        XCTAssertEqual(TimelineEngine.insertionIndex(before: third, movingLayerID: first, in: order), 1)
+        XCTAssertEqual(TimelineEngine.insertionIndex(before: first, movingLayerID: third, in: order), 0)
+        XCTAssertEqual(TimelineEngine.insertionIndex(before: third, movingLayerID: second, in: order), 1)
+        XCTAssertEqual(TimelineEngine.insertionIndex(before: second, movingLayerID: first, in: order), 0)
+        XCTAssertNil(TimelineEngine.insertionIndex(before: UUID(), movingLayerID: first, in: order))
+    }
+
     func testSoloingGroupIncludesNestedDescendantsButExcludesUnrelatedLayers() {
         let groupID = UUID()
         let nestedGroupID = UUID()

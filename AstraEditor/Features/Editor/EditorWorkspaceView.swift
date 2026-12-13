@@ -3051,8 +3051,14 @@ struct EditorWorkspaceView: View {
             .map(\.id)
         let displayOrder = visualOrder + audioOrder
         let groupOrder = isAudioLayer(sourceLayer) ? audioOrder : visualOrder
-        guard let targetIndex = groupOrder.firstIndex(of: targetID) else { return }
-        let destinationIndex = isAudioLayer(sourceLayer) ? visualOrder.count + targetIndex : targetIndex
+        guard let insertionIndex = TimelineEngine.insertionIndex(
+            before: targetID,
+            movingLayerID: sourceID,
+            in: groupOrder
+        ) else { return }
+        let destinationIndex = isAudioLayer(sourceLayer)
+            ? visualOrder.count + insertionIndex
+            : insertionIndex
         let reordered = TimelineEngine.reorderLayers(
             composition.layers,
             displayOrder: displayOrder,
