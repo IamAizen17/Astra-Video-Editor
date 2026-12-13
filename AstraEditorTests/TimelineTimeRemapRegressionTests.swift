@@ -20,6 +20,18 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertEqual(extended.endFrame, clip.endFrame)
     }
 
+    func testTimelineCoordinateSpaceKeepsViewportIndependentFromPlayhead() {
+        let layout = TimelineCoordinateSpace(
+            laneWidth: 300,
+            pointsPerSecond: 50,
+            viewportCenterTime: 5
+        )
+
+        XCTAssertEqual(layout.x(forSeconds: 5), 150, accuracy: 0.001)
+        XCTAssertEqual(layout.x(forSeconds: 7), 250, accuracy: 0.001)
+        XCTAssertEqual(layout.x(forSeconds: 0), -100, accuracy: 0.001)
+    }
+
     func testTrimEndCanExtendToAvailableSourceBoundary() throws {
         let clip = TimelineClip(
             mediaID: UUID(),
@@ -35,7 +47,9 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertEqual(extended.startFrame, 10)
         XCTAssertEqual(extended.durationFrames, 20)
         XCTAssertEqual(extended.sourceFrame(atDestinationOffset: 19), 39)
-        XCTAssertNil(TimelineEngine.trimEnd(clip, to: 100))
+        let sourceLimited = try XCTUnwrap(TimelineEngine.trimEnd(clip, to: 100))
+        XCTAssertEqual(sourceLimited.durationFrames, 80)
+        XCTAssertEqual(sourceLimited.endFrame, 90)
     }
 
     func testReverseTrimStartExtendsWithinKnownSourceDuration() throws {
@@ -92,7 +106,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertNil(TimelineEngine.insertionIndex(before: UUID(), movingLayerID: first, in: order))
     }
 
-    func testSoloingGroupIncludesNestedDescendantsButExcludesUnrelatedLayers() {
+    func testSoloingGroupIncludesNestedDescendantsButExcludesUnrelatedLayers() throws {
         let groupID = UUID()
         let nestedGroupID = UUID()
         let child = TimelineLayer(
@@ -144,8 +158,8 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
             layers: [group, child, nestedGroup, nestedChild, unrelated]
         )
 
-        let included = TimelineFrameScheduler.soloIncludedLayerIDs(in: composition, soloLayerID: groupID)
-        XCTAssertEqual(included, [groupID, child.id, nestedGroupID, nestedChild.id])
+        let included = try XCTUnwrap(TimelineFrameScheduler.soloIncludedLayerIDs(in: composition, soloLayerID: groupID))
+        XCTAssertEqual(included, Set([groupID, child.id, nestedGroupID, nestedChild.id]))
 
         let active = TimelineFrameScheduler.activeLayers(in: composition, at: 5, soloLayerID: groupID)
         XCTAssertEqual(Set(active.map(\\.id)), included)

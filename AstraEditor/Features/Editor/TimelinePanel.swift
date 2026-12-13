@@ -79,6 +79,7 @@ struct TimelinePanel: View {
 
     @State private var panStartViewportTime: Double?
     @State private var viewportCenterTime: Double?
+    @State private var followsPlayhead = true
     @State private var rulerStartTime: Double?
     @State private var draggingClipID: UUID?
     @State private var clipDragStartFrame: Int?
@@ -176,6 +177,7 @@ struct TimelinePanel: View {
                                 if panStartViewportTime == nil {
                                     panStartViewportTime = layout.viewportCenterTime
                                 }
+                                followsPlayhead = false
                                 let delta = value.translation.width / max(layout.pointsPerSecond, 0.001)
                                 viewportCenterTime = max((panStartViewportTime ?? layout.viewportCenterTime) - Double(delta), 0)
                             }
@@ -204,14 +206,29 @@ struct TimelinePanel: View {
                 .onEnded { _ in zoomStartScale = nil }
         )
         .background(AstraTheme.background)
+        .onChange(of: playbackState.frame) { frame in
+            guard playbackState.isPlaying, followsPlayhead else { return }
+            viewportCenterTime = TimelineTimebase.seconds(for: frame, frameRate: frameRate)
+        }
+        .onChange(of: playbackState.isPlaying) { isPlaying in
+            guard isPlaying, followsPlayhead else { return }
+            viewportCenterTime = playheadTime
+        }
     }
 
     private func ruler(layout: TimelineCoordinateSpace, duration: Double) -> some View {
         HStack(spacing: 0) {
-            Image(systemName: "square.stack.3d.up")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(AstraTheme.secondaryText)
-                .frame(width: labelWidth, alignment: .center)
+            Button {
+                followsPlayhead = true
+                viewportCenterTime = playheadTime
+            } label: {
+                Image(systemName: followsPlayhead ? "scope" : "scope")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(followsPlayhead ? AstraTheme.accent : AstraTheme.secondaryText)
+                    .frame(width: labelWidth, alignment: .center)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Center timeline on playhead")
 
             let tickInterval = rulerTickInterval(for: layout.pointsPerSecond)
             let visibleHalfSpan = Double(layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
