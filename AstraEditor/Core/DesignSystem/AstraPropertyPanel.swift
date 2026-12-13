@@ -170,11 +170,20 @@ struct AstraPropertyPanel<Content: View>: View {
 
 }
 
+enum AstraTrackpadSnapping {
+    static func value(_ value: Double, step: Double, enabled: Bool) -> Double {
+        guard enabled, value.isFinite, step.isFinite, step > 0 else { return value }
+        return (value / step).rounded() * step
+    }
+}
+
 struct AstraTrackpad: View {
     @Binding var x: Double
     @Binding var y: Double
     let xRange: ClosedRange<Double>
     let yRange: ClosedRange<Double>
+    var snappingEnabled = false
+    var snapStep: Double = 5
     var onEditingChanged: ((Bool) -> Void)? = nil
 
     @State private var fineMode = false
@@ -256,8 +265,8 @@ struct AstraTrackpad: View {
                                 )
                                 let xDelta = Double(adjustedTranslation.width / width) * (xRange.upperBound - xRange.lowerBound)
                                 let yDelta = Double(adjustedTranslation.height / height) * (yRange.upperBound - yRange.lowerBound)
-                                x = min(max(dragStartX + xDelta, xRange.lowerBound), xRange.upperBound)
-                                y = min(max(dragStartY - yDelta, yRange.lowerBound), yRange.upperBound)
+                                x = min(max(AstraTrackpadSnapping.value(dragStartX + xDelta, step: snapStep, enabled: snappingEnabled), xRange.lowerBound), xRange.upperBound)
+                                y = min(max(AstraTrackpadSnapping.value(dragStartY - yDelta, step: snapStep, enabled: snappingEnabled), yRange.lowerBound), yRange.upperBound)
                                 dragOffset = CGSize(
                                     width: min(max(adjustedTranslation.width, -width / 2), width / 2),
                                     height: min(max(adjustedTranslation.height, -height / 2), height / 2)
