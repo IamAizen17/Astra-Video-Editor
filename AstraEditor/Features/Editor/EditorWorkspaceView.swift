@@ -1613,7 +1613,14 @@ struct EditorWorkspaceView: View {
     }
 
     private func editorPanelHeight(for geometry: GeometryProxy) -> CGFloat {
+        let hasSelectedLayer = selectedAssetID.flatMap { id in
+            activeComposition?.layers.first(where: { $0.id == id })
+        } != nil
+        if !hasSelectedLayer {
+            return min(max(geometry.size.height * 0.2, 140), 180)
+        }
         if showingEffectsPanel { return min(geometry.size.height, 380) }
+        if showingGraphEditor { return min(geometry.size.height, 460) }
         return min(max(geometry.size.height * 0.38, 280), 400)
     }
 
