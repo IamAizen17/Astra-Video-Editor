@@ -134,6 +134,7 @@ Provides precise spatial editing:
 
 - Continuous touch position trackpad.
 - Numeric X/Y entry.
+- Tap any numeric readout to edit its value with the system keyboard; provide an explicit apply action and a downward-swipe keyboard dismissal gesture.
 - Linked and independent scale.
 - Rotation ruler and optional dial.
 - Anchor-point editing.
