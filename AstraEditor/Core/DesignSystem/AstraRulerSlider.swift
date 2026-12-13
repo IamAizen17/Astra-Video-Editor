@@ -61,8 +61,8 @@ struct AstraRulerSlider: View {
                                 dragStartValue = value
                                 onEditingChanged?(true)
                             }
-                            dragTranslation = gesture.translation.width
-                            let raw = dragStartValue + Double(gesture.translation.width / width) * rangeSpan * 0.65
+                            dragTranslation = -gesture.translation.width
+                            let raw = dragStartValue - Double(gesture.translation.width / width) * rangeSpan * 0.65
                             let safeStep = max(step, 0.0001)
                             let snapped = (raw / safeStep).rounded() * safeStep
                             value = min(max(snapped, range.lowerBound), range.upperBound)
@@ -77,9 +77,9 @@ struct AstraRulerSlider: View {
             .frame(height: 30)
 
             HStack {
-                Text("\(range.lowerBound.formatted())\(suffix)")
-                Spacer()
                 Text("\(range.upperBound.formatted())\(suffix)")
+                Spacer()
+                Text("\(range.lowerBound.formatted())\(suffix)")
             }
             .font(.system(size: 8, weight: .medium, design: .monospaced))
             .foregroundStyle(AstraTheme.subtleText)
