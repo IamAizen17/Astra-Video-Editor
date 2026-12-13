@@ -1092,6 +1092,11 @@ struct EditorWorkspaceView: View {
             let result = await store.importMedia(from: urls, into: project, duplicateDecisions: decisions) { progress in
                 importProgress = progress
             }
+            if let replacementTarget {
+                await previewCache.invalidateMediaFrames(projectID: project.id, mediaID: replacementTarget.id)
+                frameCompositor.invalidateMediaDimensions(for: replacementTarget.id)
+                frameCache.removeAll()
+            }
             project = result.project
             attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
             if project.previewSettings.useVideoProxies { generateMissingPreviewProxies(for: result.importedAssets + result.reusedAssets) }
