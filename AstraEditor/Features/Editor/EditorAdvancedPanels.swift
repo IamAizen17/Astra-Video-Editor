@@ -2805,11 +2805,8 @@ struct EffectsPanel: View {
             let result = Result { try AstraEffectPackageCatalogCache.shared.load() }
             DispatchQueue.main.async {
                 isLoadingPackages = false
-                if needsPackageReload {
-                    needsPackageReload = false
-                    loadInstalledPackages()
-                    return
-                }
+                let shouldReloadAgain = needsPackageReload
+                needsPackageReload = false
                 switch result {
                 case .success(let loaded):
                     let encoder = JSONEncoder()
@@ -2843,6 +2840,7 @@ struct EffectsPanel: View {
                     packageLoadError = error.localizedDescription
                     hasLoadedPackages = true
                 }
+                if shouldReloadAgain { loadInstalledPackages() }
             }
         }
     }
