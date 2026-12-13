@@ -2139,7 +2139,7 @@ struct EditorWorkspaceView: View {
             HStack(spacing: 7) {
                 Button { addMarker() } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: hasMarkerAtPlayhead ? "bookmark.fill" : "bookmark.badge.plus")
+                        Image(systemName: hasMarkerAtPlayhead ? "bookmark.fill" : "bookmark")
                             .font(.system(size: 11, weight: .bold))
                         Text(hasMarkerAtPlayhead ? "EDIT MARKER" : "ADD MARKER")
                             .font(.system(size: 8, weight: .heavy, design: .monospaced))
