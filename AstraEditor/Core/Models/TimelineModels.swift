@@ -21,12 +21,18 @@ struct TimelineClip: Codable, Identifiable, Equatable {
 
     func sourceFrame(atDestinationOffset offset: Int) -> Int? {
         guard offset >= 0 else { return nil }
+        return sourceFrame(atSignedDestinationOffset: offset)
+    }
+
+    func sourceFrame(atSignedDestinationOffset offset: Int) -> Int? {
         if holdsSourceFrame {
             guard sourceDurationFrames.map({ sourceStartFrame < $0 }) ?? true else { return nil }
             return sourceStartFrame
         }
         let scaledOffset = (Double(offset) * playbackRate).rounded()
-        guard scaledOffset.isFinite, scaledOffset >= 0, scaledOffset < Double(Int.max) else { return nil }
+        guard scaledOffset.isFinite,
+              scaledOffset > -Double(Int.max),
+              scaledOffset < Double(Int.max) else { return nil }
         let sourceDelta = Int(scaledOffset)
         if reversesPlayback {
             let (frame, overflow) = sourceStartFrame.subtractingReportingOverflow(sourceDelta)
@@ -34,8 +40,8 @@ struct TimelineClip: Codable, Identifiable, Equatable {
             return frame
         }
         let (frame, overflow) = sourceStartFrame.addingReportingOverflow(sourceDelta)
-        guard !overflow, sourceDurationFrames.map({ frame < $0 }) ?? true else { return nil }
-        return max(frame, 0)
+        guard !overflow, frame >= 0, sourceDurationFrames.map({ frame < $0 }) ?? true else { return nil }
+        return frame
     }
 
     var maximumPlayableDurationFrames: Int {
@@ -1364,13 +1370,23 @@ enum TimelineEngine {
         let validMediaIDs = Set(media.map(\.id))
         let retained = existing.filter { validMediaIDs.contains($0.mediaID) }
         let grouped = Dictionary(grouping: retained, by: \.mediaID)
-        return media.enumerated().flatMap { index, asset -> [TimelineClip] in
+        var nextTrackIndex = (retained.map(\.trackIndex).max() ?? -1) + 1
+
+        return media.flatMap { asset -> [TimelineClip] in
             guard let existingClips = grouped[asset.id], !existingClips.isEmpty else {
-                return [TimelineClip(mediaID: asset.id, trackIndex: index, startFrame: max(startFrame, 0), durationFrames: duration)]
+                let trackIndex = nextTrackIndex
+                nextTrackIndex = nextTrackIndex == Int.max ? Int.max : nextTrackIndex + 1
+                return [TimelineClip(
+                    mediaID: asset.id,
+                    trackIndex: trackIndex,
+                    startFrame: max(startFrame, 0),
+                    durationFrames: duration
+                )]
             }
+            let preservedTrackIndex = existingClips.map(\.trackIndex).max() ?? nextTrackIndex
             return existingClips.map { clip in
                 var normalized = clip
-                normalized.trackIndex = index
+                normalized.trackIndex = max(preservedTrackIndex, 0)
                 normalized.durationFrames = max(normalized.durationFrames, 1)
                 normalized.playbackRate = normalized.playbackRate.isFinite ? min(max(normalized.playbackRate, 0.05), 16) : 1
                 return normalized
@@ -1432,13 +1448,26 @@ enum TimelineEngine {
     }
 
     static func trimStart(_ clip: TimelineClip, to frame: Int) -> TimelineClip? {
-        let delta = max(frame, clip.startFrame) - clip.startFrame
-        guard delta < clip.durationFrames,
-              let sourceStartFrame = clip.sourceFrame(atDestinationOffset: delta) else { return nil }
+        let newStartFrame = max(frame, 0)
+        guard newStartFrame < clip.endFrame else { return nil }
+        let destinationDelta = newStartFrame - clip.startFrame
+        if destinationDelta < 0, clip.reversesPlayback, clip.sourceDurationFrames == nil {
+            return nil
+        }
+        guard let sourceStartFrame = clip.sourceFrame(atSignedDestinationOffset: destinationDelta) else {
+            return nil
+        }
+
         var trimmed = clip
-        trimmed.startFrame += delta
+        trimmed.startFrame = newStartFrame
         trimmed.sourceStartFrame = sourceStartFrame
-        trimmed.durationFrames = min(clip.durationFrames - delta, trimmed.maximumPlayableDurationFrames)
+        let requestedDuration = clip.endFrame - newStartFrame
+        trimmed.durationFrames = requestedDuration
+        if trimmed.sourceDurationFrames != nil {
+            trimmed.durationFrames = min(requestedDuration, trimmed.maximumSourceBoundedDurationFrames)
+        } else if destinationDelta >= 0 {
+            trimmed.durationFrames = min(requestedDuration, max(clip.durationFrames - destinationDelta, 0))
+        }
         guard trimmed.durationFrames > 0 else { return nil }
         return trimmed
     }
@@ -1446,8 +1475,12 @@ enum TimelineEngine {
     static func trimEnd(_ clip: TimelineClip, to frame: Int) -> TimelineClip? {
         let newDuration = frame - clip.startFrame
         guard newDuration > 0 else { return nil }
+        if newDuration > clip.durationFrames, clip.sourceDurationFrames == nil {
+            return nil
+        }
         var trimmed = clip
-        trimmed.durationFrames = min(min(newDuration, clip.durationFrames), clip.maximumPlayableDurationFrames)
+        trimmed.durationFrames = newDuration
+        trimmed.durationFrames = min(newDuration, trimmed.maximumSourceBoundedDurationFrames)
         guard trimmed.durationFrames > 0 else { return nil }
         return trimmed
     }
@@ -2921,9 +2954,10 @@ enum TimelineGraphEngine {
         guard selected.count >= 2 else { return nil }
         let start = selected.map(\.startFrame).min() ?? 0
         let end = selected.map(\.endFrame).max() ?? start + 1
+        let groupTrackIndex = (composition.layers.map(\.trackIndex).max() ?? -1) + 1
         let group = TimelineLayer(
             name: name,
-            trackIndex: (selected.map(\.trackIndex).min() ?? 0) - 1,
+            trackIndex: groupTrackIndex,
             source: .group,
             startFrame: start,
             durationFrames: max(end - start, 1)

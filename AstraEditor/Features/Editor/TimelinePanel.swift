@@ -22,10 +22,10 @@ enum TimelineLayerSelection {
 struct TimelineCoordinateSpace: Equatable {
     let laneWidth: CGFloat
     let pointsPerSecond: CGFloat
-    let playheadTime: Double
+    let viewportCenterTime: Double
 
     var contentOffset: CGFloat {
-        laneWidth / 2 - CGFloat(max(playheadTime, 0)) * pointsPerSecond
+        laneWidth / 2 - CGFloat(max(viewportCenterTime, 0)) * pointsPerSecond
     }
 
     func x(forSeconds seconds: Double) -> CGFloat {
@@ -77,7 +77,8 @@ struct TimelinePanel: View {
     var onTrimClip: (UUID, TimelineTrimEdge, Int) -> Void
     var onReorderLayer: (UUID, UUID) -> Void
 
-    @State private var panStartTime: Double?
+    @State private var panStartViewportTime: Double?
+    @State private var viewportCenterTime: Double?
     @State private var rulerStartTime: Double?
     @State private var draggingClipID: UUID?
     @State private var clipDragStartFrame: Int?
@@ -128,7 +129,7 @@ struct TimelinePanel: View {
             let layout = TimelineCoordinateSpace(
                 laneWidth: laneWidth,
                 pointsPerSecond: pointsPerSecond,
-                playheadTime: playheadTime
+                viewportCenterTime: viewportCenterTime ?? playheadTime
             )
             let safeDuration = max(duration.isFinite ? duration : 60, 1)
             let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
@@ -172,14 +173,14 @@ struct TimelinePanel: View {
                                 guard draggingClipID == nil,
                                       draggingTrimClipID == nil,
                                       abs(value.translation.width) > abs(value.translation.height) else { return }
-                                if panStartTime == nil { panStartTime = playheadTime }
+                                if panStartViewportTime == nil {
+                                    panStartViewportTime = layout.viewportCenterTime
+                                }
                                 let delta = value.translation.width / max(layout.pointsPerSecond, 0.001)
-                                onScrub(frameAlignedTime(max((panStartTime ?? playheadTime) - Double(delta), 0)))
+                                viewportCenterTime = max((panStartViewportTime ?? layout.viewportCenterTime) - Double(delta), 0)
                             }
                             .onEnded { _ in
-                                let didPan = panStartTime != nil
-                                panStartTime = nil
-                                if didPan { onSeek(playheadTime) }
+                                panStartViewportTime = nil
                             }
                     )
                 }
@@ -189,7 +190,7 @@ struct TimelinePanel: View {
                     .fill(AstraTheme.accent)
                     .frame(width: 1.5, height: max(geometry.size.height - 47, 1))
                     .shadow(color: AstraTheme.accent.opacity(0.35), radius: 3)
-                    .offset(x: labelWidth + layout.laneWidth / 2, y: 47)
+                    .offset(x: labelWidth + layout.x(forSeconds: playheadTime), y: 47)
                     .allowsHitTesting(false)
             }
         }
@@ -214,8 +215,8 @@ struct TimelinePanel: View {
 
             let tickInterval = rulerTickInterval(for: layout.pointsPerSecond)
             let visibleHalfSpan = Double(layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
-            let firstTick = max(Int(floor((layout.playheadTime - visibleHalfSpan) / tickInterval)), 0)
-            let lastTick = min(Int(ceil((layout.playheadTime + visibleHalfSpan) / tickInterval)), Int(ceil(duration / tickInterval)))
+            let firstTick = max(Int(floor((layout.viewportCenterTime - visibleHalfSpan) / tickInterval)), 0)
+            let lastTick = min(Int(ceil((layout.viewportCenterTime + visibleHalfSpan) / tickInterval)), Int(ceil(duration / tickInterval)))
             ZStack(alignment: .topLeading) {
                 Canvas { context, size in
                     guard firstTick <= lastTick else { return }
@@ -276,10 +277,10 @@ struct TimelinePanel: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         if rulerStartTime == nil {
-                            rulerStartTime = layout.playheadTime + Double(value.startLocation.x - layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
+                            rulerStartTime = layout.viewportCenterTime + Double(value.startLocation.x - layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
                         }
                         let delta = Double(value.translation.width) / Double(max(layout.pointsPerSecond, 0.001))
-                        onScrub(frameAlignedTime(max((rulerStartTime ?? layout.playheadTime) - delta, 0)))
+                        onScrub(frameAlignedTime(max((rulerStartTime ?? layout.viewportCenterTime) - delta, 0)))
                     }
                     .onEnded { _ in
                         rulerStartTime = nil
