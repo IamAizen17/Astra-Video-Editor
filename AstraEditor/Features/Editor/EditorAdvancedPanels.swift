@@ -1154,6 +1154,7 @@ struct EffectsPanel: View {
     @State private var collapsedTypedGroups: Set<String> = []
     @State private var showingAstraPackageManager = false
     @State private var hasLoadedPackages = false
+    @State private var isLoadingPackages = false
     @State private var packageLoadError: String?
     @State private var packageLoadDiagnostics: [String] = []
     @State private var isReorderingEffects = false
@@ -1279,8 +1280,8 @@ struct EffectsPanel: View {
         .sheet(isPresented: $showingAstraPackageManager) {
             AstraEffectPackageManagerView(
                 onPackagesChanged: {
+                    AstraEffectPackageCatalogCache.shared.invalidate()
                     loadInstalledPackages()
-                    onPackageLibraryChanged()
                 },
                 onAddPackage: { package in
                     let reference = TimelinePackageEffect(
@@ -2793,10 +2794,13 @@ struct EffectsPanel: View {
             return
         }
 
+        guard !isLoadingPackages else { return }
+        isLoadingPackages = true
         let hadLoadedPackages = hasLoadedPackages
         DispatchQueue.global(qos: .utility).async {
             let result = Result { try AstraEffectPackageCatalogCache.shared.load() }
             DispatchQueue.main.async {
+                isLoadingPackages = false
                 switch result {
                 case .success(let loaded):
                     let encoder = JSONEncoder()
