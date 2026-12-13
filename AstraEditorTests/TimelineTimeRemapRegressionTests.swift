@@ -195,7 +195,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertEqual(included, Set([groupID, child.id, nestedGroupID, nestedChild.id]))
 
         let active = TimelineFrameScheduler.activeLayers(in: composition, at: 5, soloLayerID: groupID)
-        XCTAssertEqual(Set(active.map(\\.id)), included)
+        XCTAssertEqual(Set(active.map(\.id)), included)
         XCTAssertFalse(active.contains(where: { $0.id == unrelated.id }))
     }
     func testRequiredVisualSourceClassificationPreventsPartialComposites() {
