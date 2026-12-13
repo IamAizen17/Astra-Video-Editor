@@ -335,8 +335,8 @@ struct TimelinePanel: View {
                     .font(.system(size: 7, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Color.blue)
             }
-            .frame(width: labelWidth, alignment: .leading)
             .padding(.leading, 8)
+            .frame(width: labelWidth, alignment: .leading)
 
             Canvas { context, size in
                 let width = max(size.width, 1)
