@@ -220,50 +220,6 @@ struct LayerTransformPanel: View {
             HStack {
                 Button(action: closePanel) {
                     Image(systemName: "chevron.down")
-            Button("Paste \(activeTitle)") { pasteCurrentProperty() }
-                .disabled(TimelineTransformClipboard.properties[activeProperty ?? ""] == nil)
-            Button(trackpadSnappingEnabled ? "Disable Trackpad Snapping" : "Enable Trackpad Snapping") {
-                trackpadSnappingEnabled.toggle()
-            }
-            Button("Copy All Transform") { TimelineTransformClipboard.transform = transform }
-            Button("Paste All Transform") {
-                if let copied = TimelineTransformClipboard.transform {
-                    transform = copied
-                    scaleLinked = abs(copied.scaleX - copied.scaleY) < 0.0001
-                }
-            }
-            .disabled(TimelineTransformClipboard.transform == nil)
-            if selectedTab == "scale" {
-                Button("Fit to Comp") { setScaleMode(.fit) }
-                Button("Stretch to Comp") { setScaleMode(.stretch) }
-                Button("Fill to Comp") { setScaleMode(.fill) }
-            }
-            Button("Reset Current Property", role: .destructive) { resetCurrentProperty() }
-            Button("Reset All Transform", role: .destructive) {
-                transform = .identity
-                scaleLinked = true
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .preferredColorScheme(.dark)
-    }
-
-    private var header: some View {
-        ZStack {
-            VStack(spacing: 1) {
-                Text(layerName.uppercased())
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .tracking(0.7)
-                    .foregroundStyle(AstraTheme.accent)
-                    .lineLimit(1)
-                Text("MOVE & TRANSFORM")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .tracking(0.9)
-                    .foregroundStyle(AstraTheme.primaryText)
-            }
-            HStack {
-                Button(action: closePanel) {
-                    Image(systemName: "chevron.down")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(AstraTheme.secondaryText)
                         .frame(width: 36, height: 34)
@@ -349,7 +305,34 @@ struct LayerTransformPanel: View {
         VStack(spacing: 13) {
             railAction("Keyframe", symbol: keyframeIsActive ? "diamond.fill" : "diamond", active: keyframeIsActive) { toggleCurrentAnimation() }
             railAction("Graph", symbol: "chart.xyaxis.line", active: false) { openGraphEditor() }
-            railAction("More", symbol: "ellipsis", active: false) { showingMoreOptions = true }
+            Menu {
+                Button("Copy \(activeTitle)") { copyCurrentProperty() }
+                Button("Paste \(activeTitle)") { pasteCurrentProperty() }
+                    .disabled(TimelineTransformClipboard.properties[activeProperty ?? ""] == nil)
+                Button(trackpadSnappingEnabled ? "Disable Trackpad Snapping" : "Enable Trackpad Snapping") {
+                    trackpadSnappingEnabled.toggle()
+                }
+                Button("Copy All Transform") { TimelineTransformClipboard.transform = transform }
+                Button("Paste All Transform") {
+                    if let copied = TimelineTransformClipboard.transform {
+                        transform = copied
+                        scaleLinked = abs(copied.scaleX - copied.scaleY) < 0.0001
+                    }
+                }
+                .disabled(TimelineTransformClipboard.transform == nil)
+                if selectedTab == "scale" {
+                    Button("Fit to Comp") { setScaleMode(.fit) }
+                    Button("Stretch to Comp") { setScaleMode(.stretch) }
+                    Button("Fill to Comp") { setScaleMode(.fill) }
+                }
+                Button("Reset Current Property", role: .destructive) { resetCurrentProperty() }
+                Button("Reset All Transform", role: .destructive) {
+                    transform = .identity
+                    scaleLinked = true
+                }
+            } label: {
+                railAction("More", symbol: "ellipsis", active: false) {}
+            }
             Spacer(minLength: 0)
         }
         .frame(width: 58)
