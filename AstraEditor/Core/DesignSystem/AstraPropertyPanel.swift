@@ -265,8 +265,9 @@ struct AstraTrackpad: View {
                                 )
                                 let xDelta = Double(adjustedTranslation.width / width) * (xRange.upperBound - xRange.lowerBound)
                                 let yDelta = Double(adjustedTranslation.height / height) * (yRange.upperBound - yRange.lowerBound)
-                                let snappedXDelta = AstraTrackpadSnapping.value(xDelta, step: snapStep, enabled: snappingEnabled)
-                                let snappedYDelta = AstraTrackpadSnapping.value(yDelta, step: snapStep, enabled: snappingEnabled)
+                                let effectiveSnapStep = fineMode ? snapStep * 0.2 : snapStep
+                                let snappedXDelta = AstraTrackpadSnapping.value(xDelta, step: effectiveSnapStep, enabled: snappingEnabled)
+                                let snappedYDelta = AstraTrackpadSnapping.value(yDelta, step: effectiveSnapStep, enabled: snappingEnabled)
                                 x = min(max(dragStartX + snappedXDelta, xRange.lowerBound), xRange.upperBound)
                                 y = min(max(dragStartY - snappedYDelta, yRange.lowerBound), yRange.upperBound)
                                 dragOffset = CGSize(
