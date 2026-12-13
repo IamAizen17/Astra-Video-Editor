@@ -1338,7 +1338,8 @@ enum TimelineEngine {
         media: [MediaAsset],
         existing: [TimelineClip],
         frameRate: Int,
-        defaultDurationFrames: Int
+        defaultDurationFrames: Int,
+        startFrame: Int = 0
     ) -> [TimelineClip] {
         let fps = TimelineTimebase.normalizedFrameRate(frameRate)
         let duration = max(defaultDurationFrames, fps)
@@ -1347,7 +1348,7 @@ enum TimelineEngine {
         let grouped = Dictionary(grouping: retained, by: \.mediaID)
         return media.enumerated().flatMap { index, asset -> [TimelineClip] in
             guard let existingClips = grouped[asset.id], !existingClips.isEmpty else {
-                return [TimelineClip(mediaID: asset.id, trackIndex: index, durationFrames: duration)]
+                return [TimelineClip(mediaID: asset.id, trackIndex: index, startFrame: max(startFrame, 0), durationFrames: duration)]
             }
             return existingClips.map { clip in
                 var normalized = clip
@@ -2864,7 +2865,8 @@ enum TimelineGraphEngine {
         to project: inout EditorProject,
         source: TimelineLayerSource,
         name: String,
-        compositionID: UUID? = nil
+        compositionID: UUID? = nil,
+        atFrame: Int = 0
     ) -> UUID? {
         let targetID = compositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
@@ -2873,7 +2875,8 @@ enum TimelineGraphEngine {
             name: name,
             trackIndex: (composition.layers.map(\.trackIndex).max() ?? -1) + 1,
             source: source,
-            durationFrames: composition.durationFrames
+            startFrame: max(atFrame, 0),
+            durationFrames: max(composition.durationFrames - max(atFrame, 0), 1)
         )
         composition.layers.append(layer)
         composition.revision += 1
