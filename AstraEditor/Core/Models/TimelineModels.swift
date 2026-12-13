@@ -1311,25 +1311,43 @@ struct TimelineProjectHistory {
     private(set) var undoSnapshots: [EditorProject] = []
     private(set) var redoSnapshots: [EditorProject] = []
 
+    private let maximumSnapshotCount = 60
+
     var canUndo: Bool { !undoSnapshots.isEmpty }
     var canRedo: Bool { !redoSnapshots.isEmpty }
 
     mutating func record(_ project: EditorProject) {
-        undoSnapshots.append(project)
-        if undoSnapshots.count > 20 { undoSnapshots.removeFirst() }
-        redoSnapshots.removeAll()
+        guard undoSnapshots.last != project else { return }
+        appendBounded(project, to: &undoSnapshots)
+        redoSnapshots.removeAll(keepingCapacity: true)
     }
 
     mutating func undo(current: EditorProject) -> EditorProject? {
         guard let snapshot = undoSnapshots.popLast() else { return nil }
-        redoSnapshots.append(current)
+        if redoSnapshots.last != current {
+            appendBounded(current, to: &redoSnapshots)
+        }
         return snapshot
     }
 
     mutating func redo(current: EditorProject) -> EditorProject? {
         guard let snapshot = redoSnapshots.popLast() else { return nil }
-        undoSnapshots.append(current)
+        if undoSnapshots.last != current {
+            appendBounded(current, to: &undoSnapshots)
+        }
         return snapshot
+    }
+
+    mutating func reset() {
+        undoSnapshots.removeAll(keepingCapacity: false)
+        redoSnapshots.removeAll(keepingCapacity: false)
+    }
+
+    private func appendBounded(_ project: EditorProject, to snapshots: inout [EditorProject]) {
+        snapshots.append(project)
+        if snapshots.count > maximumSnapshotCount {
+            snapshots.removeFirst(snapshots.count - maximumSnapshotCount)
+        }
     }
 }
 
