@@ -189,6 +189,21 @@ final class AEPParserTests: XCTestCase {
         XCTAssertEqual(footage.sourceSpecBytes.count, 222)
     }
 
+    func testDecodesFootageSourceSpecNestedInPinContainer() throws {
+        var sourceSpec = Data(repeating: 0, count: 222)
+        writeUInt16BE(1_920, to: &sourceSpec, at: 32)
+        writeUInt16BE(1_080, to: &sourceSpec, at: 36)
+        let pin = makeList("Pin ", makeChunk("sspc", sourceSpec))
+        let item = makeList("Item", makeChunk("idta", makeIDTA(type: 7, id: 32))
+            + makeChunk("Utf8", Data("Nested footage".utf8)) + pin)
+
+        let snapshot = try AEPParser.parse(makeAEP(body: item))
+        let footage = try XCTUnwrap(snapshot.items.first?.footage)
+        XCTAssertEqual(footage.width, 1_920)
+        XCTAssertEqual(footage.height, 1_080)
+        XCTAssertEqual(footage.sourceSpecBytes, sourceSpec)
+    }
+
     func testDecodesSpatialKeyframeAndRetainsUnverifiedSlots() throws {
         var keyframe = Data(repeating: 0, count: 128)
         writeInt32BE(123, to: &keyframe, at: 0)
