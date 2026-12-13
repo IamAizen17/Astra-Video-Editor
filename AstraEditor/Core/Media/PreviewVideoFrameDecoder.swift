@@ -181,6 +181,9 @@ actor PreviewVideoFrameDecoder {
                 if sessions.count >= maximumSessionCount, let oldest = accessOrder.first {
                     sessions.removeValue(forKey: oldest)?.reader.cancelReading()
                     accessOrder.removeFirst()
+                    if transformedGenerators[oldest] == nil {
+                        sourceStartTimes.removeValue(forKey: oldest)
+                    }
                 }
                 sessions[key] = session
                 touch(key)
@@ -196,6 +199,9 @@ actor PreviewVideoFrameDecoder {
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = maximumSize
+            let frameTolerance = CMTime(value: 1, timescale: Int32(max(frameRate, 1)))
+            generator.requestedTimeToleranceBefore = frameTolerance
+            generator.requestedTimeToleranceAfter = frameTolerance
             if transformedGenerators.count >= maximumSessionCount,
                let oldestKey = transformedGeneratorAccessOrder.first {
                 transformedGenerators.removeValue(forKey: oldestKey)?.cancelAllCGImageGeneration()
@@ -321,8 +327,9 @@ actor PreviewVideoFrameDecoder {
             generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = maximumSize
-            generator.requestedTimeToleranceBefore = .zero
-            generator.requestedTimeToleranceAfter = .zero
+            let frameTolerance = CMTime(value: 1, timescale: Int32(max(frameRate, 1)))
+            generator.requestedTimeToleranceBefore = frameTolerance
+            generator.requestedTimeToleranceAfter = frameTolerance
             if transformedGenerators.count >= maximumSessionCount,
                let oldestKey = transformedGeneratorAccessOrder.first {
                 transformedGenerators.removeValue(forKey: oldestKey)?.cancelAllCGImageGeneration()
