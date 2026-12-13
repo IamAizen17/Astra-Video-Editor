@@ -24,6 +24,16 @@ struct TimelineCoordinateSpace: Equatable {
     let pointsPerSecond: CGFloat
     let viewportCenterTime: Double
 
+    init(laneWidth: CGFloat, pointsPerSecond: CGFloat, viewportCenterTime: Double) {
+        self.laneWidth = laneWidth
+        self.pointsPerSecond = pointsPerSecond
+        self.viewportCenterTime = viewportCenterTime
+    }
+
+    init(laneWidth: CGFloat, pointsPerSecond: CGFloat, playheadTime: Double) {
+        self.init(laneWidth: laneWidth, pointsPerSecond: pointsPerSecond, viewportCenterTime: playheadTime)
+    }
+
     var contentOffset: CGFloat {
         laneWidth / 2 - CGFloat(max(viewportCenterTime, 0)) * pointsPerSecond
     }
