@@ -2138,18 +2138,26 @@ struct EditorWorkspaceView: View {
 
             HStack(spacing: 7) {
                 Button { addMarker() } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: hasMarkerAtPlayhead ? "bookmark.fill" : "bookmark")
-                            .font(.system(size: 12, weight: .bold))
-                        Text("MARK").font(.system(size: 7, weight: .heavy, design: .monospaced))
+                    HStack(spacing: 6) {
+                        Image(systemName: hasMarkerAtPlayhead ? "bookmark.fill" : "bookmark.badge.plus")
+                            .font(.system(size: 11, weight: .bold))
+                        Text(hasMarkerAtPlayhead ? "EDIT MARKER" : "ADD MARKER")
+                            .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                            .tracking(0.35)
                     }
-                    .foregroundStyle(hasMarkerAtPlayhead ? AstraTheme.accent : AstraTheme.secondaryText)
-                    .frame(width: 40, height: 38)
-                    .background((hasMarkerAtPlayhead ? AstraTheme.accent : AstraTheme.secondaryText).opacity(hasMarkerAtPlayhead ? 0.16 : 0.08), in: RoundedRectangle(cornerRadius: 9))
-                    .overlay(RoundedRectangle(cornerRadius: 9).stroke((hasMarkerAtPlayhead ? AstraTheme.accent : AstraTheme.secondaryText).opacity(0.32), lineWidth: 1))
-                    .shadow(color: hasMarkerAtPlayhead ? AstraTheme.accent.opacity(0.55) : .clear, radius: 7)
-                    
+                    .foregroundStyle(hasMarkerAtPlayhead ? AstraTheme.accent : AstraTheme.primaryText)
+                    .padding(.horizontal, 10)
+                    .frame(height: 36)
+                    .background(
+                        hasMarkerAtPlayhead ? AstraTheme.accent.opacity(0.16) : AstraTheme.elevated,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(hasMarkerAtPlayhead ? AstraTheme.accent.opacity(0.55) : AstraTheme.separator, lineWidth: 1)
+                    )
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel(hasMarkerAtPlayhead ? "Remove marker at frame \(currentFrame)" : "Add marker at frame \(currentFrame)")
                 Menu {
                     Button { selectedAssetID = project.media.first?.id; selectedAssetIDs = Set(project.media.first.map { [$0.id] } ?? []) } label: { Label("Select First Layer", systemImage: "square.stack") }
