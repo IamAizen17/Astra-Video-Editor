@@ -120,7 +120,6 @@ struct EditorWorkspaceView: View {
     @State private var editingMarker: TimelineMarker?
     @State private var markerClipboard: TimelineMarker?
 
-    @State private var layerLocked = false
     @State private var layerHidden = false
     @State private var layerSolo = false
     @State private var showKeyframeTracks = false
@@ -216,6 +215,10 @@ struct EditorWorkspaceView: View {
 
     private var timelineLockedAssetIDs: Set<UUID> {
         Set((activeComposition?.layers ?? []).filter(\.isLocked).map { $0.sourceMediaID ?? $0.id })
+    }
+
+    private var layerLocked: Bool {
+        activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.isLocked ?? false
     }
 
     private var timelineMedia: [MediaAsset] {
@@ -907,9 +910,19 @@ struct EditorWorkspaceView: View {
         configurePlayer()
         layerHidden = false
         layerSolo = false
-        layerLocked = false
         showKeyframeTracks = false
         layerDockExpanded = false
+    }
+
+    private func setSelectedLayerLocked(_ isLocked: Bool) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let layerID = selectedAssetID,
+              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }) else {
+            return
+        }
+        project.compositions[compositionIndex].layers[layerIndex].isLocked = isLocked
+        store.save(project)
     }
 
     private func handleMediaChange(_ media: [MediaAsset]) {
@@ -1575,7 +1588,10 @@ struct EditorWorkspaceView: View {
             }
             .accessibilityLabel("Delete layer")
             Menu {
-                Toggle("Lock Layer", isOn: $layerLocked)
+                Toggle("Lock Layer", isOn: Binding(
+                    get: { layerLocked },
+                    set: setSelectedLayerLocked
+                ))
                 Toggle("Hide Layer", isOn: $layerHidden)
                 Toggle("Solo", isOn: $layerSolo)
                 Toggle("Show Keyframe Tracks", isOn: $showKeyframeTracks)
@@ -2928,7 +2944,8 @@ struct EditorWorkspaceView: View {
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
                   $0.id == id || $0.clips.contains(where: { $0.id == id })
-              }) else { return }
+              }),
+              !project.compositions[compositionIndex].layers[layerIndex].isLocked else { return }
 
         if project.compositions[compositionIndex].layers[layerIndex].id == id,
            project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
@@ -2973,7 +2990,8 @@ struct EditorWorkspaceView: View {
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
                   $0.id == id || $0.clips.contains(where: { $0.id == id })
-              }) else { return }
+              }),
+              !project.compositions[compositionIndex].layers[layerIndex].isLocked else { return }
 
         if project.compositions[compositionIndex].layers[layerIndex].id == id,
            project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
@@ -3022,6 +3040,7 @@ struct EditorWorkspaceView: View {
         }
         guard let sourceLayer = composition.layers.first(where: { $0.id == sourceID }),
               let targetLayer = composition.layers.first(where: { $0.id == targetID }),
+              !sourceLayer.isLocked,
               isAudioLayer(sourceLayer) == isAudioLayer(targetLayer) else { return }
 
         let visualOrder = composition.layers.filter { !isAudioLayer($0) }
@@ -3272,7 +3291,7 @@ struct EditorWorkspaceView: View {
                 active.id: (active, activeFrame, soloLayerID, hiddenLayerID)
             ]
             for layer in active.layers where
-                (soloLayerID == nil || layer.id == soloLayerID) && layer.id != hiddenLayerID {
+                (TimelineFrameScheduler.soloIncludedLayerIDs(in: active, soloLayerID: soloLayerID)?.contains(layer.id) ?? true) && layer.id != hiddenLayerID {
                 guard let childID = layer.precompositionID,
                       let child = snapshot.compositions.first(where: { $0.id == childID }) else { continue }
                 let parentLocalFrame = max(activeFrame - layer.startFrame, 0)
@@ -3704,7 +3723,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func deleteSelectedLayer() {
-        guard let asset = selectedAsset else { return }
+        guard let asset = selectedAsset, !layerLocked else { return }
         if [.precomposition, .shape, .text].contains(asset.kind) {
             removeGraphLayer(asset.id)
         } else if let source = project.media.first(where: { $0.id == asset.id }) {
@@ -3715,7 +3734,6 @@ struct EditorWorkspaceView: View {
         selectedAssetID = nil
         layerHidden = false
         layerSolo = false
-        layerLocked = false
     }
 
     private func replaceSelectedMedia() {
