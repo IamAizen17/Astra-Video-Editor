@@ -1258,7 +1258,8 @@ struct EffectsPanel: View {
             savedPresets = loadPresets()
             loadInstalledPackages()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .astraEffectPackagesDidChange)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .astraEffectPackagesDidChange)) { notification in
+            guard notification.userInfo?["source"] as? String != "bundled" else { return }
             loadInstalledPackages()
         }
         .sheet(isPresented: $showingLibrary) {
