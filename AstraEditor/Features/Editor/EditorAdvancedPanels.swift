@@ -1155,6 +1155,7 @@ struct EffectsPanel: View {
     @State private var showingAstraPackageManager = false
     @State private var hasLoadedPackages = false
     @State private var isLoadingPackages = false
+    @State private var needsPackageReload = false
     @State private var packageLoadError: String?
     @State private var packageLoadDiagnostics: [String] = []
     @State private var isReorderingEffects = false
@@ -2794,13 +2795,21 @@ struct EffectsPanel: View {
             return
         }
 
-        guard !isLoadingPackages else { return }
+        guard !isLoadingPackages else {
+            needsPackageReload = true
+            return
+        }
         isLoadingPackages = true
         let hadLoadedPackages = hasLoadedPackages
         DispatchQueue.global(qos: .utility).async {
             let result = Result { try AstraEffectPackageCatalogCache.shared.load() }
             DispatchQueue.main.async {
                 isLoadingPackages = false
+                if needsPackageReload {
+                    needsPackageReload = false
+                    loadInstalledPackages()
+                    return
+                }
                 switch result {
                 case .success(let loaded):
                     let encoder = JSONEncoder()
