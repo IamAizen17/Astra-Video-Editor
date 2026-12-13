@@ -1684,11 +1684,21 @@ enum TimelineEngine {
         return result
     }
 
-    static func snappedFrame(_ frame: Int, candidates: [Int], tolerance: Int) -> Int {
+    static func nearestSnapCandidateFrame(_ frame: Int, candidates: [Int], tolerance: Int) -> Int? {
         let threshold = max(tolerance, 0)
-        guard let nearest = candidates.min(by: { abs($0 - frame) < abs($1 - frame) }),
-              abs(nearest - frame) <= threshold else { return max(frame, 0) }
-        return max(nearest, 0)
+        let nearest = candidates
+            .filter { $0 >= 0 }
+            .min { left, right in
+                let leftDistance = abs(left - frame)
+                let rightDistance = abs(right - frame)
+                return leftDistance == rightDistance ? left < right : leftDistance < rightDistance
+            }
+        guard let nearest, abs(nearest - frame) <= threshold else { return nil }
+        return nearest
+    }
+
+    static func snappedFrame(_ frame: Int, candidates: [Int], tolerance: Int) -> Int {
+        nearestSnapCandidateFrame(frame, candidates: candidates, tolerance: tolerance) ?? max(frame, 0)
     }
     static func hasEmptyGaps(in clips: [TimelineClip]) -> Bool {
         let ordered = clips.sorted {
