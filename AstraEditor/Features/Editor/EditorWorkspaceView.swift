@@ -99,6 +99,9 @@ struct EditorWorkspaceView: View {
     @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
     @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
     @State private var layerDockExpanded = false
+    @State private var compactTimelineHeight: CGFloat?
+    @State private var timelineResizeStartHeight: CGFloat?
+    @State private var isTimelineFullScreen = false
     @State private var selectedAssetID: UUID?
     @State private var selectedAssetIDs: Set<UUID> = []
     @State private var isSelectionMode = false
@@ -675,11 +678,16 @@ struct EditorWorkspaceView: View {
         let panelHeight = editorPanelHeight(for: geometry)
         return ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
-                header.transition(.move(edge: .top).combined(with: .opacity))
-                if wide {
-                    wideWorkspace(geometry: geometry)
+                if isTimelineFullScreen {
+                    timelineHeader
+                    timelinePanel
                 } else {
-                    compactWorkspace(geometry: geometry)
+                    header.transition(.move(edge: .top).combined(with: .opacity))
+                    if wide {
+                        wideWorkspace(geometry: geometry)
+                    } else {
+                        compactWorkspace(geometry: geometry)
+                    }
                 }
             }
             .padding(.bottom, isPropertyPanelPresented ? panelHeight : 8)
@@ -826,10 +834,42 @@ struct EditorWorkspaceView: View {
         VStack(spacing: 0) {
             preview.frame(maxWidth: .infinity, maxHeight: .infinity)
             transport
+            timelineResizeHandle(geometry: geometry)
             timelineHeader
             timelinePanel
-                .frame(height: min(max(geometry.size.height * 0.58, 300), 440))
+                .frame(height: compactTimelineHeight ?? min(max(geometry.size.height * 0.58, 300), 440))
         }
+    }
+
+    private func timelineResizeHandle(geometry: GeometryProxy) -> some View {
+        Capsule()
+            .fill(AstraTheme.secondaryText.opacity(0.55))
+            .frame(width: 38, height: 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: 16)
+            .background(AstraTheme.surface)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 2)
+                    .onChanged { value in
+                        let initialHeight = timelineResizeStartHeight ?? compactTimelineHeight
+                            ?? min(max(geometry.size.height * 0.58, 300), 440)
+                        if timelineResizeStartHeight == nil {
+                            timelineResizeStartHeight = initialHeight
+                        }
+                        let minimumHeight: CGFloat = 220
+                        let maximumHeight = max(geometry.size.height - 180, minimumHeight)
+                        compactTimelineHeight = min(
+                            max(initialHeight - value.translation.height, minimumHeight),
+                            maximumHeight
+                        )
+                    }
+                    .onEnded { _ in
+                        timelineResizeStartHeight = nil
+                    }
+            )
+            .accessibilityLabel("Resize timeline")
+            .accessibilityHint("Drag vertically to change the timeline height")
     }
 
     private func prepareWorkspace() {
@@ -2284,6 +2324,17 @@ struct EditorWorkspaceView: View {
             PlaybackTimecodeView(currentTime: currentTime, playbackState: playbackDriver.state, frameRate: activeComposition?.frameRate ?? project.frameRate)
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.75))
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isTimelineFullScreen.toggle()
+                }
+            } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 28, height: 28)
+                    .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+            }
+            .accessibilityLabel(isTimelineFullScreen ? "Exit full-screen timeline" : "Expand timeline")
         }
         .padding(.horizontal, 13).padding(.vertical, 6)
         .overlay(alignment: .top) { Capsule().fill(AstraTheme.secondaryText.opacity(0.32)).frame(width: 34, height: 3).padding(.top, 2) }
