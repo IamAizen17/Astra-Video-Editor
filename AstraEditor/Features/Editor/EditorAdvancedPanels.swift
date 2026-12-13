@@ -1256,6 +1256,9 @@ struct EffectsPanel: View {
             savedPresets = loadPresets()
             loadInstalledPackages()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .astraEffectPackagesDidChange)) { _ in
+            loadInstalledPackages()
+        }
         .sheet(isPresented: $showingLibrary) {
             EffectLibraryPanel(
                 packages: Array(installedAstraPackages.values),
@@ -2790,6 +2793,7 @@ struct EffectsPanel: View {
             return
         }
 
+        let hadLoadedPackages = hasLoadedPackages
         DispatchQueue.global(qos: .utility).async {
             let result = Result { try AstraEffectPackageCatalogCache.shared.load() }
             DispatchQueue.main.async {
@@ -2812,7 +2816,9 @@ struct EffectsPanel: View {
                     })
                     installedPackages = loaded.legacyPackages
                     installedAstraPackages = Dictionary(uniqueKeysWithValues: loaded.astraPackages.map { ($0.manifest.id, $0) })
-                    if previousLibrary != nextLibrary || previousAstra != nextAstra { onPackageLibraryChanged() }
+                    if hadLoadedPackages && (previousLibrary != nextLibrary || previousAstra != nextAstra) {
+                        onPackageLibraryChanged()
+                    }
                     packageLoadDiagnostics = loaded.legacyDiagnostics
                     packageLoadError = nil
                     hasLoadedPackages = true
