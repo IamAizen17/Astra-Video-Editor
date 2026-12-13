@@ -35,8 +35,8 @@ enum TimelineFrameScheduler {
     }
 
     static func soloIncludedLayerIDs(in composition: TimelineComposition, soloLayerID: UUID?) -> Set<UUID>? {
-        guard let soloLayerID,
-              composition.layers.contains(where: { $0.id == soloLayerID }) else { return nil }
+        guard let soloLayerID else { return nil }
+        guard composition.layers.contains(where: { $0.id == soloLayerID }) else { return [] }
         return descendantLayerIDs(in: composition, of: [soloLayerID])
     }
 

@@ -3301,8 +3301,12 @@ struct EditorWorkspaceView: View {
             var targets: [UUID: (TimelineComposition, Int, UUID?, UUID?)] = [
                 active.id: (active, activeFrame, soloLayerID, hiddenLayerID)
             ]
+            let hiddenLayerIDs = hiddenLayerID.map {
+                TimelineFrameScheduler.descendantLayerIDs(in: active, of: [$0])
+            } ?? []
             for layer in active.layers where
-                (TimelineFrameScheduler.soloIncludedLayerIDs(in: active, soloLayerID: soloLayerID)?.contains(layer.id) ?? true) && layer.id != hiddenLayerID {
+                (TimelineFrameScheduler.soloIncludedLayerIDs(in: active, soloLayerID: soloLayerID)?.contains(layer.id) ?? true) &&
+                !hiddenLayerIDs.contains(layer.id) {
                 guard let childID = layer.precompositionID,
                       let child = snapshot.compositions.first(where: { $0.id == childID }) else { continue }
                 let parentLocalFrame = max(activeFrame - layer.startFrame, 0)

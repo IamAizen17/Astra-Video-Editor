@@ -136,7 +136,7 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         )
 
         XCTAssertTrue(TimelineFrameScheduler.activeLayers(in: composition, at: 5).isEmpty)
-        XCTAssertEqual(TimelineFrameScheduler.lockedLayerIDs(in: composition), [groupID, child.id])
+        XCTAssertEqual(TimelineFrameScheduler.lockedLayerIDs(in: composition), Set([groupID, child.id]))
     }
 
     func testSoloingGroupIncludesNestedDescendantsButExcludesUnrelatedLayers() throws {
