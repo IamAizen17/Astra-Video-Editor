@@ -44,8 +44,7 @@ struct LayerTransformPanel: View {
     @State private var scaleLinked = true
     @State private var skewLinked = false
     @State private var showingGraphEditor = false
-    @State private var showingMoreOptions = false
-    @State private var useRotationDial = false
+        @State private var useRotationDial = false
     @State private var lastMoveTapTime: TimeInterval?
     @State private var moveTapStartedInAnchor = false
     @State private var didCommit = false
@@ -202,8 +201,25 @@ struct LayerTransformPanel: View {
                 }
             )
         }
-        .confirmationDialog("More Transform Options", isPresented: $showingMoreOptions, titleVisibility: .visible) {
-            Button("Copy \(activeTitle)") { copyCurrentProperty() }
+        .preferredColorScheme(.dark)
+    }
+
+    private var header: some View {
+        ZStack {
+            VStack(spacing: 1) {
+                Text(layerName.uppercased())
+                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                    .tracking(0.7)
+                    .foregroundStyle(AstraTheme.accent)
+                    .lineLimit(1)
+                Text("MOVE & TRANSFORM")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(0.9)
+                    .foregroundStyle(AstraTheme.primaryText)
+            }
+            HStack {
+                Button(action: closePanel) {
+                    Image(systemName: "chevron.down")
             Button("Paste \(activeTitle)") { pasteCurrentProperty() }
                 .disabled(TimelineTransformClipboard.properties[activeProperty ?? ""] == nil)
             Button(trackpadSnappingEnabled ? "Disable Trackpad Snapping" : "Enable Trackpad Snapping") {
