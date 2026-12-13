@@ -69,7 +69,7 @@ final class AstraEffectPackageCatalogCache {
                 isLoading = false
                 condition.broadcast()
                 condition.unlock()
-                return try load()
+                throw EffectPackageError.fileOperation("The effect catalog changed while loading.")
             }
             cachedSnapshot = snapshot
             isLoading = false
