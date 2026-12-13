@@ -1336,7 +1336,7 @@ struct EditorWorkspaceView: View {
 
     private var vectorDrawingSheet: some View {
         VectorDrawingPanel { points in
-            guard let id = TimelineGraphEngine.addVectorPath(to: &project, points: points, compositionID: activeCompositionID) else { return }
+            guard let id = TimelineGraphEngine.addVectorPath(to: &project, points: points, compositionID: activeCompositionID, atFrame: currentFrame) else { return }
             store.save(project)
             selectedAssetID = id
             selectedAssetIDs = [id]
@@ -3996,7 +3996,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func addShapeLayer(_ kind: TimelineShapeKind) {
-        guard let id = TimelineGraphEngine.addShape(to: &project, kind: kind, name: kind.title, compositionID: activeCompositionID) else { return }
+        guard let id = TimelineGraphEngine.addShape(to: &project, kind: kind, name: kind.title, compositionID: activeCompositionID, atFrame: currentFrame) else { return }
         store.save(project)
         selectedAssetID = id
         selectedAssetIDs = [id]
@@ -4007,7 +4007,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func addTextLayer() {
-        guard let id = TimelineGraphEngine.addTextLayer(to: &project, text: "Text", compositionID: activeCompositionID) else { return }
+        guard let id = TimelineGraphEngine.addTextLayer(to: &project, text: "Text", compositionID: activeCompositionID, atFrame: currentFrame) else { return }
         store.save(project)
         selectedAssetID = id
         selectedAssetIDs = [id]
