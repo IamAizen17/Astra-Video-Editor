@@ -575,7 +575,7 @@ struct LayerTransformPanel: View {
     private func beginEditingReadout(_ identifier: String) {
         guard let value = numericValue(for: identifier) else { return }
         editingReadoutID = identifier
-        readoutInput = value.formatted(.number.locale(Locale(identifier: "en_US_POSIX")).precision(.fractionLength(0...2)))
+        readoutInput = value.formatted(.number.grouping(.never).locale(Locale(identifier: "en_US_POSIX")).precision(.fractionLength(0...2)))
         isReadoutFocused = true
     }
 
