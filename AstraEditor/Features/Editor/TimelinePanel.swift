@@ -68,6 +68,7 @@ struct TimelinePanel: View {
     var isSelectedLayerLocked: Bool = false
     var lockedAssetIDs: Set<UUID> = []
     var layerStartFrames: [UUID: Int] = [:]
+    var layerParentIDs: [UUID: UUID] = [:]
     var onSelectMarker: (TimelineMarker) -> Void = { _ in }
     var clipSnappingEnabled: Bool = true
     var magneticTimelineEnabled: Bool = true
@@ -101,6 +102,7 @@ struct TimelinePanel: View {
     @State private var trimTranslation: CGFloat = 0
     @State private var rangeSelectionAnchorIndex: Int?
     @State private var rangeSelectionBaseIDs: Set<UUID> = []
+    @State private var collapsedLayerIDs: Set<UUID> = []
     @State private var zoomStartScale: CGFloat?
     @State private var zoomScale: CGFloat = 1
 
@@ -116,22 +118,65 @@ struct TimelinePanel: View {
     }
 
     private var orderedMedia: [MediaAsset] {
-        let visual = media.filter { $0.kind != .audio }
-        let audio = media.filter { $0.kind == .audio }
         let trackByMediaID = Dictionary(grouping: clips, by: \.mediaID).mapValues { group in
             group.map(\.trackIndex).max() ?? Int.min
         }
-        let orderedVisual = visual.sorted {
-            let left = trackByMediaID[$0.id] ?? Int.min
-            let right = trackByMediaID[$1.id] ?? Int.min
-            return left == right ? $0.id.uuidString < $1.id.uuidString : left > right
+        let sortByTrack: (MediaAsset, MediaAsset) -> Bool = { leftAsset, rightAsset in
+            let left = trackByMediaID[leftAsset.id] ?? Int.min
+            let right = trackByMediaID[rightAsset.id] ?? Int.min
+            return left == right ? leftAsset.id.uuidString < rightAsset.id.uuidString : left > right
         }
-        let orderedAudio = audio.sorted {
-            let left = trackByMediaID[$0.id] ?? Int.min
-            let right = trackByMediaID[$1.id] ?? Int.min
-            return left == right ? $0.id.uuidString < $1.id.uuidString : left > right
+        let orderedVisual = media.filter { $0.kind != .audio }.sorted(by: sortByTrack)
+        let orderedAudio = media.filter { $0.kind == .audio }.sorted(by: sortByTrack)
+        let allLayers = orderedVisual + orderedAudio
+        let layersByID = Dictionary(uniqueKeysWithValues: allLayers.map { ($0.id, $0) })
+        let childrenByParent = Dictionary(grouping: allLayers.filter { child in
+            guard let parentID = layerParentIDs[child.id],
+                  let parent = layersByID[parentID] else { return false }
+            return (child.kind == .audio) == (parent.kind == .audio)
+        }, by: { layerParentIDs[$0.id]! })
+
+        var ordered: [MediaAsset] = []
+        var visited = Set<UUID>()
+        func append(_ asset: MediaAsset) {
+            guard visited.insert(asset.id).inserted else { return }
+            ordered.append(asset)
+            guard !collapsedLayerIDs.contains(asset.id) else { return }
+            for child in (childrenByParent[asset.id] ?? []).sorted(by: sortByTrack) {
+                append(child)
+            }
         }
-        return orderedVisual + orderedAudio
+
+        for asset in allLayers where layerParentIDs[asset.id] == nil {
+            append(asset)
+        }
+        for asset in allLayers where !visited.contains(asset.id) {
+            append(asset)
+        }
+        return ordered
+    }
+
+    private func hierarchyDepth(for layerID: UUID) -> Int {
+        var depth = 0
+        var parentID = layerParentIDs[layerID]
+        var visited: Set<UUID> = [layerID]
+        while let currentID = parentID, visited.insert(currentID).inserted {
+            depth += 1
+            parentID = layerParentIDs[currentID]
+        }
+        return depth
+    }
+
+    private func hasChildren(_ layerID: UUID) -> Bool {
+        layerParentIDs.values.contains(layerID)
+    }
+
+    private func toggleCollapsedLayer(_ layerID: UUID) {
+        if collapsedLayerIDs.contains(layerID) {
+            collapsedLayerIDs.remove(layerID)
+        } else {
+            collapsedLayerIDs.insert(layerID)
+        }
     }
 
     var body: some View {
@@ -436,7 +481,8 @@ struct TimelinePanel: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 4)
+                .padding(.leading, 4 + CGFloat(hierarchyDepth(for: asset.id)) * 8)
+                .padding(.trailing, 4)
                 .frame(width: labelWidth, height: rowHeight)
                 .background(isPrimary ? AstraTheme.elevated.opacity(0.95) : (selected ? AstraTheme.elevated : AstraTheme.surface))
                 .overlay(alignment: .leading) {
@@ -453,6 +499,16 @@ struct TimelinePanel: View {
                     selectedAssetIDs.insert(asset.id)
                     selectedAssetID = asset.id
                 } label: { Label("Select Multiple", systemImage: "checkmark.circle.badge.plus") }
+                if hasChildren(asset.id) {
+                    Button {
+                        toggleCollapsedLayer(asset.id)
+                    } label: {
+                        Label(
+                            collapsedLayerIDs.contains(asset.id) ? "Expand Children" : "Collapse Children",
+                            systemImage: collapsedLayerIDs.contains(asset.id) ? "chevron.down" : "chevron.right"
+                        )
+                    }
+                }
             }
             .highPriorityGesture(
                 DragGesture(minimumDistance: 14)
@@ -631,7 +687,10 @@ struct TimelinePanel: View {
     }
 
     private func reorderTargetID(for asset: MediaAsset, translationY: CGFloat) -> UUID? {
-        let group = orderedMedia.filter { ($0.kind == .audio) == (asset.kind == .audio) }
+        let parentID = layerParentIDs[asset.id]
+        let group = orderedMedia.filter {
+            ($0.kind == .audio) == (asset.kind == .audio) && layerParentIDs[$0.id] == parentID
+        }
         guard let currentIndex = group.firstIndex(where: { $0.id == asset.id }), !group.isEmpty else { return nil }
         let rowDelta = Int((translationY / rowHeight).rounded())
         let targetIndex = min(max(currentIndex + rowDelta, 0), group.count - 1)

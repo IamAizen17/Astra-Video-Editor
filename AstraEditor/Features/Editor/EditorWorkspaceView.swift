@@ -216,6 +216,16 @@ struct EditorWorkspaceView: View {
         }
     }
 
+    private var timelineLayerParentIDs: [UUID: UUID] {
+        guard let activeComposition else { return [:] }
+        let layersByID = Dictionary(uniqueKeysWithValues: activeComposition.layers.map { ($0.id, $0) })
+        return activeComposition.layers.reduce(into: [:]) { result, layer in
+            guard let parentID = layer.parentLayerID,
+                  let parent = layersByID[parentID] else { return }
+            result[layer.sourceMediaID ?? layer.id] = parent.sourceMediaID ?? parent.id
+        }
+    }
+
     private var timelineLockedAssetIDs: Set<UUID> {
         guard let activeComposition else { return [] }
         let lockedLayerIDs = TimelineFrameScheduler.lockedLayerIDs(in: activeComposition)
@@ -1910,6 +1920,7 @@ struct EditorWorkspaceView: View {
             isSelectedLayerLocked: layerLocked,
             lockedAssetIDs: timelineLockedAssetIDs,
             layerStartFrames: timelineLayerStartFrames,
+            layerParentIDs: timelineLayerParentIDs,
             onSelectMarker: { marker in editingMarker = marker },
             clipSnappingEnabled: project.editingSettings.clipSnapping,
             magneticTimelineEnabled: project.editingSettings.magneticTimeline,
