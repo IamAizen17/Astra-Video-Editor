@@ -338,7 +338,9 @@ struct LayerTransformPanel: View {
                         .lineLimit(1)
                 }
                 .foregroundStyle(AstraTheme.secondaryText)
-                .frame(width: 40, height: 42)
+                .frame(width: 46, height: 42)
+                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(AstraTheme.separator, lineWidth: 1))
                 .contentShape(Rectangle())
             }
             Spacer(minLength: 0)
