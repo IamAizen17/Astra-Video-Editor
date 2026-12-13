@@ -71,6 +71,44 @@ final class TimelineTimeRemapRegressionTests: XCTestCase {
         XCTAssertEqual(extended.endFrame, clip.endFrame)
     }
 
+    func testRootSynchronizationKeepsLayerAndProjectClipTrackIndicesAligned() {
+        var project = EditorProject.make(name: "Root track synchronization")
+        let first = MediaAsset(id: UUID(), originalName: "First", relativePath: "Media/first.mov", kind: .video)
+        let second = MediaAsset(id: UUID(), originalName: "Second", relativePath: "Media/second.mov", kind: .video)
+        let firstClip = TimelineClip(mediaID: first.id, trackIndex: 3, startFrame: 0, durationFrames: 30)
+        let secondClip = TimelineClip(mediaID: second.id, trackIndex: 4, startFrame: 0, durationFrames: 30)
+        let firstLayer = TimelineLayer(
+            id: first.id,
+            name: first.originalName,
+            trackIndex: 3,
+            source: .media,
+            sourceMediaID: first.id,
+            clips: [firstClip],
+            startFrame: 0,
+            durationFrames: 30
+        )
+        let group = TimelineLayer(
+            name: "Group",
+            trackIndex: 10,
+            source: .group,
+            startFrame: 0,
+            durationFrames: 30
+        )
+        project.media = [first, second]
+        project.clips = [firstClip, secondClip]
+        project.compositions[0].layers = [firstLayer, group]
+
+        TimelineGraphEngine.synchronizeRoot(project: &project)
+
+        let root = project.compositions[0]
+        let secondLayer = root.layers.first(where: { $0.sourceMediaID == second.id })
+        let synchronizedClip = project.clips.first(where: { $0.mediaID == second.id })
+        XCTAssertEqual(secondLayer?.trackIndex, 11)
+        XCTAssertEqual(secondLayer?.clips.first?.trackIndex, 11)
+        XCTAssertEqual(synchronizedClip?.trackIndex, 11)
+        XCTAssertEqual(root.layers.first(where: { $0.id == first.id })?.trackIndex, 3)
+    }
+
     func testEnsureClipsPreservesExistingTrackOrderAndAppendsNewMedia() {
         let first = MediaAsset(id: UUID(), originalName: "First", relativePath: "Media/first.mov", kind: .video)
         let second = MediaAsset(id: UUID(), originalName: "Second", relativePath: "Media/second.mov", kind: .video)

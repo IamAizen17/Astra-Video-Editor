@@ -2828,26 +2828,36 @@ enum TimelineGraphEngine {
         })
         let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
         var mediaLayers: [TimelineLayer] = []
-        var nextTrackIndex = (root.layers.map(\.trackIndex).max() ?? -1) + 1
+        let maximumTrackIndex = root.layers.map(\.trackIndex).max() ?? -1
+        var nextTrackIndex = maximumTrackIndex == Int.max ? Int.max : maximumTrackIndex + 1
 
         for asset in project.media where !nestedMediaIDs.contains(asset.id) {
-            let assetClips = (groupedClips[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
+            let existingLayer = existing[asset.id]
+            let trackIndex = existingLayer?.trackIndex ?? nextTrackIndex
+            if existingLayer == nil, nextTrackIndex < Int.max {
+                nextTrackIndex += 1
+            }
+
+            let sourceClips = (groupedClips[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
+            let assetClips = sourceClips.map { clip -> TimelineClip in
+                var normalized = clip
+                normalized.trackIndex = trackIndex
+                return normalized
+            }
             let start = assetClips.map(\.startFrame).min() ?? 0
             let end = assetClips.map(\.endFrame).max() ?? max(root.durationFrames, 1)
-            let existingLayer = existing[asset.id]
             var layer = existingLayer ?? TimelineLayer(
                 id: asset.id,
                 name: asset.originalName,
-                trackIndex: nextTrackIndex,
+                trackIndex: trackIndex,
                 source: .media,
                 sourceMediaID: asset.id,
                 clips: assetClips,
                 startFrame: start,
                 durationFrames: max(end - start, 1)
             )
-            if existingLayer == nil { nextTrackIndex += 1 }
             layer.name = asset.originalName
-            layer.trackIndex = existingLayer?.trackIndex ?? (nextTrackIndex - 1)
+            layer.trackIndex = trackIndex
             layer.clips = assetClips
             layer.startFrame = start
             layer.durationFrames = max(end - start, 1)
@@ -2855,15 +2865,30 @@ enum TimelineGraphEngine {
         }
 
         let otherLayers = root.layers.filter { $0.source != .media }
-        let combined = (mediaLayers + otherLayers).sorted { $0.trackIndex < $1.trackIndex }
+        let combined = (mediaLayers + otherLayers).sorted {
+            if $0.trackIndex != $1.trackIndex { return $0.trackIndex < $1.trackIndex }
+            return $0.id.uuidString < $1.id.uuidString
+        }
         if combined != root.layers {
             root.layers = combined
             root.revision += 1
         }
+
+        let clipTrackIndices = Dictionary(uniqueKeysWithValues: mediaLayers.flatMap(\.clips).map { ($0.id, $0.trackIndex) })
+        project.clips = project.clips.map { clip in
+            guard let trackIndex = clipTrackIndices[clip.id], clip.trackIndex != trackIndex else { return clip }
+            var normalized = clip
+            normalized.trackIndex = trackIndex
+            return normalized
+        }
+
         root.width = project.width
         root.height = project.height
         root.frameRate = TimelineTimebase.normalizedFrameRate(project.frameRate)
-        root.durationFrames = max(TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate), project.clips.map(\.endFrame).max() ?? 1)
+        root.durationFrames = max(
+            TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate),
+            project.clips.map(\.endFrame).max() ?? 1
+        )
         project.compositions[rootIndex] = root
     }
 
