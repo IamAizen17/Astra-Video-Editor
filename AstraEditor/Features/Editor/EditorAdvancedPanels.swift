@@ -1156,6 +1156,7 @@ struct EffectsPanel: View {
     @State private var hasLoadedPackages = false
     @State private var isLoadingPackages = false
     @State private var needsPackageReload = false
+    @State private var needsRendererRefresh = false
     @State private var packageLoadError: String?
     @State private var packageLoadDiagnostics: [String] = []
     @State private var isReorderingEffects = false
@@ -1260,6 +1261,7 @@ struct EffectsPanel: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .astraEffectPackagesDidChange)) { notification in
             guard notification.userInfo?["source"] as? String != "bundled" else { return }
+            needsRendererRefresh = true
             loadInstalledPackages()
         }
         .sheet(isPresented: $showingLibrary) {
@@ -1283,6 +1285,7 @@ struct EffectsPanel: View {
             AstraEffectPackageManagerView(
                 onPackagesChanged: {
                     AstraEffectPackageCatalogCache.shared.invalidate()
+                    needsRendererRefresh = true
                     loadInstalledPackages()
                 },
                 onAddPackage: { package in
@@ -2792,6 +2795,10 @@ struct EffectsPanel: View {
             packageLoadDiagnostics = cached.legacyDiagnostics
             packageLoadError = nil
             hasLoadedPackages = true
+            if needsRendererRefresh {
+                needsRendererRefresh = false
+                onPackageLibraryChanged()
+            }
             migrateLegacyEffectsToPackages()
             return
         }
@@ -2827,9 +2834,11 @@ struct EffectsPanel: View {
                     })
                     installedPackages = loaded.legacyPackages
                     installedAstraPackages = Dictionary(uniqueKeysWithValues: loaded.astraPackages.map { ($0.manifest.id, $0) })
-                    if hadLoadedPackages && (previousLibrary != nextLibrary || previousAstra != nextAstra) {
+                    let libraryChanged = previousLibrary != nextLibrary || previousAstra != nextAstra
+                    if needsRendererRefresh || (hadLoadedPackages && libraryChanged) {
                         onPackageLibraryChanged()
                     }
+                    needsRendererRefresh = false
                     packageLoadDiagnostics = loaded.legacyDiagnostics
                     packageLoadError = nil
                     hasLoadedPackages = true
