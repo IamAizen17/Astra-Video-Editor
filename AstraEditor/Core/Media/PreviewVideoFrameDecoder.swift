@@ -72,12 +72,20 @@ actor PreviewVideoFrameDecoder {
         let reader: AVAssetReader
         let output: AVAssetReaderTrackOutput
         let preferredTransform: CGAffineTransform
+        let sourceStartTime: CMTime
         var nextFrame: Int
 
-        init(reader: AVAssetReader, output: AVAssetReaderTrackOutput, preferredTransform: CGAffineTransform, nextFrame: Int) {
+        init(
+            reader: AVAssetReader,
+            output: AVAssetReaderTrackOutput,
+            preferredTransform: CGAffineTransform,
+            sourceStartTime: CMTime,
+            nextFrame: Int
+        ) {
             self.reader = reader
             self.output = output
             self.preferredTransform = preferredTransform
+            self.sourceStartTime = sourceStartTime
             self.nextFrame = nextFrame
         }
     }
@@ -86,6 +94,7 @@ actor PreviewVideoFrameDecoder {
     private var accessOrder: [String] = []
     private var transformedGenerators: [String: AVAssetImageGenerator] = [:]
     private var transformedGeneratorAccessOrder: [String] = []
+    private var sourceStartTimes: [String: CMTime] = [:]
     private let transformedImageCache: NSCache<NSString, UIImage>
     private let maximumSequentialFrameGap = 75
     private let maximumSessionCount: Int
@@ -129,7 +138,12 @@ actor PreviewVideoFrameDecoder {
 
         if let generator = transformedGenerators[key] {
             generator.maximumSize = maximumSize
-            guard !Task.isCancelled, let generated = try? await generator.image(at: CMTime(value: Int64(frame), timescale: Int32(frameRate))) else {
+            let sourceStart = sourceStartTimes[key] ?? .zero
+            let requestedTime = CMTimeAdd(sourceStart, CMTime(value: Int64(frame), timescale: Int32(frameRate)))
+            guard !Task.isCancelled, let generated = try? await withTaskCancellationHandler(
+                operation: { try await generator.image(at: requestedTime) },
+                onCancel: { generator.cancelAllCGImageGeneration() }
+            ) else {
                 return nil
             }
             touchTransformedGenerator(key)
@@ -149,6 +163,7 @@ actor PreviewVideoFrameDecoder {
             accessOrder.removeAll { $0 == key }
             session = try? await makeSession(url: url, frame: frame, frameRate: frameRate, maximumSize: maximumSize)
             if let session {
+                sourceStartTimes[key] = session.sourceStartTime
                 if sessions.count >= maximumSessionCount, let oldest = accessOrder.first {
                     sessions.removeValue(forKey: oldest)?.reader.cancelReading()
                     accessOrder.removeFirst()
@@ -157,7 +172,9 @@ actor PreviewVideoFrameDecoder {
                 touch(key)
             }
         }
-        guard let session else { return nil }
+        guard let session else {
+            return await imageUsingGenerator(url: url, key: key, frame: frame, frameRate: frameRate, maximumSize: maximumSize)
+        }
         if session.preferredTransform != .identity {
             session.reader.cancelReading()
             sessions.removeValue(forKey: key)
@@ -172,7 +189,7 @@ actor PreviewVideoFrameDecoder {
             }
             transformedGenerators[key] = generator
             touchTransformedGenerator(key)
-            let presentationTime = CMTime(value: Int64(frame), timescale: Int32(frameRate))
+            let presentationTime = CMTimeAdd(session.sourceStartTime, CMTime(value: Int64(frame), timescale: Int32(frameRate)))
             guard !Task.isCancelled,
                   let generated = try? await withTaskCancellationHandler(
                     operation: { try await generator.image(at: presentationTime) },
@@ -201,7 +218,8 @@ actor PreviewVideoFrameDecoder {
 
             let seconds = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
             guard seconds.isFinite else { continue }
-            decodedFrame = max(Int((seconds * Double(frameRate)).rounded()), 0)
+            let sourceStartSeconds = CMTimeGetSeconds(session.sourceStartTime)
+            decodedFrame = max(Int(((seconds - (sourceStartSeconds.isFinite ? sourceStartSeconds : 0)) * Double(frameRate)).rounded()), 0)
             sampleResult = sample
             if let pixelBuffer = CMSampleBufferGetImageBuffer(sample) {
                 let frameKey = "\(key)#frame-\(decodedFrame)" as NSString
@@ -213,7 +231,12 @@ actor PreviewVideoFrameDecoder {
         }
 
         guard let sample = sampleResult, abs(decodedFrame - frame) <= 1,
-              let buffer = CMSampleBufferGetImageBuffer(sample) else { return nil }
+              let buffer = CMSampleBufferGetImageBuffer(sample) else {
+            session.reader.cancelReading()
+            sessions.removeValue(forKey: key)
+            accessOrder.removeAll { $0 == key }
+            return await imageUsingGenerator(url: url, key: key, frame: frame, frameRate: frameRate, maximumSize: maximumSize)
+        }
         session.nextFrame = decodedFrame + 1
         let box = PreviewDecodedFrameBox(pixelBuffer: buffer, preferredTransform: session.preferredTransform)
         let actualFrameKey = "\(key)#frame-\(decodedFrame)" as NSString
@@ -252,6 +275,56 @@ actor PreviewVideoFrameDecoder {
         return UIImage(cgImage: cgImage)
     }
 
+    private func imageUsingGenerator(
+        url: URL,
+        key: String,
+        frame: Int,
+        frameRate: Int,
+        maximumSize: CGSize
+    ) async -> UIImage? {
+        guard !Task.isCancelled else { return nil }
+        let sourceStartTime: CMTime
+        if let cached = sourceStartTimes[key] {
+            sourceStartTime = cached
+        } else {
+            let asset = AVURLAsset(url: url)
+            guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+                  let timeRange = try? await track.load(.timeRange) else { return nil }
+            sourceStartTime = timeRange.start
+            sourceStartTimes[key] = sourceStartTime
+        }
+
+        let generator: AVAssetImageGenerator
+        if let existing = transformedGenerators[key] {
+            generator = existing
+            generator.maximumSize = maximumSize
+        } else {
+            generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = maximumSize
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            if transformedGenerators.count >= maximumSessionCount,
+               let oldestKey = transformedGeneratorAccessOrder.first {
+                transformedGenerators.removeValue(forKey: oldestKey)?.cancelAllCGImageGeneration()
+                transformedGeneratorAccessOrder.removeFirst()
+            }
+            transformedGenerators[key] = generator
+        }
+
+        let presentationTime = CMTimeAdd(sourceStartTime, CMTime(value: Int64(frame), timescale: Int32(frameRate)))
+        guard let generated = try? await withTaskCancellationHandler(
+            operation: { try await generator.image(at: presentationTime) },
+            onCancel: { generator.cancelAllCGImageGeneration() }
+        ), !Task.isCancelled else { return nil }
+
+        let image = UIImage(cgImage: generated.image)
+        let cacheKey = "\(key)#frame-\(frame)" as NSString
+        transformedImageCache.setObject(image, forKey: cacheKey, cost: Self.imageCost(image))
+        touchTransformedGenerator(key)
+        return image
+    }
+
     private func touch(_ key: String) {
         accessOrder.removeAll { $0 == key }
         accessOrder.append(key)
@@ -281,8 +354,14 @@ actor PreviewVideoFrameDecoder {
         guard !Task.isCancelled else { throw CancellationError() }
         guard naturalSize.width > 0, naturalSize.height > 0 else { throw PreviewVideoDecodeError.invalidDimensions }
 
-        let start = CMTime(value: Int64(frame), timescale: Int32(frameRate))
-        let remaining = CMTimeSubtract(duration, start)
+        let trackTimeRange = try await track.load(.timeRange)
+        guard trackTimeRange.duration.isNumeric,
+              CMTimeCompare(trackTimeRange.duration, .zero) > 0 else {
+            throw PreviewVideoDecodeError.invalidDuration
+        }
+        let sourceStartTime = trackTimeRange.start
+        let start = CMTimeAdd(sourceStartTime, CMTime(value: Int64(frame), timescale: Int32(frameRate)))
+        let remaining = CMTimeSubtract(CMTimeRangeGetEnd(trackTimeRange), start)
         guard CMTimeCompare(remaining, .zero) > 0 else { throw PreviewVideoDecodeError.invalidDuration }
 
         let oriented = CGRect(origin: .zero, size: naturalSize).applying(transform).standardized
@@ -324,6 +403,7 @@ actor PreviewVideoFrameDecoder {
                 reader: reader,
                 output: output,
                 preferredTransform: transform,
+                sourceStartTime: sourceStartTime,
                 nextFrame: frame
             )
         }
