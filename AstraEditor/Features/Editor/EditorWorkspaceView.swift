@@ -1730,8 +1730,35 @@ struct EditorWorkspaceView: View {
                 onApply: updateSelectedKeyframes
             )
         } else {
-            EmptyView()
+            VStack(spacing: 9) {
+                Image(systemName: "square.stack.3d.up")
+                    .font(.system(size: 23, weight: .medium))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                Text(selectedAssetID == nil
+                    ? "Select a layer to edit its properties."
+                    : "This panel is unavailable for the selected layer.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .multilineTextAlignment(.center)
+                Button("Close Panel", action: closePropertyPanels)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AstraTheme.accent)
+                    .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(AstraTheme.background)
         }
+    }
+
+    private func closePropertyPanels() {
+        showingEffectsPanel = false
+        showingTransformSettings = false
+        showingShapeSettings = false
+        showingTextSettings = false
+        showingAppearanceSettings = false
+        showingBlendSettings = false
+        showingGraphEditor = false
+        anchorPointCrosshair = nil
     }
 
     @ViewBuilder
