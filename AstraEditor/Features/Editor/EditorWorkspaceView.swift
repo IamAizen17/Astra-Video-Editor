@@ -2631,6 +2631,15 @@ struct EditorWorkspaceView: View {
         store.save(project)
     }
 
+    private func persistTimelineEdit(in compositionID: UUID) {
+        if compositionID == project.rootCompositionID {
+            TimelineGraphEngine.synchronizeRoot(project: &project)
+        } else {
+            TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        }
+        store.save(project)
+    }
+
     private func attachNewMediaToActiveComposition(previousMediaIDs: Set<UUID>) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard compositionID != project.rootCompositionID,
@@ -3078,8 +3087,7 @@ struct EditorWorkspaceView: View {
             project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
         }
 
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
+        persistTimelineEdit(in: compositionID)
         refreshAudioMix()
         refreshCompositionPreview(idle: false)
     }
@@ -3112,16 +3120,8 @@ struct EditorWorkspaceView: View {
             project.compositions[compositionIndex].layers[layerIndex].startFrame = first
             project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
         }
-        let maximumLayerEnd = project.compositions[compositionIndex].layers.map(\.endFrame).max() ?? 1
-        if maximumLayerEnd > project.compositions[compositionIndex].durationFrames {
-            project.compositions[compositionIndex].durationFrames = maximumLayerEnd
-            if compositionID == project.rootCompositionID {
-                project.duration = max(project.duration, TimelineTimebase.seconds(for: maximumLayerEnd, frameRate: project.compositions[compositionIndex].frameRate))
-            }
-        }
         if commit {
-            TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-            store.save(project)
+            persistTimelineEdit(in: compositionID)
             refreshCompositionPreview(idle: false)
         }
     }
@@ -3142,12 +3142,14 @@ struct EditorWorkspaceView: View {
               !TimelineFrameScheduler.lockedLayerIDs(in: composition).contains(sourceLayer.id),
               isAudioLayer(sourceLayer) == isAudioLayer(targetLayer) else { return }
 
-        let visualOrder = composition.layers.filter { !isAudioLayer($0) }
-            .sorted { $0.trackIndex == $1.trackIndex ? $0.id.uuidString < $1.id.uuidString : $0.trackIndex > $1.trackIndex }
-            .map(\.id)
-        let audioOrder = composition.layers.filter(isAudioLayer)
-            .sorted { $0.trackIndex == $1.trackIndex ? $0.id.uuidString < $1.id.uuidString : $0.trackIndex > $1.trackIndex }
-            .map(\.id)
+        let displaySortedLayers = composition.layers.enumerated().sorted {
+            if $0.element.trackIndex != $1.element.trackIndex {
+                return $0.element.trackIndex > $1.element.trackIndex
+            }
+            return $0.offset < $1.offset
+        }.map(\.element)
+        let visualOrder = displaySortedLayers.filter { !isAudioLayer($0) }.map(\.id)
+        let audioOrder = displaySortedLayers.filter(isAudioLayer).map(\.id)
         let displayOrder = visualOrder + audioOrder
         let groupOrder = isAudioLayer(sourceLayer) ? audioOrder : visualOrder
         guard let insertionIndex = TimelineEngine.insertionIndex(
@@ -3165,22 +3167,9 @@ struct EditorWorkspaceView: View {
             toIndex: destinationIndex
         )
         project.compositions[compositionIndex].layers = reordered
-
-        if compositionID == project.rootCompositionID {
-            let clipTrackIndices = Dictionary(
-                uniqueKeysWithValues: reordered.flatMap(\.clips).map { ($0.id, $0.trackIndex) }
-            )
-            project.clips = project.clips.map { clip in
-                var updated = clip
-                updated.trackIndex = clipTrackIndices[clip.id] ?? clip.trackIndex
-                return updated
-            }
-        }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
+        persistTimelineEdit(in: compositionID)
         refreshCompositionPreview(idle: false)
     }
-
 
     private func returnToParentComposition() {
         guard let childID = activeCompositionID,
