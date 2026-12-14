@@ -3845,7 +3845,7 @@ struct EditorWorkspaceView: View {
         guard let layerID = selectedAssetID,
               let compositionIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }) else { return }
         var composition = project.compositions[compositionIndex]
-        let frame = TimelineTimebase.frame(for: currentTime, frameRate: composition.frameRate)
+        let compositionFrame = TimelineTimebase.frame(for: currentTime, frameRate: composition.frameRate)
         let targetLayerIDs: Set<UUID>
         if project.editingSettings.keyframeAllLayers {
             targetLayerIDs = Set(composition.layers
@@ -3857,16 +3857,20 @@ struct EditorWorkspaceView: View {
                 showNotice("Unlock the selected layer before adding keyframes.")
                 return
             }
-            targetLayerIDs = [layerID]
+            targetLayerIDs = [selectedLayer.id]
         }
         guard !targetLayerIDs.isEmpty else {
             showNotice("There are no unlocked layers to keyframe.")
             return
         }
         for index in composition.layers.indices where targetLayerIDs.contains(composition.layers[index].id) {
+            let localFrame = TimelineKeyframeEditing.localFrame(
+                compositionFrame: compositionFrame,
+                layerStartFrame: composition.layers[index].startFrame
+            )
             composition.layers[index] = TimelineEngine.addTransformKeyframes(
                 to: composition.layers[index],
-                at: frame,
+                at: localFrame,
                 interpolation: interpolation
             )
         }
