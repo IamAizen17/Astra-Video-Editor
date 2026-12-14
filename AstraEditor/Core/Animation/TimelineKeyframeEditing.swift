@@ -2,13 +2,15 @@ import Foundation
 
 enum TimelineKeyframeEditing {
     static func compositionFrame(localFrame: Int, layerStartFrame: Int) -> Int {
-        let sum = Int64(localFrame) + Int64(layerStartFrame)
-        return Int(clamping: sum)
+        let (sum, overflow) = localFrame.addingReportingOverflow(layerStartFrame)
+        if !overflow { return sum }
+        return localFrame >= 0 && layerStartFrame >= 0 ? Int.max : Int.min
     }
 
     static func localFrame(compositionFrame: Int, layerStartFrame: Int) -> Int {
-        let difference = Int64(compositionFrame) - Int64(layerStartFrame)
-        return Int(clamping: max(difference, 0))
+        let (difference, overflow) = compositionFrame.subtractingReportingOverflow(layerStartFrame)
+        if overflow { return compositionFrame >= 0 && layerStartFrame < 0 ? Int.max : 0 }
+        return max(difference, 0)
     }
 
     static func canonicalized(
@@ -41,7 +43,7 @@ enum TimelineKeyframeEditing {
         }
 
         let minimumFrame = moving.map(\.frame).min() ?? 0
-        let maximumFrame = moving.map(\.frame).max() ?? 0
+        let maximumFrame = max(moving.map(\.frame).max() ?? 0, 0)
         let lowerBound = -Int64(max(minimumFrame, 0))
         let upperBound = Int64(Int.max) - Int64(maximumFrame)
         let requested = min(max(Int64(requestedDelta), lowerBound), upperBound)
@@ -59,15 +61,16 @@ enum TimelineKeyframeEditing {
         var resolvedDelta = requested
         if !isCollisionFree(resolvedDelta) {
             let direction: Int64 = requested >= 0 ? 1 : -1
+            let searchLimit = Int64(keyframes.count) + 1
             var distance: Int64 = 1
-            while distance <= Int64(Int.max) {
-                let forward = requested + direction * distance
-                if forward >= lowerBound, forward <= upperBound, isCollisionFree(forward) {
+            while distance <= searchLimit {
+                let (forward, forwardOverflow) = requested.addingReportingOverflow(direction * distance)
+                if !forwardOverflow, forward >= lowerBound, forward <= upperBound, isCollisionFree(forward) {
                     resolvedDelta = forward
                     break
                 }
-                let backward = requested - direction * distance
-                if backward >= lowerBound, backward <= upperBound, isCollisionFree(backward) {
+                let (backward, backwardOverflow) = requested.subtractingReportingOverflow(direction * distance)
+                if !backwardOverflow, backward >= lowerBound, backward <= upperBound, isCollisionFree(backward) {
                     resolvedDelta = backward
                     break
                 }
