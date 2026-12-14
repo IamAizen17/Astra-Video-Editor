@@ -291,4 +291,64 @@ final class TimelineKeyframeEditingTests: XCTestCase {
             audioSettings: audio
         )
     }
+
+    func testMovingRovingKeyframeReflowsBetweenItsAnchors() {
+        let first = TimelineKeyframe(
+            frame: 0,
+            property: "position",
+            values: [0, 0],
+            spatialOutTangent: [4, 0],
+            spatialBezierMode: .independent
+        )
+        let roving = TimelineKeyframe(
+            frame: 10,
+            property: "position",
+            values: [5, 0],
+            isRoving: true,
+            spatialInTangent: [-2, 0],
+            spatialOutTangent: [2, 0],
+            spatialBezierMode: .independent
+        )
+        let last = TimelineKeyframe(
+            frame: 20,
+            property: "position",
+            values: [20, 0],
+            spatialInTangent: [-4, 0],
+            spatialBezierMode: .independent
+        )
+
+        let result = TimelineKeyframeEditing.moving([first, roving, last], ids: [first.id], by: 5)
+        let movedAnchor = result.first { $0.id == first.id }
+        let movedRoving = result.first { $0.id == roving.id }
+        let finalAnchor = result.first { $0.id == last.id }
+
+        XCTAssertEqual(movedAnchor?.frame, 5)
+        XCTAssertEqual(movedRoving?.isRoving, true)
+        XCTAssertGreaterThan(movedRoving?.frame ?? 0, movedAnchor?.frame ?? 0)
+        XCTAssertLessThan(movedRoving?.frame ?? 0, finalAnchor?.frame ?? 0)
+    }
+
+    func testTrimStartAndLayerOriginChangeRebaseKeyframesTogether() {
+        let mediaID = UUID()
+        var layer = makeAnimatedLayer(source: .media, sourceMediaID: mediaID, startFrame: 10)
+        let clip = TimelineClip(
+            mediaID: mediaID,
+            trackIndex: 0,
+            startFrame: 10,
+            durationFrames: 90,
+            sourceDurationFrames: 120
+        )
+        layer.clips = [clip]
+        let trimmed = TimelineEngine.trimStart(clip, to: 40)
+
+        XCTAssertNotNil(trimmed)
+        layer.clips = [trimmed!]
+        layer.rebaseKeyframes(from: layer.startFrame, to: trimmed!.startFrame)
+        layer.startFrame = trimmed!.startFrame
+
+        XCTAssertEqual(layer.startFrame, 40)
+        XCTAssertEqual(layer.keyframes.first { $0.property == "opacity" }?.frame, 0)
+        XCTAssertEqual(layer.audioSettings?.volumeKeyframes?.first?.frame, 0)
+        XCTAssertEqual(layer.timeRemapKeyframes?.first?.frame, 0)
+    }
 }
