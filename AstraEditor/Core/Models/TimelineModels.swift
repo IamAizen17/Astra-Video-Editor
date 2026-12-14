@@ -1349,7 +1349,7 @@ struct TimelineComposition: Codable, Identifiable, Equatable {
     }
 
     var contentExtentFrames: Int {
-        max(layers.map(\\.endFrame).max() ?? 0, 1)
+        max(layers.map(\.endFrame).max() ?? 0, 1)
     }
 
     mutating func recalculateDuration() {
@@ -1362,7 +1362,7 @@ struct TimelineComposition: Codable, Identifiable, Equatable {
                 return $0.element.trackIndex < $1.element.trackIndex
             }
             return $0.offset < $1.offset
-        }.map(\\.element)
+        }.map(\.element)
     }
 
     init(from decoder: Decoder) throws {
