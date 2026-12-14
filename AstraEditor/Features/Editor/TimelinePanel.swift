@@ -334,9 +334,13 @@ struct TimelinePanel: View {
                 viewport.seek(to: TimelineTimebase.frame(for: time, frameRate: frameRate))
             }
             .onChange(of: isViewportPanActive) { active in
-                guard !active, let original = viewportPanTransaction.cancel() else { return }
-                viewport = original
-                _ = gestureArbiter.cancel(.viewportPan)
+                guard !active else { return }
+                if let original = viewportPanTransaction.cancel() {
+                    viewport = original
+                    _ = gestureArbiter.cancel(.viewportPan)
+                } else if gestureArbiter.owner == .verticalScroll {
+                    _ = gestureArbiter.cancel(.verticalScroll)
+                }
                 panLastTranslation = 0
             }
             .onChange(of: isRulerScrubActive) { active in
@@ -378,6 +382,7 @@ struct TimelinePanel: View {
                 isSelectionMode = rangeSelectionBaseMode
                 rangeSelectionAnchorIndex = nil
                 rangeSelectionBaseIDs.removeAll()
+                rangeSelectionBasePrimaryID = nil
                 _ = gestureArbiter.cancel(.rangeSelect)
             }
         }
