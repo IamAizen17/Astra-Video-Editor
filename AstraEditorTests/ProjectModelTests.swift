@@ -3530,8 +3530,10 @@ final class RenderQueuePersistenceTests: XCTestCase {
         let secondAsset = MediaAsset(originalName: "Second.mov", relativePath: "", kind: .audio)
         project.media = [firstAsset, secondAsset]
         let firstClip = TimelineClip(mediaID: firstAsset.id, trackIndex: 99, startFrame: 10, sourceStartFrame: 4, durationFrames: 80)
+        var staleProjectClip = firstClip
+        staleProjectClip.startFrame = 0
         let secondClip = TimelineClip(mediaID: secondAsset.id, trackIndex: 7, startFrame: 30, sourceStartFrame: 12, durationFrames: 60)
-        project.clips = [firstClip, secondClip]
+        project.clips = [staleProjectClip, secondClip]
         let shape = TimelineLayer(name: "Existing Shape", trackIndex: 0, source: .shape)
         var firstLayer = TimelineLayer(name: "First", trackIndex: 5, source: .media, sourceMediaID: firstAsset.id, clips: [firstClip])
         firstLayer.transform.positionX = 42
@@ -3548,6 +3550,8 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(firstMediaLayer.clips.map(\.id), [firstClip.id])
         XCTAssertEqual(secondMediaLayer.clips.map(\.id), [secondClip.id])
         XCTAssertEqual(project.clips.map(\.id), [firstClip.id, secondClip.id])
+        XCTAssertEqual(project.clips.map(\.startFrame), [10, 30])
+        XCTAssertEqual(project.clips.map(\.sourceStartFrame), [4, 12])
         XCTAssertEqual(project.clips.map(\.trackIndex), [5, -1])
         XCTAssertEqual(Set(root.layers.map(\.trackIndex)).count, root.layers.count)
     }
@@ -3696,6 +3700,8 @@ final class RenderQueuePersistenceTests: XCTestCase {
 
         XCTAssertEqual(migrated.timelineSchemaVersion, 0)
         XCTAssertEqual(migrated.compositions[0].userDurationFrames, migrated.compositions[0].durationFrames)
+        let legacyRoundTrip = try JSONDecoder().decode(EditorProject.self, from: JSONEncoder().encode(migrated))
+        XCTAssertEqual(legacyRoundTrip.timelineSchemaVersion, 0)
         let clips = TimelineEngine.ensureClips(
             media: migrated.media,
             existing: migrated.clips,
@@ -3799,6 +3805,53 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertFalse(project.compositions[0].layers.contains(where: { $0.sourceMediaID == asset.id }))
         XCTAssertEqual(project.compositions[0].durationFrames, 60)
         XCTAssertEqual(project.compositions[0].revision, 1)
+    }
+
+
+    func testBatchLayerDeletionInvalidatesNestedCompositionAndAncestorsOnce() throws {
+        var project = EditorProject.make(name: "Batch Nested Delete")
+        project.duration = 1
+        var root = try XCTUnwrap(project.compositions.first)
+        root.userDurationFrames = 30
+        let nestedID = UUID()
+        let first = TimelineLayer(name: "First", trackIndex: 0, source: .shape, durationFrames: 120)
+        let second = TimelineLayer(name: "Second", trackIndex: 1, source: .shape, durationFrames: 120)
+        let nested = TimelineComposition(
+            id: nestedID,
+            name: "Nested",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 120,
+            layers: [first, second]
+        )
+        let parent = TimelineLayer(
+            name: "Nested Layer",
+            trackIndex: 0,
+            source: .precomposition,
+            precompositionID: nestedID,
+            startFrame: 40,
+            durationFrames: 120
+        )
+        root.layers = [parent]
+        root.recalculateDuration()
+        project.compositions = [root, nested]
+
+        TimelineGraphEngine.removeTimelineLayers(
+            [first.id, second.id],
+            from: &project,
+            compositionID: nestedID
+        )
+
+        let updatedRoot = try XCTUnwrap(project.compositions.first(where: { $0.id == root.id }))
+        let updatedNested = try XCTUnwrap(project.compositions.first(where: { $0.id == nestedID }))
+        XCTAssertTrue(updatedNested.layers.isEmpty)
+        XCTAssertEqual(updatedNested.durationFrames, 1)
+        XCTAssertEqual(updatedRoot.layers.first?.durationFrames, 1)
+        XCTAssertEqual(updatedRoot.layers.first?.startFrame, 40)
+        XCTAssertEqual(updatedRoot.durationFrames, 41)
+        XCTAssertEqual(updatedNested.revision, 1)
+        XCTAssertEqual(updatedRoot.revision, 1)
     }
 
 }
