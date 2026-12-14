@@ -69,6 +69,18 @@ struct TimelineCoordinateSpace: Equatable {
         CGFloat(transform.x(forTime: seconds))
     }
 
+    func compositionFrame(forLocalFrame localFrame: Int, layerStartFrame: Int) -> Int {
+        TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layerStartFrame)
+    }
+
+    func localFrame(forCompositionFrame compositionFrame: Int, layerStartFrame: Int) -> Int {
+        TimelineKeyframeEditing.localFrame(compositionFrame: compositionFrame, layerStartFrame: layerStartFrame)
+    }
+
+    func x(forLocalFrame localFrame: Int, layerStartFrame: Int, frameRate: Int) -> CGFloat {
+        x(forFrame: compositionFrame(forLocalFrame: localFrame, layerStartFrame: layerStartFrame), frameRate: frameRate)
+    }
+
     func x(forFrame frame: Int, frameRate: Int) -> CGFloat {
         x(forSeconds: TimelineTimebase.seconds(for: frame, frameRate: frameRate))
     }
@@ -1064,7 +1076,7 @@ struct TimelinePanel: View {
 
                 ForEach(rowKeyframes) { keyframe in
                     Button {
-                        onSeek(TimelineTimebase.seconds(for: keyframe.frame + (layerStartFrames[asset.id] ?? 0), frameRate: fps))
+                        onSeek(TimelineTimebase.seconds(for: layout.compositionFrame(forLocalFrame: keyframe.frame, layerStartFrame: layerStartFrames[asset.id] ?? 0), frameRate: fps))
                     } label: {
                         Image(systemName: "diamond.fill")
                             .font(.system(size: 8, weight: .bold))
@@ -1073,7 +1085,7 @@ struct TimelinePanel: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .offset(x: layout.centeredX(forFrame: keyframe.frame + (layerStartFrames[asset.id] ?? 0), frameRate: fps, itemWidth: 14), y: 0)
+                    .offset(x: layout.centeredX(forFrame: layout.compositionFrame(forLocalFrame: keyframe.frame, layerStartFrame: layerStartFrames[asset.id] ?? 0), frameRate: fps, itemWidth: 14), y: 0)
                     .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
                 }
             }
@@ -1276,7 +1288,7 @@ struct TimelinePanel: View {
         if clipSnappingEnabled {
             candidates += layerKeyframes.map { layerID, frames in
                 let layerStart = layerStartFrames[layerID] ?? 0
-                return frames.map { TimelineEngine.destinationFrame(startFrame: layerStart, offset: $0.frame) }
+                return frames.map { TimelineKeyframeEditing.compositionFrame(localFrame: $0.frame, layerStartFrame: layerStart) }
             }.flatMap { $0 }
         }
         if magneticTimelineEnabled {
@@ -1335,7 +1347,7 @@ struct TimelinePanel: View {
                 Rectangle().fill(AstraTheme.accent.opacity(0.22)).frame(height: 1)
                 ForEach(keyframes) { keyframe in
                     Button {
-                        onSeek(TimelineTimebase.seconds(for: keyframe.frame + (selectedAssetID.flatMap { layerStartFrames[$0] } ?? 0), frameRate: frameRate))
+                        onSeek(TimelineTimebase.seconds(for: layout.compositionFrame(forLocalFrame: keyframe.frame, layerStartFrame: selectedAssetID.flatMap { layerStartFrames[$0] } ?? 0), frameRate: frameRate))
                     } label: {
                         Image(systemName: "diamond.fill")
                             .font(.system(size: 8, weight: .bold))
@@ -1344,7 +1356,7 @@ struct TimelinePanel: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .offset(x: layout.centeredX(forFrame: keyframe.frame + (selectedAssetID.flatMap { layerStartFrames[$0] } ?? 0), frameRate: frameRate, itemWidth: 14))
+                    .offset(x: layout.centeredX(forFrame: layout.compositionFrame(forLocalFrame: keyframe.frame, layerStartFrame: selectedAssetID.flatMap { layerStartFrames[$0] } ?? 0), frameRate: frameRate, itemWidth: 14))
                     .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
                 }
             }
