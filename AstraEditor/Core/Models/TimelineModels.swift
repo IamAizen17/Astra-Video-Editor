@@ -1368,7 +1368,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
                 return displayKeyframe
             }
         }
-        return (
+        return TimelineKeyframeEditing.canonicalized(
             keyframes
                 + builtInEffectKeyframes
                 + packageEffectKeyframes
@@ -1376,14 +1376,11 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
                 + audioKeyframes
                 + animatorKeyframes
                 + shapeKeyframes
-        ).sorted {
-            if $0.frame != $1.frame { return $0.frame < $1.frame }
-            if $0.property != $1.property { return $0.property < $1.property }
-            return $0.id.uuidString < $1.id.uuidString
-        }
+        )
     }
 
-    mutating func applyDisplayKeyframes(_ displayKeyframes: [TimelineKeyframe]) {
+    mutating func applyDisplayKeyframes(_ inputKeyframes: [TimelineKeyframe]) {
+        let displayKeyframes = TimelineKeyframeEditing.canonicalized(inputKeyframes)
         var base: [TimelineKeyframe] = []
         var remap: [TimelineKeyframe] = []
         var audio: [TimelineKeyframe] = []
@@ -1480,17 +1477,16 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         func rebase(_ values: [TimelineKeyframe]?) -> [TimelineKeyframe]? {
             guard let values, !values.isEmpty else { return values }
             if localFrameDelta > 0 {
-                return values.map { keyframe in
+                let shifted = values.map { keyframe in
                     var updated = keyframe
                     updated.frame = TimelineEngine.destinationFrame(startFrame: keyframe.frame, offset: localFrameDelta)
                     return updated
-                }.sorted {
-                    if $0.frame != $1.frame { return $0.frame < $1.frame }
-                    if $0.property != $1.property { return $0.property < $1.property }
-                    return $0.id.uuidString < $1.id.uuidString
                 }
+                return TimelineKeyframeEditing.canonicalized(shifted)
             }
-            return TimelineGraphEngine.rebasedKeyframes(values, after: -localFrameDelta)
+            return TimelineKeyframeEditing.canonicalized(
+                TimelineGraphEngine.rebasedKeyframes(values, after: -localFrameDelta)
+            )
         }
 
         keyframes = rebase(keyframes) ?? []
