@@ -3058,7 +3058,6 @@ enum TimelineGraphEngine {
             startFrame: atFrame
         )
         root.layers.append(layer)
-        root.revision += 1
         project.compositions[rootIndex] = root
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return layer.id
@@ -3085,7 +3084,6 @@ enum TimelineGraphEngine {
             durationFrames: max(composition.durationFrames - max(atFrame, 0), 1)
         )
         composition.layers.append(layer)
-        composition.revision += 1
         project.compositions[index] = composition
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return layer.id
@@ -3122,7 +3120,6 @@ enum TimelineGraphEngine {
             if $0.trackIndex != $1.trackIndex { return $0.trackIndex < $1.trackIndex }
             return $0.id.uuidString < $1.id.uuidString
         }
-        composition.revision += 1
         project.compositions[index] = composition
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return group.id
@@ -3155,7 +3152,6 @@ enum TimelineGraphEngine {
         for layerIndex in composition.layers.indices where childLayerIDs.contains(composition.layers[layerIndex].id) {
             composition.layers[layerIndex].parentLayerID = parentLayerID
         }
-        composition.revision += 1
         project.compositions[index] = composition
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return true
@@ -3171,7 +3167,6 @@ enum TimelineGraphEngine {
         for layerIndex in project.compositions[index].layers.indices where layerIDs.contains(project.compositions[index].layers[layerIndex].id) {
             project.compositions[index].layers[layerIndex].parentLayerID = nil
         }
-        project.compositions[index].revision += 1
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
     }
 
@@ -3188,7 +3183,6 @@ enum TimelineGraphEngine {
         let shape = TimelineShape(kind: .path, width: Double(composition.width), height: Double(composition.height), fillHex: "#57E99A", strokeHex: "#FFFFFF", strokeWidth: 5, points: points)
         let layer = TimelineLayer(name: name, trackIndex: nextAvailableTrackIndex(occupied: Set(composition.layers.map(\.trackIndex))), source: .shape, shape: shape, startFrame: max(atFrame, 0), durationFrames: max(composition.durationFrames - max(atFrame, 0), 1))
         composition.layers.append(layer)
-        composition.revision += 1
         project.compositions[index] = composition
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return layer.id
@@ -3208,10 +3202,14 @@ enum TimelineGraphEngine {
             durationFrames: max(root.durationFrames - max(atFrame, 0), 1)
         )
         root.layers.append(layer)
-        root.revision += 1
         project.compositions[rootIndex] = root
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return layer.id
+    }
+
+    static func recalculateCompositionDuration(project: inout EditorProject, compositionID: UUID) {
+        guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
+        project.compositions[index].recalculateDuration()
     }
 
     static func invalidate(_ composition: inout TimelineComposition) {
