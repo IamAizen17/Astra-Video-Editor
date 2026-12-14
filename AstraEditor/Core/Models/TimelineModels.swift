@@ -1654,6 +1654,12 @@ enum TimelineEngine {
         let boundedFrame = min(frame, nextBoundary)
         let (newDuration, overflow) = boundedFrame.subtractingReportingOverflow(max(clip.startFrame, 0))
         guard !overflow, newDuration > 0 else { return nil }
+        if newDuration > clip.durationFrames,
+           clip.sourceDurationFrames == nil,
+           !clip.reversesPlayback,
+           !clip.holdsSourceFrame {
+            return nil
+        }
 
         let boundedDuration = min(newDuration, clip.maximumSourceBoundedDurationFrames)
         guard boundedDuration > 0 else { return nil }
