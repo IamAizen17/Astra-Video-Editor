@@ -3683,6 +3683,7 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(nested.layers.first(where: { $0.id == secondChild.id })?.parentLayerID, parent.id)
         let replacement = try XCTUnwrap(reopened.compositions.first(where: { $0.id == reopened.rootCompositionID })?.layers.first(where: { $0.precompositionID == nestedID }))
         XCTAssertEqual(replacement.source, .precomposition)
+        XCTAssertEqual(replacement.followsPrecompositionDuration, true)
     }
 
     func testLegacyProjectMigrationReconstructsRootClipsOnceAndPersistsVersion() throws {
@@ -3757,6 +3758,7 @@ final class RenderQueuePersistenceTests: XCTestCase {
             trackIndex: 1,
             source: .precomposition,
             precompositionID: shrinkingChildID,
+            followsPrecompositionDuration: true,
             startFrame: 50,
             durationFrames: 120
         )
@@ -3765,6 +3767,7 @@ final class RenderQueuePersistenceTests: XCTestCase {
             trackIndex: 0,
             source: .precomposition,
             precompositionID: trimmedChildID,
+            followsPrecompositionDuration: false,
             startFrame: 200,
             durationFrames: 40
         )
@@ -3839,6 +3842,7 @@ final class RenderQueuePersistenceTests: XCTestCase {
             trackIndex: 0,
             source: .precomposition,
             precompositionID: nestedID,
+            followsPrecompositionDuration: true,
             startFrame: 40,
             durationFrames: 120
         )
