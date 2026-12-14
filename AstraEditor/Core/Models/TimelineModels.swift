@@ -2900,7 +2900,7 @@ enum TimelineGraphEngine {
             }
             return layer
         }
-        let externalParentIDs = Set(nestedLayers.compactMap(\\.parentLayerID).filter { !nestedLayerIDs.contains($0) })
+        let externalParentIDs = Set(nestedLayers.compactMap(\.parentLayerID).filter { !nestedLayerIDs.contains($0) })
         let inheritedParentID = externalParentIDs.count == 1 ? externalParentIDs.first : nil
         let nested = TimelineComposition(
             name: name,
@@ -3005,7 +3005,16 @@ enum TimelineGraphEngine {
             mediaLayers.append(layer)
         }
 
-        root.layers = TimelineComposition.stableTrackOrder(mediaLayers + nonMediaLayers)
+        var unplacedMediaLayers = mediaLayers
+        let retainedOrder = root.layers.compactMap { original -> TimelineLayer? in
+            guard original.source == .media else { return original }
+            guard let mediaID = original.sourceMediaID,
+                  let index = unplacedMediaLayers.firstIndex(where: { $0.sourceMediaID == mediaID }) else {
+                return nil
+            }
+            return unplacedMediaLayers.remove(at: index)
+        }
+        root.layers = TimelineComposition.stableTrackOrder(retainedOrder + unplacedMediaLayers)
         project.clips = synchronizedClips
         root.width = project.width
         root.height = project.height
@@ -3039,7 +3048,7 @@ enum TimelineGraphEngine {
         ) else { return nil }
         project.compositions[rootIndex] = parent
         project.compositions.append(nested)
-        let nestedMediaIDs = Set(nested.layers.compactMap(\\.sourceMediaID))
+        let nestedMediaIDs = Set(nested.layers.compactMap(\.sourceMediaID))
         project.clips.removeAll { nestedMediaIDs.contains($0.mediaID) }
         invalidateCompositionAndAncestors(project: &project, compositionID: nested.id)
         return nested.id
