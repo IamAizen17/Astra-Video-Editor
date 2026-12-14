@@ -266,7 +266,7 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [x] Update app-facing copy, settings labels, repository links, docs and CI artifact/workflow names.
 - [x] Remove unshipped Aether project-package compatibility, old AES-GCM password import, unwrapped-manifest migration and non-preview Aether preference migration. Keep preview preference migration plus renderer/effect/timeline compatibility required by current preview, rendering and export pipelines.
 - [x] Keep the existing AppIcon asset catalog unchanged; do not add the supplied new icon yet.
-- [ ] Run XcodeGen validation, iOS simulator build and unit tests on GitHub Actions; inspect failures and fix regressions.
+- [x] Run XcodeGen validation, iOS simulator build and unit tests on GitHub Actions; inspect failures and fix regressions. Verified on 2026-12-13 at `94669e790b9f688493b1381f3333267aeadc69da`: both validation and iOS Simulator jobs passed; 318 XCTest cases passed with 0 failures.
 
 
 ## Preview-Patch work (2026-12-07)
