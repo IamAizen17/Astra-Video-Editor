@@ -3934,5 +3934,56 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(root.revision, 1)
     }
 
+
+    @MainActor
+    func testMergingProjectRemapsDuplicateLayerIDsPerComposition() throws {
+        let rootDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraMergeLayerIDs-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: rootDirectory) }
+        let store = ProjectStore(repository: ProjectRepository(rootDirectory: rootDirectory))
+        let target = EditorProject.make(name: "Merge Target")
+        var source = EditorProject.make(name: "Merge Source")
+        let nestedID = UUID()
+        let sharedLegacyLayerID = UUID()
+        let rootGroup = TimelineLayer(id: sharedLegacyLayerID, name: "Root Group", trackIndex: 2, source: .group)
+        let rootChild = TimelineLayer(name: "Root Child", trackIndex: 1, source: .shape, parentLayerID: sharedLegacyLayerID)
+        let nestedGroup = TimelineLayer(id: sharedLegacyLayerID, name: "Nested Group", trackIndex: 2, source: .group)
+        let nestedChild = TimelineLayer(name: "Nested Child", trackIndex: 1, source: .shape, parentLayerID: sharedLegacyLayerID)
+        let nestedComposition = TimelineComposition(
+            id: nestedID,
+            name: "Source Nested",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 90,
+            layers: [nestedGroup, nestedChild]
+        )
+        let nestedReference = TimelineLayer(
+            name: "Nested Reference",
+            trackIndex: 0,
+            source: .precomposition,
+            precompositionID: nestedID,
+            followsPrecompositionDuration: true,
+            durationFrames: 90
+        )
+        source.compositions[0].layers = [rootGroup, rootChild, nestedReference]
+        source.compositions.append(nestedComposition)
+
+        let merged = store.mergeProject(source, into: target, includeMedia: false)
+        let mergedRoot = try XCTUnwrap(merged.compositions.first(where: { $0.id == merged.rootCompositionID }))
+        let importedRootLayer = try XCTUnwrap(mergedRoot.layers.first(where: { $0.precompositionID != nil }))
+        let importedRootComposition = try XCTUnwrap(merged.compositions.first(where: { $0.id == importedRootLayer.precompositionID }))
+        let importedNestedReference = try XCTUnwrap(importedRootComposition.layers.first(where: { $0.precompositionID != nil }))
+        let importedNested = try XCTUnwrap(merged.compositions.first(where: { $0.id == importedNestedReference.precompositionID }))
+        let rootGroupID = try XCTUnwrap(importedRootComposition.layers.first(where: { $0.name == "Root Group" })?.id)
+        let nestedGroupID = try XCTUnwrap(importedNested.layers.first(where: { $0.name == "Nested Group" })?.id)
+
+        XCTAssertNotEqual(rootGroupID, nestedGroupID)
+        XCTAssertEqual(importedRootComposition.layers.first(where: { $0.name == "Root Child" })?.parentLayerID, rootGroupID)
+        XCTAssertEqual(importedNested.layers.first(where: { $0.name == "Nested Child" })?.parentLayerID, nestedGroupID)
+        let allLayerIDs = merged.compositions.flatMap(\.layers).map(\.id)
+        XCTAssertEqual(allLayerIDs.count, Set(allLayerIDs).count)
+    }
+
 }
 
