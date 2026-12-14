@@ -800,13 +800,11 @@ struct TimelinePanel: View {
                         let target: Int
                         switch edge {
                         case .leading:
-                            let proposedFrame = TimelineEngine.destinationFrame(startFrame: clip.startFrame, offset: delta)
-                            let proposed = snappedFrame(proposedFrame, excluding: clip.id, frameRate: frameRate)
+                            let proposed = snappedFrame(clip.startFrame + delta, excluding: clip.id, frameRate: frameRate)
                             target = min(max(proposed, 0), max(clip.endFrame - 1, 0))
                         case .trailing:
-                            let proposedFrame = TimelineEngine.destinationFrame(startFrame: clip.endFrame, offset: delta)
-                            let proposed = snappedFrame(proposedFrame, excluding: clip.id, frameRate: frameRate)
-                            target = max(TimelineEngine.destinationFrame(startFrame: clip.startFrame, offset: 1), proposed)
+                            let proposed = snappedFrame(clip.endFrame + delta, excluding: clip.id, frameRate: frameRate)
+                            target = max(clip.startFrame + 1, proposed)
                         }
                         onTrimClip(clip.id, edge, target)
                         draggingTrimClipID = nil

@@ -81,6 +81,45 @@ final class TimelineClipEditingTests: XCTestCase {
         XCTAssertEqual(right.endFrame, clip.endFrame)
     }
 
+    func testFractionalSourcePhaseSurvivesSplitTrimAndPersistence() throws {
+        let clip = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 10,
+            durationFrames: 8,
+            playbackRate: 0.5,
+            sourceDurationFrames: 100
+        )
+
+        let (left, right) = try XCTUnwrap(TimelineEngine.split(clip, at: 11))
+        for offset in 0..<right.durationFrames {
+            XCTAssertEqual(
+                right.sourceFrame(atDestinationOffset: offset),
+                clip.sourceFrame(atDestinationOffset: offset + 1),
+                "Split mapping diverged at right-segment offset \(offset)"
+            )
+        }
+
+        let leadingTrim = try XCTUnwrap(TimelineEngine.trimStart(clip, to: 9))
+        for offset in 0..<leadingTrim.durationFrames {
+            XCTAssertEqual(
+                leadingTrim.sourceFrame(atDestinationOffset: offset),
+                clip.sourceFrame(atSignedDestinationOffset: offset - 1),
+                "Leading-trim mapping diverged at offset \(offset)"
+            )
+        }
+
+        let encoded = try JSONEncoder().encode(right)
+        let decoded = try JSONDecoder().decode(TimelineClip.self, from: encoded)
+        XCTAssertEqual(decoded.sourceFramePhase, right.sourceFramePhase, accuracy: 0.000001)
+        for offset in 0..<decoded.durationFrames {
+            XCTAssertEqual(decoded.sourceFrame(atDestinationOffset: offset), right.sourceFrame(atDestinationOffset: offset))
+        }
+
+        XCTAssertEqual(left.endFrame, right.startFrame)
+    }
+
     func testTrimRespectsAdjacentClipBoundariesUnlessOverlapIsExplicit() throws {
         let first = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 0, sourceStartFrame: 0, durationFrames: 10, sourceDurationFrames: 100)
         let second = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 20, durationFrames: 10, sourceDurationFrames: 100)
