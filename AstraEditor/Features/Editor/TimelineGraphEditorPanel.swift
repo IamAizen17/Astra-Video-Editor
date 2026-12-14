@@ -1773,7 +1773,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private func safeRoundedFrame(_ value: Double) -> Int {
-        guard value.isFinite else { return value.sign == .minus ? 0 : Int.max }
+        guard value.isFinite else { return value == .infinity ? Int.max : 0 }
         let rounded = value.rounded()
         if rounded >= Double(Int.max) { return Int.max }
         if rounded <= 0 { return 0 }
