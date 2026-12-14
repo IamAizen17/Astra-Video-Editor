@@ -3002,7 +3002,6 @@ enum TimelineGraphEngine {
         let existingLayerIndex = project.compositions[compositionIndex].layers.firstIndex {
             $0.source == .media && $0.sourceMediaID == asset.id
         }
-        let occupiedLayerIDs = Set(project.compositions.flatMap(\.layers).map(\.id))
         let occupiedTracks = Set(project.compositions[compositionIndex].layers.map(\.trackIndex))
         let trackIndex: Int
         if let existingLayerIndex {
@@ -3025,7 +3024,7 @@ enum TimelineGraphEngine {
             project.compositions[compositionIndex].layers[existingLayerIndex] = layer
         } else {
             let layer = TimelineLayer(
-                id: occupiedLayerIDs.contains(asset.id) ? UUID() : asset.id,
+                id: asset.id,
                 name: asset.originalName,
                 trackIndex: trackIndex,
                 source: .media,
@@ -3059,7 +3058,6 @@ enum TimelineGraphEngine {
             .flatMap { $0.layers.compactMap(\.sourceMediaID) })
         let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
         let existingMediaLayers = root.layers.filter { $0.source == .media }
-        let occupiedLayerIDs = Set(project.compositions.flatMap(\.layers).map(\.id))
         let existingLayerTracks = Set(root.layers.map(\.trackIndex))
         var occupiedTracks = existingLayerTracks.union(project.clips.map(\.trackIndex))
         var usedMediaTracks = Set<Int>()
@@ -3105,7 +3103,7 @@ enum TimelineGraphEngine {
             let first = normalizedClips.map(\.startFrame).min() ?? 0
             let last = normalizedClips.map(\.endFrame).max() ?? max(root.durationFrames, 1)
             var layer = existingLayer ?? TimelineLayer(
-                id: occupiedLayerIDs.contains(asset.id) ? UUID() : asset.id,
+                id: asset.id,
                 name: asset.originalName,
                 trackIndex: trackIndex,
                 source: .media,
