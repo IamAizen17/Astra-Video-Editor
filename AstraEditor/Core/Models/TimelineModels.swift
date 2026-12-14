@@ -2857,7 +2857,15 @@ enum TimelineGraphEngine {
         matteMode: TimelineMatteMode? = nil,
         excludeTopLayer: Bool = false
     ) -> TimelineComposition? {
-        let selected = parent.layers.filter { selectedLayerIDs.contains($0.id) }.sorted { $0.trackIndex > $1.trackIndex }
+        let selected = parent.layers.enumerated()
+            .filter { selectedLayerIDs.contains($0.element.id) }
+            .sorted {
+                if $0.element.trackIndex != $1.element.trackIndex {
+                    return $0.element.trackIndex > $1.element.trackIndex
+                }
+                return $0.offset < $1.offset
+            }
+            .map(\.element)
         guard selected.count >= 2 else { return nil }
 
         let nestedLayers: [TimelineLayer]
@@ -2919,8 +2927,7 @@ enum TimelineGraphEngine {
             replacement.trackIndex = first.trackIndex
         }
         parent.layers.append(replacement)
-        parent.layers.sort { $0.trackIndex < $1.trackIndex }
-        parent.revision += 1
+        parent.layers = TimelineComposition.stableTrackOrder(parent.layers)
         return nested
     }
 
@@ -2938,8 +2945,8 @@ enum TimelineGraphEngine {
         let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
         let existingMediaLayers = root.layers.filter { $0.source == .media }
         let nonMediaLayers = root.layers.filter { $0.source != .media }
-        var occupiedTracks = Set(root.layers.map(\.trackIndex))
-            .union(project.clips.map(\.trackIndex))
+        let existingLayerTracks = Set(root.layers.map(\.trackIndex))
+        var occupiedTracks = existingLayerTracks.union(project.clips.map(\.trackIndex))
         var usedMediaTracks = Set<Int>()
         var mediaLayers: [TimelineLayer] = []
         var synchronizedClips: [TimelineClip] = []
@@ -2952,7 +2959,7 @@ enum TimelineGraphEngine {
             if let existingLayer {
                 trackIndex = existingLayer.trackIndex
             } else if let candidate = sourceClips.first?.trackIndex,
-                      !occupiedTracks.subtracting(Set(existingMediaLayers.map(\.trackIndex))).contains(candidate),
+                      !existingLayerTracks.contains(candidate),
                       !usedMediaTracks.contains(candidate) {
                 trackIndex = candidate
             } else {
@@ -3040,7 +3047,7 @@ enum TimelineGraphEngine {
         let targetID = compositionID ?? project.rootCompositionID
         guard let rootIndex = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
         var root = project.compositions[rootIndex]
-        let nextTrack = (root.layers.map(\.trackIndex).max() ?? -1) + 1
+        let nextTrack = nextAvailableTrackIndex(occupied: Set(root.layers.map(\.trackIndex)))
         let layer = makeShapeLayer(
             name: name,
             kind: kind,
@@ -3072,7 +3079,7 @@ enum TimelineGraphEngine {
         var composition = project.compositions[index]
         let layer = TimelineLayer(
             name: name,
-            trackIndex: (composition.layers.map(\.trackIndex).max() ?? -1) + 1,
+            trackIndex: nextAvailableTrackIndex(occupied: Set(composition.layers.map(\.trackIndex))),
             source: source,
             startFrame: max(atFrame, 0),
             durationFrames: max(composition.durationFrames - max(atFrame, 0), 1)
@@ -3099,7 +3106,7 @@ enum TimelineGraphEngine {
         guard selected.count >= 2 else { return nil }
         let start = selected.map(\.startFrame).min() ?? 0
         let end = selected.map(\.endFrame).max() ?? start + 1
-        let groupTrackIndex = (composition.layers.map(\.trackIndex).max() ?? -1) + 1
+        let groupTrackIndex = nextAvailableTrackIndex(occupied: Set(composition.layers.map(\.trackIndex)))
         let group = TimelineLayer(
             name: name,
             trackIndex: groupTrackIndex,
@@ -3179,7 +3186,7 @@ enum TimelineGraphEngine {
         guard let index = project.compositions.firstIndex(where: { $0.id == targetID }), points.count >= 2 else { return nil }
         var composition = project.compositions[index]
         let shape = TimelineShape(kind: .path, width: Double(composition.width), height: Double(composition.height), fillHex: "#57E99A", strokeHex: "#FFFFFF", strokeWidth: 5, points: points)
-        let layer = TimelineLayer(name: name, trackIndex: (composition.layers.map(\.trackIndex).max() ?? -1) + 1, source: .shape, shape: shape, startFrame: max(atFrame, 0), durationFrames: max(composition.durationFrames - max(atFrame, 0), 1))
+        let layer = TimelineLayer(name: name, trackIndex: nextAvailableTrackIndex(occupied: Set(composition.layers.map(\.trackIndex))), source: .shape, shape: shape, startFrame: max(atFrame, 0), durationFrames: max(composition.durationFrames - max(atFrame, 0), 1))
         composition.layers.append(layer)
         composition.revision += 1
         project.compositions[index] = composition
@@ -3191,7 +3198,7 @@ enum TimelineGraphEngine {
         let targetID = compositionID ?? project.rootCompositionID
         guard let rootIndex = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
         var root = project.compositions[rootIndex]
-        let nextTrack = (root.layers.map(\.trackIndex).max() ?? -1) + 1
+        let nextTrack = nextAvailableTrackIndex(occupied: Set(root.layers.map(\.trackIndex)))
         let layer = TimelineLayer(
             name: text.isEmpty ? "Text" : text,
             trackIndex: nextTrack,
