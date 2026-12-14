@@ -47,6 +47,7 @@ struct TimelineGraphEditorPanel: View {
     @State private var selectedKeyframeIDs: Set<UUID> = []
     @State private var gestureArbiter = TimelineGestureArbiter()
     @State private var keyframeGestureSnapshot: [TimelineKeyframe]?
+    @State private var viewportGestureSnapshot: TimelineViewportModel?
     @State private var selectedKeyframeIDBeforeDrag: UUID?
     @State private var selectedKeyframeIDsBeforeDrag: Set<UUID> = []
     @GestureState private var isKeyframeGestureActive = false
@@ -1014,6 +1015,7 @@ struct TimelineGraphEditorPanel: View {
         if gestureArbiter.owner == nil {
             guard gestureArbiter.begin(.keyframeMove) else { return false }
             keyframeGestureSnapshot = keyframes
+            viewportGestureSnapshot = viewport
             selectedKeyframeIDBeforeDrag = selectedKeyframeID
             selectedKeyframeIDsBeforeDrag = selectedKeyframeIDs
         }
@@ -1025,6 +1027,7 @@ struct TimelineGraphEditorPanel: View {
         keyframeDragAnchorID = nil
         if gestureArbiter.commit(.keyframeMove) {
             keyframeGestureSnapshot = nil
+            viewportGestureSnapshot = nil
             selectedKeyframeIDBeforeDrag = nil
             selectedKeyframeIDsBeforeDrag.removeAll()
         }
@@ -1035,11 +1038,15 @@ struct TimelineGraphEditorPanel: View {
             keyframes = snapshot
             onPreviewChange(snapshot)
         }
+        if let viewportSnapshot = viewportGestureSnapshot {
+            viewport = viewportSnapshot
+        }
         selectedKeyframeID = selectedKeyframeIDBeforeDrag
         selectedKeyframeIDs = selectedKeyframeIDsBeforeDrag
         keyframeDragBaselines.removeAll()
         keyframeDragAnchorID = nil
         keyframeGestureSnapshot = nil
+        viewportGestureSnapshot = nil
         selectedKeyframeIDBeforeDrag = nil
         selectedKeyframeIDsBeforeDrag.removeAll()
         _ = gestureArbiter.cancel(.keyframeMove)
@@ -1500,7 +1507,7 @@ struct TimelineGraphEditorPanel: View {
         let points = propertyKeyframes
         guard points.count > 1 else { return nil }
         let playheadIndex = (0..<(points.count - 1)).first {
-            currentGraphFrame > points[$0].frame && currentFrame < points[$0 + 1].frame
+            currentGraphFrame > points[$0].frame && currentGraphFrame < points[$0 + 1].frame
         }
         let selectedIndex = points.firstIndex(where: { $0.id == selectedKeyframeID })
         let selectedSegmentIndex = selectedIndex.map { $0 < points.count - 1 ? $0 : $0 - 1 }
