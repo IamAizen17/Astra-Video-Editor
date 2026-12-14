@@ -1379,3 +1379,5 @@ The prior incremental timeline UI is now a foundation only. Rebuild around a sin
 - [ ] Complete shared viewport integration across ruler, clip lanes, keyframe lanes, cache strip and Graph Editor; the new viewport model and timeline panel wiring are an in-progress foundation, not a completed P1 phase.
 - [ ] Verify anchor-preserving pinch zoom, follow modes, programmatic seek, frame/timecode navigation, fit-composition/selection, edge auto-scroll and responsive geometry with Simulator tests and interaction coverage.
 - [ ] Run the full iOS Simulator build/test workflow and resolve all failures before checking off P1 acceptance items.
+- [ ] Viewport foundation pushed in commit `9e3441d7e0338ac903773577aa06d9228024e692`; project-spec validation passed, but the iOS Simulator build/test job is still queued, so compile and regression status are not yet verified.
+- [ ] iOS 17+ pinch zoom uses the gesture anchor; iOS 16 fallback currently zooms around the lane center and still needs an anchored implementation before this requirement can be marked complete.
