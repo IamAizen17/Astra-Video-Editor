@@ -560,11 +560,11 @@ struct EditorWorkspaceView: View {
         workspaceSheetGroupOne
         .sheet(isPresented: $showingAudioSettings) {
             AudioLayerSettingsPanel(
-            settings: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.audioSettings ?? TimelineAudioSettings(),
+            settings: selectedTimelineLayer?.audioSettings ?? TimelineAudioSettings(),
             frameRate: activeComposition?.frameRate ?? project.frameRate,
-            currentFrame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0),
+            currentFrame: max(currentFrame - (selectedTimelineLayer?.startFrame ?? 0), 0),
             onSeekFrame: { localFrame in
-                let layerStart = activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0
+                let layerStart = selectedTimelineLayer?.startFrame ?? 0
                 let fps = activeComposition?.frameRate ?? project.frameRate
                 seekTimeline(to: TimelineTimebase.seconds(for: layerStart + localFrame, frameRate: fps))
             },
@@ -583,7 +583,7 @@ struct EditorWorkspaceView: View {
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingPresetSettings) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+            if let layer = selectedTimelineLayer {
                 LayerPresetPanel(layer: layer, onApply: applyLayerPreset)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -1319,7 +1319,7 @@ struct EditorWorkspaceView: View {
                     frameRate: activeComposition?.frameRate ?? project.frameRate,
                     jitterScenario: activeCompositionPreviewJitterScenario,
                     cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
-                    textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
+                    textStyle: selectedTimelineLayer?.textStyle,
                     isIsolatedLayerMode: layerSolo && selectedAssetID != nil,
                     isolatedLayerName: selectedAsset?.originalName,
                     isCompositionRendering: activeComposition?.layers.isEmpty == false,
@@ -1438,7 +1438,7 @@ struct EditorWorkspaceView: View {
         GeometryReader { geometry in
             ZStack {
                 if let selectedAssetID,
-                   let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                   let layer = selectedTimelineLayer {
                     EffectsPanel(
                         effects: layer.effects ?? [],
                         packageEffects: layer.packageEffects ?? [],
@@ -1670,9 +1670,9 @@ struct EditorWorkspaceView: View {
                 Toggle("Solo", isOn: $layerSolo)
                 Toggle("Show Keyframe Tracks", isOn: $showKeyframeTracks)
                 Button { showingGraphEditor = true } label: { Label("Graph Editor", systemImage: "point.topleft.down.curvedto.point.bottomright.up") }
-                    .disabled(activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.keyframes.isEmpty != false)
+                    .disabled(selectedTimelineLayer?.keyframes.isEmpty != false)
                 Button { showingTimeRemapEditor = true } label: { Label("Time Remapping", systemImage: "clock.arrow.2.circlepath") }
-                    .disabled(activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.source != .media)
+                    .disabled(selectedTimelineLayer?.source != .media)
                 Divider()
                 Button { duplicateSelectedLayer() } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
                 Button { copySelectedLayer() } label: { Label("Copy Layer", systemImage: "doc.on.doc") }
@@ -1736,7 +1736,7 @@ struct EditorWorkspaceView: View {
         if showingEffectsPanel {
             effectsSheet
         } else if showingTransformSettings,
-           let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
+           let layer = selectedTimelineLayer,
            let composition = activeComposition {
             LayerTransformPanel(
                 transform: layer.transform,
@@ -1775,7 +1775,7 @@ struct EditorWorkspaceView: View {
                 }
             )
         } else if showingShapeSettings,
-                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
+                  let layer = selectedTimelineLayer,
                   let shape = layer.shape {
             ShapeSettingsPanel(
                 shape: shape,
@@ -1791,7 +1791,7 @@ struct EditorWorkspaceView: View {
                 onApply: { updateSelectedShape($0, baseline: shape) }
             )
         } else if showingTextSettings,
-                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                  let layer = selectedTimelineLayer {
             TextLayerSettingsPanel(
                 text: layer.text ?? layer.name,
                 style: layer.textStyle ?? TimelineTextStyle(),
@@ -1812,7 +1812,7 @@ struct EditorWorkspaceView: View {
                 }
             )
         } else if (showingAppearanceSettings || showingBlendSettings),
-                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                  let layer = selectedTimelineLayer {
             LayerAppearancePanel(
                 border: layer.border,
                 shadow: layer.shadow,
@@ -1830,7 +1830,7 @@ struct EditorWorkspaceView: View {
                 onApply: updateSelectedLayerAppearance
             )
         } else if showingGraphEditor,
-                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                  let layer = selectedTimelineLayer {
             TimelineGraphEditorPanel(
                 keyframes: layer.keyframes,
                 currentFrame: max(currentFrame - layer.startFrame, 0),
@@ -1941,7 +1941,7 @@ struct EditorWorkspaceView: View {
             magneticTimelineEnabled: project.editingSettings.magneticTimeline,
             showKeyframeTracks: showKeyframeTracks,
             markers: project.markers,
-            keyframes: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.displayKeyframes ?? [],
+            keyframes: selectedTimelineLayer?.displayKeyframes ?? [],
             layerKeyframes: Dictionary(
                 uniqueKeysWithValues: (activeComposition?.layers ?? []).map { ($0.id, $0.displayKeyframes) }
             ),
@@ -2202,7 +2202,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, jitterScenario: activeCompositionPreviewJitterScenario, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid, anchorPointCrosshair: anchorPointCrosshair)
+            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, jitterScenario: activeCompositionPreviewJitterScenario, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (selectedTimelineLayer?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: selectedTimelineLayer?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid, anchorPointCrosshair: anchorPointCrosshair)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -2720,7 +2720,7 @@ struct EditorWorkspaceView: View {
     private func seekSelectedMedia(to frame: Int, resumePlayback: Bool) {
         let activeClip = selectedTimelineClips.first { frame >= $0.startFrame && frame < $0.endFrame }
         let sourceFrame: Int?
-        if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+        if let layer = selectedTimelineLayer {
             sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: frame)
         } else if let activeClip {
             let offset = max(frame - activeClip.startFrame, 0)
