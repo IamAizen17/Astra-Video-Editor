@@ -1345,3 +1345,17 @@ The prior incremental timeline UI is now a foundation only. Rebuild around a sin
 - [x] Show a shared vertical snap guide while moving or trimming a clip, clamp trim guides to valid source bounds, and clear them on gesture completion/cancellation.
 - [x] Add regression tests for nearest candidate selection, deterministic ties, tolerance boundaries, empty candidates, and negative proposals.
 - [ ] Run the full Simulator workflow and inspect the final diff before proceeding to the next timeline interaction slice.
+
+## Source-bounded clip editing and trim safety (2026-12-14)
+
+- [x] Implement source-bounded leading-edge trims for forward and reverse clips.
+- [x] Implement source-bounded trailing-edge trims for forward and reverse clips.
+- [x] Preserve forward, reverse, hold-frame, and variable-rate source mapping, including fractional source-frame phase.
+- [x] Preserve source mapping across move, trim, split, duplicate, and audio scheduling.
+- [x] Clamp destination starts to frame zero and use overflow-safe frame arithmetic.
+- [x] Reject unprovable extension for unknown-duration forward clips while allowing only source-bounded reverse/hold extension.
+- [x] Prevent trims and horizontal moves from overlapping adjacent same-layer clips unless overlap is explicitly allowed.
+- [x] Recalculate layer bounds and synchronize root-project clip mirrors after split and trim operations.
+- [x] Add table-driven mapping, trim-boundary, fractional-phase, overlap, and root-mirror regression tests.
+- [ ] Complete the latest iOS Simulator build and full test suite on `rebranding`.
+
