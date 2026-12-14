@@ -4,6 +4,8 @@ struct TimelineTimeRemapPanel: View {
     @Environment(\.dismiss) private var dismiss
     private let durationFrames: Int
     private let frameRate: Int
+    private let layerStartFrame: Int
+    @Binding private var viewport: TimelineViewportModel
     private let onSeekFrame: (Int) -> Void
     private let currentOutputFrame: Int
     private let currentSourceFrame: Int
@@ -20,6 +22,8 @@ struct TimelineTimeRemapPanel: View {
     init(
         durationFrames: Int,
         frameRate: Int = 30,
+        layerStartFrame: Int = 0,
+        viewport: Binding<TimelineViewportModel>,
         onSeekFrame: @escaping (Int) -> Void = { _ in },
         currentOutputFrame: Int,
         currentSourceFrame: Int,
@@ -32,6 +36,8 @@ struct TimelineTimeRemapPanel: View {
     ) {
         self.durationFrames = max(durationFrames, 1)
         self.frameRate = min(max(frameRate, 1), 240)
+        self.layerStartFrame = max(layerStartFrame, 0)
+        self._viewport = viewport
         self.onSeekFrame = onSeekFrame
         self.currentOutputFrame = max(currentOutputFrame, 0)
         self.currentSourceFrame = max(currentSourceFrame, 0)
@@ -101,7 +107,15 @@ struct TimelineTimeRemapPanel: View {
                 }
             }
             .sheet(isPresented: $showingGraphEditor) {
-                TimelineGraphEditorPanel(keyframes: keyframes, currentFrame: currentOutputFrame, frameRate: frameRate, initialProperty: "timeRemap", onSeekFrame: onSeekFrame) { updated in
+                TimelineGraphEditorPanel(
+                    keyframes: keyframes,
+                    currentFrame: currentOutputFrame,
+                    frameRate: frameRate,
+                    initialProperty: "timeRemap",
+                    layerStartFrame: layerStartFrame,
+                    viewport: $viewport,
+                    onSeekFrame: onSeekFrame
+                ) { updated in
                     keyframes = updated
                 }
                 .presentationDetents([.medium, .large])
