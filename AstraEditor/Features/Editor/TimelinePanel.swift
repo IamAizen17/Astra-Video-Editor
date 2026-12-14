@@ -103,6 +103,9 @@ struct TimelinePanel: View {
     let clips: [TimelineClip]
     @Binding var selectedAssetID: UUID?
     @Binding var selectedClipID: UUID?
+    @Binding var selectedKeyframeIDs: Set<UUID>
+    @Binding var selectedKeyframeProperty: String
+    @Binding var copiedTimelineKeyframes: [TimelineKeyframe]
     @Binding var selectedAssetIDs: Set<UUID>
     @Binding var isSelectionMode: Bool
     var isSelectedLayerLocked: Bool = false
@@ -136,6 +139,7 @@ struct TimelinePanel: View {
     var onMoveClip: (UUID, Int, Bool) -> Void
     var onTrimClip: (UUID, TimelineTrimEdge, Int) -> Void
     var onReorderLayer: (UUID, UUID) -> Void
+    var onEditLayerKeyframes: (UUID, [TimelineKeyframe]) -> Void = { _, _ in }
 
     @State private var panLastTranslation: CGFloat = 0
     @State private var rulerStartTime: Double?
@@ -153,6 +157,12 @@ struct TimelinePanel: View {
     @State private var rangeSelectionAnchorIndex: Int?
     @State private var rangeSelectionBaseIDs: Set<UUID> = []
     @State private var collapsedLayerIDs: Set<UUID> = []
+    @State private var isKeyframeMultiSelectEnabled = false
+    @State private var draggingKeyframeID: UUID?
+    @State private var keyframeDragLayerID: UUID?
+    @State private var keyframeDragBaseline: [TimelineKeyframe] = []
+    @State private var keyframeDragIDs: Set<UUID> = []
+    @State private var keyframeDragDelta = 0
     @State private var showingTimecodePrompt = false
     @State private var timecodeInput = "00:00:00:00"
     @State private var gestureArbiter = TimelineGestureArbiter()
@@ -167,6 +177,7 @@ struct TimelinePanel: View {
     @GestureState private var isTrimGestureActive = false
     @GestureState private var isTrackReorderGestureActive = false
     @GestureState private var isRangeSelectionGestureActive = false
+    @GestureState private var isKeyframeMoveGestureActive = false
 
     private let labelWidth: CGFloat = 148
     private let trackNameWidth: CGFloat = 62
@@ -434,6 +445,10 @@ struct TimelinePanel: View {
                 rangeSelectionBaseIDs.removeAll()
                 rangeSelectionBasePrimaryID = nil
                 _ = gestureArbiter.cancel(.rangeSelect)
+            }
+            .onChange(of: isKeyframeMoveGestureActive) { active in
+                guard !active, draggingKeyframeID != nil else { return }
+                resetKeyframeDrag(cancel: true)
             }
         }
         .modifier(TimelinePinchZoomModifier(viewport: $viewport, gestureArbiter: $gestureArbiter, leadingInset: Double(labelWidth), trailingInset: Double(reorderControlWidth)))
@@ -1075,18 +1090,86 @@ struct TimelinePanel: View {
                 }
 
                 ForEach(rowKeyframes) { keyframe in
+                    let layerStart = layerStartFrames[asset.id] ?? 0
+                    let isKeyframeSelected = selectedKeyframeIDs.contains(keyframe.id)
+                    let isDraggingKeyframe = draggingKeyframeID != nil
+                        && keyframeDragLayerID == asset.id
+                        && keyframeDragIDs.contains(keyframe.id)
+                    let previewLocalFrame = isDraggingKeyframe
+                        ? TimelineEngine.destinationFrame(startFrame: keyframe.frame, offset: keyframeDragDelta)
+                        : keyframe.frame
                     Button {
-                        onSeek(TimelineTimebase.seconds(for: layout.compositionFrame(forLocalFrame: keyframe.frame, layerStartFrame: layerStartFrames[asset.id] ?? 0), frameRate: fps))
+                        selectTimelineKeyframe(keyframe, layerID: asset.id)
+                        onSeek(TimelineTimebase.seconds(
+                            for: TimelineKeyframeEditing.compositionFrame(localFrame: keyframe.frame, layerStartFrame: layerStart),
+                            frameRate: fps
+                        ))
                     } label: {
                         Image(systemName: "diamond.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(AstraTheme.accent)
-                            .frame(width: 14, height: 18)
+                            .font(.system(size: isKeyframeSelected ? 10 : 8, weight: .bold))
+                            .foregroundStyle(isKeyframeSelected ? AstraTheme.primaryText : AstraTheme.accent)
+                            .frame(width: 18, height: 22)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .offset(x: layout.centeredX(forFrame: layout.compositionFrame(forLocalFrame: keyframe.frame, layerStartFrame: layerStartFrames[asset.id] ?? 0), frameRate: fps, itemWidth: 14), y: 0)
-                    .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
+                    .gesture(
+                        DragGesture(minimumDistance: 3)
+                            .updating($isKeyframeMoveGestureActive) { _, state, _ in state = true }
+                            .onChanged { value in
+                                updateKeyframeDrag(
+                                    keyframe,
+                                    layerID: asset.id,
+                                    rowKeyframes: rowKeyframes,
+                                    translation: value.translation.width,
+                                    layout: layout,
+                                    frameRate: fps
+                                )
+                            }
+                            .onEnded { value in
+                                finishKeyframeDrag(
+                                    keyframe,
+                                    layerID: asset.id,
+                                    rowKeyframes: rowKeyframes,
+                                    translation: value.translation.width,
+                                    layout: layout,
+                                    frameRate: fps
+                                )
+                            }
+                    )
+                    .contextMenu {
+                        Button("Select Keyframe") {
+                            isKeyframeMultiSelectEnabled = false
+                            selectTimelineKeyframe(keyframe, layerID: asset.id)
+                        }
+                        Button(isKeyframeMultiSelectEnabled ? "Toggle Keyframe Selection" : "Enable Multi-Select") {
+                            isKeyframeMultiSelectEnabled = true
+                            selectTimelineKeyframe(keyframe, layerID: asset.id)
+                        }
+                        Divider()
+                        Button("Copy Selected Keyframes") {
+                            let ids = selectedKeyframeIDs.isEmpty ? [keyframe.id] : selectedKeyframeIDs
+                            copiedTimelineKeyframes = rowKeyframes.filter { ids.contains($0.id) }
+                        }
+                        Button("Paste at Playhead") {
+                            pasteTimelineKeyframes(into: asset.id, rowKeyframes: rowKeyframes, layerStartFrame: layerStart)
+                        }
+                        .disabled(copiedTimelineKeyframes.isEmpty)
+                        Button("Delete Selected Keyframes", role: .destructive) {
+                            deleteTimelineKeyframes(layerID: asset.id, rowKeyframes: rowKeyframes, fallbackID: keyframe.id)
+                        }
+                    }
+                    .offset(
+                        x: layout.centeredX(
+                            forLocalFrame: previewLocalFrame,
+                            layerStartFrame: layerStart,
+                            frameRate: fps,
+                            itemWidth: 18
+                        ),
+                        y: 0
+                    )
+                    .accessibilityLabel("\(keyframe.property) keyframe at local frame \(keyframe.frame)")
+                    .accessibilityValue(isKeyframeSelected ? "Selected" : "Not selected")
+                    .accessibilityHint("Drag to move. Use the context menu to copy, paste or delete.")
                 }
             }
             .frame(width: layout.laneWidth, height: rowHeight, alignment: .topLeading)
@@ -1278,6 +1361,169 @@ struct TimelinePanel: View {
             }
     }
 
+    private func selectTimelineKeyframe(_ keyframe: TimelineKeyframe, layerID: UUID) {
+        if selectedKeyframeProperty != keyframe.property {
+            selectedKeyframeIDs.removeAll()
+        }
+        selectedKeyframeProperty = keyframe.property
+        if isKeyframeMultiSelectEnabled {
+            if selectedKeyframeIDs.contains(keyframe.id) {
+                selectedKeyframeIDs.remove(keyframe.id)
+            } else {
+                selectedKeyframeIDs.insert(keyframe.id)
+            }
+        } else {
+            selectedKeyframeIDs = [keyframe.id]
+        }
+        selectedAssetID = layerID
+        selectedAssetIDs = [layerID]
+        isSelectionMode = false
+    }
+
+    private func updateKeyframeDrag(
+        _ keyframe: TimelineKeyframe,
+        layerID: UUID,
+        rowKeyframes: [TimelineKeyframe],
+        translation: CGFloat,
+        layout: TimelineCoordinateSpace,
+        frameRate: Int
+    ) {
+        guard !lockedAssetIDs.contains(layerID) else { return }
+        if draggingKeyframeID != keyframe.id || keyframeDragLayerID != layerID {
+            guard gestureArbiter.begin(.keyframeMove) else { return }
+            if selectedKeyframeProperty != keyframe.property || !selectedKeyframeIDs.contains(keyframe.id) {
+                selectedKeyframeProperty = keyframe.property
+                selectedKeyframeIDs = [keyframe.id]
+            }
+            keyframeDragLayerID = layerID
+            keyframeDragBaseline = rowKeyframes
+            keyframeDragIDs = Set(rowKeyframes.filter {
+                selectedKeyframeIDs.contains($0.id) && $0.property == keyframe.property
+            }.map(\.id))
+            draggingKeyframeID = keyframe.id
+        }
+        guard gestureArbiter.owner == .keyframeMove,
+              let baseline = keyframeDragBaseline.first(where: { $0.id == keyframe.id }) else { return }
+
+        let rawDelta = layout.frameDelta(forTranslation: translation, frameRate: frameRate)
+        let proposedLocalFrame = TimelineEngine.destinationFrame(startFrame: baseline.frame, offset: rawDelta)
+        let layerStart = layerStartFrames[layerID] ?? 0
+        let proposedCompositionFrame = TimelineKeyframeEditing.compositionFrame(
+            localFrame: proposedLocalFrame,
+            layerStartFrame: layerStart
+        )
+        let candidates = keyframeSnapCandidates(excluding: keyframeDragIDs, frameRate: frameRate)
+        let snappedCompositionFrame = TimelineEngine.nearestSnapCandidateFrame(
+            proposedCompositionFrame,
+            candidates: candidates,
+            tolerance: max(frameRate / 8, 1)
+        )
+        if let snappedCompositionFrame {
+            let snappedLocalFrame = TimelineKeyframeEditing.localFrame(
+                compositionFrame: snappedCompositionFrame,
+                layerStartFrame: layerStart
+            )
+            keyframeDragDelta = snappedLocalFrame - baseline.frame
+            setActiveSnapFrame(snappedCompositionFrame)
+        } else {
+            keyframeDragDelta = max(proposedLocalFrame - baseline.frame, -baseline.frame)
+            setActiveSnapFrame(nil)
+        }
+    }
+
+    private func finishKeyframeDrag(
+        _ keyframe: TimelineKeyframe,
+        layerID: UUID,
+        rowKeyframes: [TimelineKeyframe],
+        translation: CGFloat,
+        layout: TimelineCoordinateSpace,
+        frameRate: Int
+    ) {
+        guard gestureArbiter.owner == .keyframeMove,
+              draggingKeyframeID == keyframe.id,
+              keyframeDragLayerID == layerID else {
+            resetKeyframeDrag(cancel: false)
+            return
+        }
+        updateKeyframeDrag(
+            keyframe,
+            layerID: layerID,
+            rowKeyframes: rowKeyframes,
+            translation: translation,
+            layout: layout,
+            frameRate: frameRate
+        )
+        let updated = TimelineKeyframeEditing.moving(
+            keyframeDragBaseline,
+            ids: keyframeDragIDs,
+            by: keyframeDragDelta
+        )
+        onEditLayerKeyframes(layerID, updated)
+        _ = gestureArbiter.commit(.keyframeMove)
+        resetKeyframeDrag(cancel: false)
+    }
+
+    private func resetKeyframeDrag(cancel: Bool) {
+        if cancel { _ = gestureArbiter.cancel(.keyframeMove) }
+        draggingKeyframeID = nil
+        keyframeDragLayerID = nil
+        keyframeDragBaseline.removeAll()
+        keyframeDragIDs.removeAll()
+        keyframeDragDelta = 0
+        setActiveSnapFrame(nil)
+    }
+
+    private func keyframeSnapCandidates(excluding ids: Set<UUID>, frameRate: Int) -> [Int] {
+        var candidates: [Int] = []
+        if clipSnappingEnabled {
+            candidates += clips.flatMap { [$0.startFrame, $0.endFrame] }
+            candidates += layerKeyframes.flatMap { layerID, frames in
+                let layerStart = layerStartFrames[layerID] ?? 0
+                return frames.filter { !ids.contains($0.id) }.map {
+                    TimelineKeyframeEditing.compositionFrame(localFrame: $0.frame, layerStartFrame: layerStart)
+                }
+            }
+        }
+        if magneticTimelineEnabled {
+            candidates += markers.map(\.frame)
+            candidates.append(viewport.playheadFrame)
+            candidates.append(0)
+            candidates.append(max(TimelineTimebase.frame(for: duration, frameRate: frameRate), 0))
+        }
+        return Array(Set(candidates)).sorted()
+    }
+
+    private func pasteTimelineKeyframes(into layerID: UUID, rowKeyframes: [TimelineKeyframe], layerStartFrame: Int) {
+        guard !copiedTimelineKeyframes.isEmpty, !lockedAssetIDs.contains(layerID) else { return }
+        let origin = copiedTimelineKeyframes.map(\.frame).min() ?? 0
+        let pasteFrame = TimelineKeyframeEditing.localFrame(
+            compositionFrame: viewport.playheadFrame,
+            layerStartFrame: layerStartFrame
+        )
+        let pasted = copiedTimelineKeyframes.map { source -> TimelineKeyframe in
+            var copy = source
+            copy.id = UUID()
+            copy.frame = TimelineEngine.destinationFrame(startFrame: pasteFrame, offset: source.frame - origin)
+            return copy
+        }
+        let pastedIDs = Set(pasted.map(\.id))
+        let pastedFrames = Set(pasted.map { "\($0.property)|\($0.frame)" })
+        let retained = rowKeyframes.filter { !pastedFrames.contains("\($0.property)|\($0.frame)") }
+        let updated = TimelineKeyframeEditing.canonicalized(retained + pasted, preferring: pastedIDs)
+        onEditLayerKeyframes(layerID, updated)
+        selectedKeyframeProperty = pasted.first?.property ?? selectedKeyframeProperty
+        selectedKeyframeIDs = pastedIDs
+        isKeyframeMultiSelectEnabled = pasted.count > 1
+    }
+
+    private func deleteTimelineKeyframes(layerID: UUID, rowKeyframes: [TimelineKeyframe], fallbackID: UUID) {
+        guard !lockedAssetIDs.contains(layerID) else { return }
+        let ids = selectedKeyframeIDs.isEmpty ? [fallbackID] : selectedKeyframeIDs
+        let updated = rowKeyframes.filter { !ids.contains($0.id) }
+        onEditLayerKeyframes(layerID, updated)
+        selectedKeyframeIDs.subtract(ids)
+    }
+
     private func snapCandidates(excluding clipID: UUID, frameRate: Int) -> [Int] {
         var candidates: [Int] = []
         if clipSnappingEnabled {
@@ -1337,12 +1583,24 @@ struct TimelinePanel: View {
 
     private func keyframeTrackRow(layout: TimelineCoordinateSpace) -> some View {
         HStack(spacing: 0) {
-            Text("KEYFRAMES")
-                .font(.system(size: 7, weight: .bold, design: .monospaced))
-                .tracking(0.8)
-                .foregroundStyle(AstraTheme.secondaryText)
-                .frame(width: labelWidth, alignment: .leading)
-                .padding(.leading, 12)
+            HStack(spacing: 6) {
+                Text("KEYFRAMES")
+                    .font(.system(size: 7, weight: .bold, design: .monospaced))
+                    .tracking(0.8)
+                    .foregroundStyle(AstraTheme.secondaryText)
+                Spacer(minLength: 0)
+                Button(isKeyframeMultiSelectEnabled ? "DONE" : "MULTI") {
+                    isKeyframeMultiSelectEnabled.toggle()
+                    if !isKeyframeMultiSelectEnabled, selectedKeyframeIDs.count > 1 {
+                        selectedKeyframeIDs = selectedKeyframeIDs.first.map { [$0] } ?? []
+                    }
+                }
+                .font(.system(size: 6, weight: .bold, design: .monospaced))
+                .foregroundStyle(isKeyframeMultiSelectEnabled ? AstraTheme.accent : AstraTheme.secondaryText)
+            }
+            .frame(width: labelWidth, alignment: .leading)
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
             ZStack(alignment: .leading) {
                 Rectangle().fill(AstraTheme.accent.opacity(0.22)).frame(height: 1)
                 ForEach(keyframes) { keyframe in
