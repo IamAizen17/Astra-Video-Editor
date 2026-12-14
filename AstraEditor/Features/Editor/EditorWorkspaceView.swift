@@ -235,8 +235,8 @@ struct EditorWorkspaceView: View {
     }
 
     private var layerLocked: Bool {
-        guard let activeComposition, let selectedAssetID else { return false }
-        return selectedTimelineLayer.map { TimelineFrameScheduler.lockedLayerIDs(in: activeComposition).contains($0.id) } ?? false
+        guard let activeComposition, let layer = selectedTimelineLayer else { return false }
+        return TimelineFrameScheduler.lockedLayerIDs(in: activeComposition).contains(layer.id)
     }
 
     private var timelineMedia: [MediaAsset] {
