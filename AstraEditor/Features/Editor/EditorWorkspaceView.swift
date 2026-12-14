@@ -573,6 +573,8 @@ struct EditorWorkspaceView: View {
             settings: selectedTimelineLayer?.audioSettings ?? TimelineAudioSettings(),
             frameRate: activeComposition?.frameRate ?? project.frameRate,
             currentFrame: max(currentFrame - (selectedTimelineLayer?.startFrame ?? 0), 0),
+            layerStartFrame: selectedTimelineLayer?.startFrame ?? 0,
+            viewport: $timelineViewport,
             onSeekFrame: { localFrame in
                 let layerStart = selectedTimelineLayer?.startFrame ?? 0
                 let fps = activeComposition?.frameRate ?? project.frameRate
@@ -3934,7 +3936,7 @@ struct EditorWorkspaceView: View {
     private func pasteStyle() {
         guard let copiedStyleColor = copiedStyleColor else { return }
         guard let selectedAssetID = selectedAssetID else { return }
-        guard let index = project.media.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }) else { return }
+        guard let index = project.media.firstIndex(where: { $0.id == selectedAssetID }) else { return }
         project.media[index].labelColor = copiedStyleColor
         store.save(project)
         showNotice("Copied layer label style applied.")
