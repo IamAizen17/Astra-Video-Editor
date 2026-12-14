@@ -3806,17 +3806,47 @@ final class RenderQueuePersistenceTests: XCTestCase {
         project.clips = [clip]
         let rootLayer = TimelineLayer(id: asset.id, name: "Source", trackIndex: 0, source: .media,
             sourceMediaID: asset.id, clips: [clip], startFrame: 20, durationFrames: 120)
-        project.compositions[0].layers = [rootLayer]
+        let nestedID = UUID()
+        let nestedClip = TimelineClip(mediaID: asset.id, trackIndex: 0, startFrame: 10, durationFrames: 90)
+        let nestedMediaLayer = TimelineLayer(name: "Nested Source", trackIndex: 0, source: .media,
+            sourceMediaID: asset.id, clips: [nestedClip], startFrame: 10, durationFrames: 90)
+        let nested = TimelineComposition(
+            id: nestedID,
+            name: "Nested Source Composition",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 100,
+            layers: [nestedMediaLayer]
+        )
+        let parentLayer = TimelineLayer(
+            name: "Nested Composition",
+            trackIndex: 1,
+            source: .precomposition,
+            precompositionID: nestedID,
+            followsPrecompositionDuration: true,
+            startFrame: 30,
+            durationFrames: 100
+        )
+        project.compositions[0].layers = [rootLayer, parentLayer]
         project.compositions[0].userDurationFrames = 60
         project.compositions[0].recalculateDuration()
+        project.compositions.append(nested)
 
         TimelineGraphEngine.removeMediaAsset(asset.id, from: &project)
 
+        let updatedRoot = try XCTUnwrap(project.compositions.first(where: { $0.id == project.rootCompositionID }))
+        let updatedNested = try XCTUnwrap(project.compositions.first(where: { $0.id == nestedID }))
         XCTAssertTrue(project.media.isEmpty)
         XCTAssertTrue(project.clips.isEmpty)
-        XCTAssertFalse(project.compositions[0].layers.contains(where: { $0.sourceMediaID == asset.id }))
-        XCTAssertEqual(project.compositions[0].durationFrames, 60)
-        XCTAssertEqual(project.compositions[0].revision, 1)
+        XCTAssertFalse(updatedRoot.layers.contains(where: { $0.sourceMediaID == asset.id }))
+        XCTAssertFalse(updatedNested.layers.contains(where: { $0.sourceMediaID == asset.id }))
+        XCTAssertEqual(updatedNested.durationFrames, 1)
+        XCTAssertEqual(updatedRoot.layers.first(where: { $0.id == parentLayer.id })?.durationFrames, 1)
+        XCTAssertEqual(updatedRoot.layers.first(where: { $0.id == parentLayer.id })?.startFrame, 30)
+        XCTAssertEqual(updatedRoot.durationFrames, 60)
+        XCTAssertEqual(updatedRoot.revision, 1)
+        XCTAssertEqual(updatedNested.revision, 1)
     }
 
 
