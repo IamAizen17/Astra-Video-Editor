@@ -1094,26 +1094,12 @@ struct TimelineGraphEditorPanel: View {
 
         let mapped = coordinates(for: location, in: rect, frames: frames, values: values)
         let desiredFrame = safeRoundedFrame(mapped.time)
-        let minimumFrame = keyframeDragBaselines.values.map(\.frame).min() ?? 0
-        var frameDelta = max(desiredFrame - anchor.frame, -minimumFrame)
         let movedIDs = Set(keyframeDragBaselines.keys)
-        let occupied = Set(keyframes.filter {
-            !movedIDs.contains($0.id) && $0.property == anchor.property
-        }.map(\.frame))
-        let moving = keyframeDragBaselines.values.filter { $0.property == anchor.property }
-        var direction = frameDelta >= 0 ? 1 : -1
-        func collides(_ delta: Int) -> Bool {
-            moving.contains { occupied.contains(max($0.frame + delta, 0)) }
-        }
-        while collides(frameDelta) {
-            let candidate = frameDelta + direction
-            if candidate < -minimumFrame {
-                frameDelta = -minimumFrame
-                direction = 1
-            } else {
-                frameDelta = candidate
-            }
-        }
+        let frameDelta = TimelineKeyframeEditing.resolvedFrameDelta(
+            keyframes,
+            ids: movedIDs,
+            requestedDelta: desiredFrame - anchor.frame
+        )
 
         let valueDelta = graphMode == .value && anchor.values.indices.contains(selectedDimension)
             ? mapped.value - anchor.values[selectedDimension] : 0
