@@ -1112,20 +1112,26 @@ struct TimelinePanel: View {
                     let previewLocalFrame = isDraggingKeyframe
                         ? TimelineEngine.destinationFrame(startFrame: keyframe.frame, offset: keyframeDragDelta)
                         : keyframe.frame
-                    Button {
-                        selectTimelineKeyframe(keyframe, layerID: asset.id)
-                        onSeek(TimelineTimebase.seconds(
-                            for: TimelineKeyframeEditing.compositionFrame(localFrame: keyframe.frame, layerStartFrame: layerStart),
-                            frameRate: fps
-                        ))
-                    } label: {
-                        Image(systemName: "diamond.fill")
-                            .font(.system(size: isKeyframeSelected ? 10 : 8, weight: .bold))
-                            .foregroundStyle(isKeyframeSelected ? AstraTheme.primaryText : AstraTheme.accent)
-                            .frame(width: 18, height: 22)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    Image(systemName: "diamond.fill")
+                        .font(.system(size: isKeyframeSelected ? 10 : 8, weight: .bold))
+                        .foregroundStyle(isKeyframeSelected ? AstraTheme.primaryText : AstraTheme.accent)
+                        .frame(width: 18, height: 22)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            selectTimelineKeyframe(keyframe, layerID: asset.id)
+                            onSeek(TimelineTimebase.seconds(
+                                for: TimelineKeyframeEditing.compositionFrame(localFrame: keyframe.frame, layerStartFrame: layerStart),
+                                frameRate: fps
+                            ))
+                        }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction(.default) {
+                            selectTimelineKeyframe(keyframe, layerID: asset.id)
+                            onSeek(TimelineTimebase.seconds(
+                                for: TimelineKeyframeEditing.compositionFrame(localFrame: keyframe.frame, layerStartFrame: layerStart),
+                                frameRate: fps
+                            ))
+                        }
                     .gesture(
                         DragGesture(minimumDistance: 3)
                             .updating($isKeyframeMoveGestureActive) { _, state, _ in state = true }
