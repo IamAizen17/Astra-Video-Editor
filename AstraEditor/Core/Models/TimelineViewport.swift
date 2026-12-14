@@ -261,9 +261,14 @@ struct TimelineViewportTransform: Equatable {
     func localFrameRange(relativeTo layerStartFrame: Int) -> ClosedRange<Double> {
         let lower = TimelineTimebase.frame(for: visibleTimeRange.lowerBound, frameRate: frameRate)
         let upper = TimelineTimebase.frame(for: visibleTimeRange.upperBound, frameRate: frameRate)
-        let safeStart = max(layerStartFrame, 0)
-        let localLower = max(lower - safeStart, 0)
-        let localUpper = max(upper - safeStart, localLower + 1)
+        let localLower = TimelineKeyframeEditing.localFrame(
+            compositionFrame: lower,
+            layerStartFrame: layerStartFrame
+        )
+        let localUpper = max(
+            TimelineKeyframeEditing.localFrame(compositionFrame: upper, layerStartFrame: layerStartFrame),
+            localLower + 1
+        )
         return Double(localLower)...Double(localUpper)
     }
 
