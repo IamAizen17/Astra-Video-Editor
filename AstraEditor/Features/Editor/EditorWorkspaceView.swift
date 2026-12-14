@@ -3718,8 +3718,13 @@ struct EditorWorkspaceView: View {
     }
 
     private func commitGraphKeyframeEdit(_ keyframes: [TimelineKeyframe]) {
-        if selectedTimelineLayer?.displayKeyframes != keyframes {
-            previewSelectedKeyframes(keyframes)
+        let canonicalKeyframes = TimelineKeyframeEditing.canonicalized(
+            keyframes,
+            preferring: selectedTimelineKeyframeIDs
+        )
+        if selectedTimelineLayer?.displayKeyframes != canonicalKeyframes {
+            isApplyingHistory = true
+            updateSelectedKeyframes(canonicalKeyframes)
         }
         if let snapshot = graphKeyframeEditSnapshot, snapshot != project {
             timelineHistory.record(snapshot)
@@ -3728,6 +3733,7 @@ struct EditorWorkspaceView: View {
         isPreviewingGraphKeyframeEdit = false
         lastHistoryProject = project
         store.save(project)
+        showingGraphEditor = false
         refreshCompositionPreview(idle: false)
     }
 
