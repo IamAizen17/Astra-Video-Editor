@@ -34,7 +34,7 @@ struct TimelineGraphEditorPanel: View {
     private let layerStartFrame: Int
     @Binding private var viewport: TimelineViewportModel
     private var currentGraphFrame: Int {
-        viewport.isConfigured ? max(viewport.playheadFrame - layerStartFrame, 0) : currentFrame
+        viewport.isConfigured ? TimelineKeyframeEditing.localFrame(compositionFrame: viewport.playheadFrame, layerStartFrame: layerStartFrame) : currentFrame
     }
     @Environment(\.dismiss) private var dismiss
     @State private var keyframes: [TimelineKeyframe]
