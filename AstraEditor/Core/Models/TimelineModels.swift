@@ -3373,14 +3373,14 @@ enum TimelineGraphEngine {
         )
         var remaining = pending
         while !remaining.isEmpty {
-            let leaves = remaining.filter { compositionID in
+            let leaves = Set(remaining.filter { compositionID in
                 guard let composition = project.compositions.first(where: { $0.id == compositionID }) else {
                     return true
                 }
                 return !composition.layers.contains { layer in
                     layer.precompositionID.map(remaining.contains) ?? false
                 }
-            }
+            })
             let batch = leaves.isEmpty ? remaining : leaves
 
             for compositionID in batch {
