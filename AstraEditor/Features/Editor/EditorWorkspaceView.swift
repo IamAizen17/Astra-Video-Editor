@@ -2404,7 +2404,13 @@ struct EditorWorkspaceView: View {
             var copy = project.compositions[compositionIndex].layers[layerIndex]
             copy.id = UUID()
             copy.name += " Copy"
-            copy.trackIndex = (project.compositions[compositionIndex].layers.map(\.trackIndex).max() ?? 0) + 1
+            let occupiedTracks = Set(project.compositions[compositionIndex].layers.map(\.trackIndex))
+            let duplicatesAudio = copy.sourceMediaID.flatMap { mediaID in
+                project.media.first(where: { $0.id == mediaID })?.kind == .audio ? mediaID : nil
+            } != nil
+            copy.trackIndex = duplicatesAudio
+                ? TimelineEngine.nextAvailableAudioTrackIndex(occupied: occupiedTracks)
+                : TimelineEngine.nextAvailableTrackIndex(occupied: occupiedTracks)
             copy.startFrame += max(project.frameRate, 1)
 
             if copy.source == .media, let sourceID = copy.sourceMediaID,
@@ -2418,6 +2424,7 @@ struct EditorWorkspaceView: View {
                     var segment = clip
                     segment.id = UUID()
                     segment.mediaID = duplicate.id
+                    segment.trackIndex = copy.trackIndex
                     segment.startFrame += max(project.frameRate, 1)
                     return segment
                 }
@@ -2428,6 +2435,7 @@ struct EditorWorkspaceView: View {
                 copy.clips = copy.clips.map { clip in
                     var segment = clip
                     segment.id = UUID()
+                    segment.trackIndex = copy.trackIndex
                     segment.startFrame += max(project.frameRate, 1)
                     return segment
                 }
@@ -2437,11 +2445,7 @@ struct EditorWorkspaceView: View {
             duplicatedIDs.append(copy.id)
         }
 
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        if compositionID == project.rootCompositionID {
-            TimelineGraphEngine.synchronizeRoot(project: &project)
-        }
-        store.save(project)
+        persistTimelineEdit(in: compositionID)
         selectedAssetIDs = Set(duplicatedIDs)
         selectedAssetID = duplicatedIDs.first
         isSelectionMode = duplicatedIDs.count > 1
@@ -2482,8 +2486,7 @@ struct EditorWorkspaceView: View {
         if compositionID == project.rootCompositionID {
             project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
         }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
+        persistTimelineEdit(in: compositionID)
         refreshCompositionPreview(idle: false)
     }
 
