@@ -33,6 +33,9 @@ struct TimelineGraphEditorPanel: View {
     private let initialKeyframes: [TimelineKeyframe]
     private let layerStartFrame: Int
     @Binding private var viewport: TimelineViewportModel
+    private var currentGraphFrame: Int {
+        viewport.isConfigured ? max(viewport.playheadFrame - layerStartFrame, 0) : currentFrame
+    }
     @Environment(\.dismiss) private var dismiss
     @State private var keyframes: [TimelineKeyframe]
     @State private var selectedProperty: String
@@ -729,17 +732,17 @@ struct TimelineGraphEditorPanel: View {
         let values = TimelineGraphEngine.evaluate(
             keyframes: keyframes,
             property: selectedProperty,
-            at: currentFrame,
+            at: currentGraphFrame,
             fallback: fallback
         )
         keyframes = TimelineGraphEngine.addKeyframe(
             keyframes,
             property: selectedProperty,
-            frame: currentFrame,
+            frame: currentGraphFrame,
             values: values,
             interpolation: .easeInOut
         )
-        selectedKeyframeID = propertyKeyframes.first(where: { $0.frame == currentFrame })?.id
+        selectedKeyframeID = propertyKeyframes.first(where: { $0.frame == currentGraphFrame })?.id
         selectedKeyframeIDs = selectedKeyframeID.map { Set([$0]) } ?? []
         isMultiSelectEnabled = false
     }
@@ -747,7 +750,7 @@ struct TimelineGraphEditorPanel: View {
     private func pasteKeyframeAtPlayhead() {
         guard let copiedKeyframe else { return }
         let pasted = TimelineKeyframe(
-            frame: currentFrame,
+            frame: currentGraphFrame,
             property: selectedProperty,
             values: copiedKeyframe.values,
             interpolation: copiedKeyframe.interpolation,
@@ -767,7 +770,7 @@ struct TimelineGraphEditorPanel: View {
             spatialEaseOutSpeed: copiedKeyframe.spatialEaseOutSpeed,
             spatialEaseOutInfluence: copiedKeyframe.spatialEaseOutInfluence
         )
-        keyframes.removeAll { $0.property == selectedProperty && $0.frame == currentFrame }
+        keyframes.removeAll { $0.property == selectedProperty && $0.frame == currentGraphFrame }
         keyframes.append(pasted)
         keyframes.sort { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
         selectedKeyframeID = pasted.id
@@ -993,7 +996,7 @@ struct TimelineGraphEditorPanel: View {
         let pasted = copiedKeyframes.map { source -> TimelineKeyframe in
             var copy = source
             copy.id = UUID()
-            copy.frame = max(currentFrame + source.frame - origin, 0)
+            copy.frame = max(currentGraphFrame + source.frame - origin, 0)
             copy.property = selectedProperty
             return copy
         }
@@ -1154,7 +1157,7 @@ struct TimelineGraphEditorPanel: View {
             let frames = frameRange
             ZStack(alignment: .topLeading) {
                 graphGrid(in: rect)
-                let playheadTime = graphMode == .curve ? curvePlayheadProgress : Double(currentFrame)
+                let playheadTime = graphMode == .curve ? curvePlayheadProgress : Double(currentGraphFrame)
                 let playheadX = point(time: playheadTime, value: range.upperBound, in: rect, frames: frames, values: range).x
                 Path { path in
                     path.move(to: CGPoint(x: playheadX, y: rect.minY))
@@ -1497,7 +1500,7 @@ struct TimelineGraphEditorPanel: View {
         let points = propertyKeyframes
         guard points.count > 1 else { return nil }
         let playheadIndex = (0..<(points.count - 1)).first {
-            currentFrame > points[$0].frame && currentFrame < points[$0 + 1].frame
+            currentGraphFrame > points[$0].frame && currentFrame < points[$0 + 1].frame
         }
         let selectedIndex = points.firstIndex(where: { $0.id == selectedKeyframeID })
         let selectedSegmentIndex = selectedIndex.map { $0 < points.count - 1 ? $0 : $0 - 1 }
@@ -1509,7 +1512,7 @@ struct TimelineGraphEditorPanel: View {
     private var curvePlayheadProgress: Double {
         guard let segment = selectedCurveSegment else { return 0 }
         let span = Double(max(segment.end.frame - segment.start.frame, 1))
-        return min(max((Double(currentFrame - segment.start.frame)) / span, 0), 1)
+        return min(max((Double(currentGraphFrame - segment.start.frame)) / span, 0), 1)
     }
 
     @ViewBuilder
@@ -1764,7 +1767,7 @@ struct TimelineGraphEditorPanel: View {
 
     private var frameRange: ClosedRange<Double> {
         if graphMode == .curve { return 0...1 }
-        return viewport.localFrameRange(relativeTo: layerStartFrame, frameRate: frameRate)
+        return viewport.makeTransform(frameRate: frameRate).localFrameRange(relativeTo: layerStartFrame)
     }
 
     private var speedSamples: [(frame: Double, speed: Double)] {
