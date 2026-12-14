@@ -109,6 +109,7 @@ struct TimelinePanel: View {
     @ObservedObject var playbackState: CompositionPlaybackState
     @Binding var viewport: TimelineViewportModel
     var duration: Double
+    var compositionName: String = "Composition"
     var frameRate: Int
     var onSeek: (Double) -> Void
     var onScrub: (Double) -> Void
@@ -237,7 +238,7 @@ struct TimelinePanel: View {
             let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
             let rows = orderedMedia
             let rowIndices = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($0.element.id, $0.offset) })
-            let primaryID = rows.first(where: { $0.kind != .audio })?.id
+            let primaryID = rows.first(where: { $0.kind != .audio && $0.kind != .group })?.id
             let firstAudioID = rows.first(where: { $0.kind == .audio })?.id
 
             VStack(spacing: 0) {
@@ -248,6 +249,7 @@ struct TimelinePanel: View {
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(spacing: 0) {
+                            rootCompositionRow(layout: layout, duration: safeDuration)
                             ForEach(rows) { asset in
                                 if asset.id == firstAudioID {
                                     audioSectionHeader
@@ -653,6 +655,52 @@ struct TimelinePanel: View {
         )
     }
 
+    private func rootCompositionRow(layout: TimelineCoordinateSpace, duration: Double) -> some View {
+        let startX = layout.x(forSeconds: 0)
+        let endX = layout.x(forSeconds: duration)
+        return HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Image(systemName: "rectangle.stack.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(AstraTheme.accent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("ROOT")
+                        .font(.system(size: 6, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(AstraTheme.accent)
+                    Text(compositionName)
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 5)
+            .frame(width: labelWidth, height: rowHeight)
+            .background(AstraTheme.elevated)
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 5).fill(AstraTheme.accent.opacity(0.10))
+                RoundedRectangle(cornerRadius: 5).stroke(AstraTheme.accent.opacity(0.55), lineWidth: 1)
+                Text("Composition range")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(AstraTheme.accent)
+                    .padding(.horizontal, 6)
+            }
+            .frame(width: max(endX - startX, 1), height: 26)
+            .offset(x: max(startX, 0), y: 0)
+            .frame(width: layout.laneWidth, height: rowHeight, alignment: .leading)
+            .clipped()
+            Image(systemName: "lock.fill")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(AstraTheme.subtleText)
+                .frame(width: reorderControlWidth, height: rowHeight)
+                .background(AstraTheme.elevated)
+        }
+        .background(AstraTheme.surface)
+        .overlay(alignment: .bottom) { Rectangle().fill(AstraTheme.accent.opacity(0.5)).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(compositionName), root composition track")
+    }
+
     private func trackRow(
         _ asset: MediaAsset,
         clips: [TimelineClip],
@@ -661,7 +709,6 @@ struct TimelinePanel: View {
         layout: TimelineCoordinateSpace
     ) -> some View {
         let selected = selectedAssetIDs.contains(asset.id) || selectedAssetID == asset.id
-        let isGroup = asset.kind == .group
         let tint = color(for: asset.labelColor)
         let rowKeyframes = layerKeyframes[asset.id] ?? []
         let fps = TimelineTimebase.normalizedFrameRate(frameRate)
@@ -784,7 +831,11 @@ struct TimelinePanel: View {
                         ? layout.frameDelta(forTranslation: clipDragTranslation, frameRate: fps)
                         : 0
                     let moveTargetFrame = moving
-                        ? snappedFrame((clipDragStartFrame ?? clip.startFrame) + moveDeltaFrames, excluding: clip.id, frameRate: fps)
+                        ? snappedFrame(
+                            TimelineEngine.destinationFrame(startFrame: clipDragStartFrame ?? clip.startFrame, offset: moveDeltaFrames),
+                            excluding: clip.id,
+                            frameRate: fps
+                        )
                         : clip.startFrame
                     let movePreviewOffset = moving
                         ? CGFloat(moveTargetFrame - clip.startFrame) / CGFloat(fps) * layout.pointsPerSecond
@@ -1147,7 +1198,10 @@ struct TimelinePanel: View {
                 .flatMap { [$0.startFrame, $0.endFrame] }
         }
         if clipSnappingEnabled {
-            candidates += layerKeyframes.values.flatMap { $0.map(\.frame) }
+            candidates += layerKeyframes.map { layerID, frames in
+                let layerStart = layerStartFrames[layerID] ?? 0
+                return frames.map { TimelineEngine.destinationFrame(startFrame: layerStart, offset: $0.frame) }
+            }.flatMap { $0 }
         }
         if magneticTimelineEnabled {
             candidates += markers.map(\.frame)
