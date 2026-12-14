@@ -159,7 +159,7 @@ struct TimelinePanel: View {
     private let labelWidth: CGFloat = 148
     private let trackNameWidth: CGFloat = 76
     private let trackControlWidth: CGFloat = 72
-    private let reorderControlWidth: CGFloat = 28
+    private let reorderControlWidth: CGFloat = 40
     private let rowHeight: CGFloat = 38
     private let basePointsPerSecond: CGFloat = 34.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * CGFloat(viewport.zoomScale) }
@@ -716,8 +716,8 @@ struct TimelinePanel: View {
     }
 
     private func rootCompositionRow(layout: TimelineCoordinateSpace, duration: Double) -> some View {
-        let startX = layout.x(forSeconds: 0)
-        let endX = layout.x(forSeconds: duration)
+        let startX = max(layout.x(forSeconds: 0), 0)
+        let endX = min(layout.x(forSeconds: duration), layout.laneWidth)
         return HStack(spacing: 0) {
             HStack(spacing: 4) {
                 Image(systemName: "rectangle.stack.fill")
@@ -746,7 +746,7 @@ struct TimelinePanel: View {
                     .padding(.horizontal, 6)
             }
             .frame(width: max(endX - startX, 1), height: 26)
-            .offset(x: max(startX, 0), y: 0)
+            .offset(x: startX, y: 0)
             .frame(width: layout.laneWidth, height: rowHeight, alignment: .leading)
             .clipped()
             Image(systemName: "lock.fill")
@@ -814,6 +814,9 @@ struct TimelinePanel: View {
                 }
             }
             .buttonStyle(.plain)
+            .onTapGesture(count: 2) {
+                if hasChildren(asset.id) { toggleCollapsedLayer(asset.id) }
+            }
             .contextMenu {
                 Button { selectLayer(asset.id) } label: { Label(selected ? "Deselect Layer" : "Select Layer", systemImage: "cursorarrow") }
                 Button {
