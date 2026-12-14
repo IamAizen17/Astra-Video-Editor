@@ -226,7 +226,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         try values.encode(backgroundHex, forKey: .backgroundHex)
         try values.encode(previewSettings, forKey: .previewSettings)
         try values.encode(editingSettings, forKey: .editingSettings)
-        try values.encode(max(timelineSchemaVersion, 1), forKey: .timelineSchemaVersion)
+        try values.encode(max(timelineSchemaVersion, 0), forKey: .timelineSchemaVersion)
     }
 
     private static func inferredAspectPreset(width: Int, height: Int) -> String {
