@@ -198,8 +198,10 @@ struct TimelineViewportModel: Equatable {
     }
 
     private mutating func refreshVisibleRange() {
+        let safeScale = max(pointsPerSecond, 0.001)
+        centerTime = Self.clampedTime(offset + laneWidth / (2 * safeScale))
         let left = Self.clampedTime(offset)
-        let right = Self.clampedTime(offset + laneWidth / max(pointsPerSecond, 0.001))
+        let right = Self.clampedTime(offset + laneWidth / safeScale)
         visibleTimeRange = left...max(right, left)
     }
 

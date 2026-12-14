@@ -79,9 +79,9 @@ final class TimelineViewportModelTests: XCTestCase {
         viewport.autoScroll(pointerX: 395)
         XCTAssertGreaterThan(viewport.offset, initialOffset)
 
-        let center = viewport.centerTime
+        let offset = viewport.offset
         viewport.updateGeometry(laneWidth: 220, frameRate: 30, duration: 120)
-        XCTAssertEqual(viewport.centerTime, center, accuracy: 0.000001)
+        XCTAssertEqual(viewport.offset, offset, accuracy: 0.000001)
         XCTAssertGreaterThan(viewport.visibleTimeRange.upperBound, viewport.visibleTimeRange.lowerBound)
     }
 

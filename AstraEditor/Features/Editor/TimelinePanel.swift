@@ -281,7 +281,7 @@ struct TimelinePanel: View {
                 viewport.seek(to: TimelineTimebase.frame(for: time, frameRate: frameRate))
             }
         }
-        .modifier(TimelinePinchZoomModifier(viewport: $viewport))
+        .modifier(TimelinePinchZoomModifier(viewport: $viewport, leadingInset: Double(labelWidth), trailingInset: Double(reorderControlWidth)))
         .background(AstraTheme.background)
         .alert("Go to Timecode", isPresented: $showingTimecodePrompt) {
             TextField("HH:MM:SS:FF", text: $timecodeInput)
@@ -1064,6 +1064,8 @@ private struct AudioWaveformShape: Shape {
 
 private struct TimelinePinchZoomModifier: ViewModifier {
     @Binding var viewport: TimelineViewportModel
+    let leadingInset: Double
+    let trailingInset: Double
     @State private var lastMagnification: CGFloat?
 
     func body(content: Content) -> some View {
@@ -1073,7 +1075,8 @@ private struct TimelinePinchZoomModifier: ViewModifier {
                     .onChanged { value in
                         let previous = lastMagnification ?? 1
                         let magnification = max(value.magnification, 0.01)
-                        let anchorX = Double(value.startAnchor.x) * viewport.laneWidth
+                        let panelWidth = viewport.laneWidth + leadingInset + trailingInset
+                        let anchorX = Double(value.startAnchor.x) * panelWidth - leadingInset
                         viewport.zoom(by: Double(magnification / max(previous, 0.01)), anchorX: anchorX)
                         lastMagnification = magnification
                     }
