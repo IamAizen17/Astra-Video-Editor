@@ -2423,6 +2423,7 @@ struct EditorWorkspaceView: View {
                 duplicate.id = UUID()
                 duplicate.originalName += " Copy"
                 project.media.append(duplicate)
+                copy.id = duplicate.id
                 copy.sourceMediaID = duplicate.id
                 copy.clips = copy.clips.map { clip in
                     var segment = clip
@@ -2446,7 +2447,7 @@ struct EditorWorkspaceView: View {
             }
 
             project.compositions[compositionIndex].layers.append(copy)
-            duplicatedIDs.append(copy.id)
+            duplicatedIDs.append(copy.sourceMediaID ?? copy.id)
         }
 
         project.compositions[compositionIndex].layers = TimelineComposition.stableTrackOrder(
