@@ -288,7 +288,7 @@ struct TimelinePanel: View {
             let primaryID = rows.first(where: { $0.kind != .audio && $0.kind != .group })?.id
             let firstAudioID = rows.first(where: { $0.kind == .audio })?.id
 
-            VStack(spacing: 0) {
+            AnyView(VStack(spacing: 0) {
                 ruler(layout: layout, duration: safeDuration)
                 cacheStatusStrip(layout: layout)
                 if rows.isEmpty {
@@ -464,6 +464,7 @@ struct TimelinePanel: View {
                 guard !active, draggingKeyframeID != nil else { return }
                 resetKeyframeDrag(cancel: true)
             }
+            })
         }
         .modifier(TimelinePinchZoomModifier(viewport: $viewport, gestureArbiter: $gestureArbiter, leadingInset: Double(labelWidth), trailingInset: Double(reorderControlWidth)))
         .background(AstraTheme.background)
