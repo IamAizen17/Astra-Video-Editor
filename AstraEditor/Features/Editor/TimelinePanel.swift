@@ -21,14 +21,35 @@ enum TimelineLayerSelection {
 }
 
 struct TimelineCoordinateSpace: Equatable {
+    let transform: TimelineViewportTransform
     let laneWidth: CGFloat
     let pointsPerSecond: CGFloat
     let viewportCenterTime: Double
 
-    init(laneWidth: CGFloat, pointsPerSecond: CGFloat, viewportCenterTime: Double) {
+    init(viewport: TimelineViewportModel, laneWidth: CGFloat, frameRate: Int) {
+        let transform = viewport.makeTransform(laneWidth: Double(laneWidth), frameRate: frameRate)
+        self.transform = transform
         self.laneWidth = laneWidth
-        self.pointsPerSecond = pointsPerSecond
-        self.viewportCenterTime = viewportCenterTime
+        self.pointsPerSecond = CGFloat(transform.pointsPerSecond)
+        self.viewportCenterTime = transform.centerTime
+    }
+
+    init(laneWidth: CGFloat, pointsPerSecond: CGFloat, viewportCenterTime: Double) {
+        let width = max(laneWidth.isFinite ? laneWidth : 1, 1)
+        let scale = max(pointsPerSecond.isFinite ? pointsPerSecond : 0.001, 0.001)
+        let offset = viewportCenterTime - Double(width / (2 * scale))
+        let lower = offset.isFinite ? offset : 0
+        let upper = lower + Double(width / scale)
+        self.transform = TimelineViewportTransform(
+            offset: lower,
+            pointsPerSecond: Double(scale),
+            laneWidth: Double(width),
+            frameRate: 30,
+            visibleTimeRange: lower...max(upper, lower)
+        )
+        self.laneWidth = width
+        self.pointsPerSecond = scale
+        self.viewportCenterTime = self.transform.centerTime
     }
 
     init(laneWidth: CGFloat, pointsPerSecond: CGFloat, playheadTime: Double) {
@@ -36,11 +57,11 @@ struct TimelineCoordinateSpace: Equatable {
     }
 
     var contentOffset: CGFloat {
-        laneWidth / 2 - CGFloat(max(viewportCenterTime, 0)) * pointsPerSecond
+        CGFloat(transform.x(forTime: 0))
     }
 
     func x(forSeconds seconds: Double) -> CGFloat {
-        contentOffset + CGFloat(max(seconds, 0)) * pointsPerSecond
+        CGFloat(transform.x(forTime: seconds))
     }
 
     func x(forFrame frame: Int, frameRate: Int) -> CGFloat {
@@ -56,7 +77,7 @@ struct TimelineCoordinateSpace: Equatable {
     }
 
     func frameDelta(forTranslation translation: CGFloat, frameRate: Int) -> Int {
-        Int((translation / max(pointsPerSecond, 0.001) * CGFloat(TimelineTimebase.normalizedFrameRate(frameRate))).rounded())
+        transform.frameDelta(forTranslation: Double(translation), frameRate: frameRate)
     }
 }
 
@@ -199,9 +220,9 @@ struct TimelinePanel: View {
         GeometryReader { geometry in
             let laneWidth = max(geometry.size.width - labelWidth - reorderControlWidth, 1)
             let layout = TimelineCoordinateSpace(
+                viewport: viewport,
                 laneWidth: laneWidth,
-                pointsPerSecond: pointsPerSecond,
-                viewportCenterTime: viewport.centerTime
+                frameRate: frameRate
             )
             let safeDuration = max(duration.isFinite ? duration : 60, 1)
             let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
