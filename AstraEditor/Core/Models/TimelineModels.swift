@@ -1353,7 +1353,7 @@ struct TimelineComposition: Codable, Identifiable, Equatable {
     }
 
     mutating func recalculateDuration() {
-        durationFrames = max(contentExtentFrames, minimumDurationFrames, userDurationFrames ?? 0, 1)
+        durationFrames = max(max(contentExtentFrames, minimumDurationFrames), max(userDurationFrames ?? 0, 1))
     }
 
     static func stableTrackOrder(_ layers: [TimelineLayer]) -> [TimelineLayer] {
