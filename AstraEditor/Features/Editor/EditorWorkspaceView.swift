@@ -3250,6 +3250,7 @@ struct EditorWorkspaceView: View {
               let targetLayer = composition.layers.first(where: { $0.id == targetID || $0.sourceMediaID == targetID }),
               TimelineFrameScheduler.canEditLayer(sourceLayer.id, in: composition),
               TimelineFrameScheduler.canEditLayer(targetLayer.id, in: composition),
+              sourceLayer.parentLayerID == targetLayer.parentLayerID,
               isAudioLayer(sourceLayer) == isAudioLayer(targetLayer) else { return }
         let resolvedSourceID = sourceLayer.id
         let resolvedTargetID = targetLayer.id
@@ -3260,18 +3261,12 @@ struct EditorWorkspaceView: View {
             }
             return $0.offset < $1.offset
         }.map(\.element)
-        let visualOrder = displaySortedLayers.filter { !isAudioLayer($0) }.map(\.id)
-        let audioOrder = displaySortedLayers.filter(isAudioLayer).map(\.id)
-        let displayOrder = visualOrder + audioOrder
-        let groupOrder = isAudioLayer(sourceLayer) ? audioOrder : visualOrder
-        guard let insertionIndex = TimelineEngine.insertionIndex(
+        let displayOrder = displaySortedLayers.map(\.id)
+        guard let destinationIndex = TimelineEngine.insertionIndex(
             before: resolvedTargetID,
             movingLayerID: resolvedSourceID,
-            in: groupOrder
+            in: displayOrder
         ) else { return }
-        let destinationIndex = isAudioLayer(sourceLayer)
-            ? visualOrder.count + insertionIndex
-            : insertionIndex
         let reordered = TimelineEngine.reorderLayers(
             composition.layers,
             displayOrder: displayOrder,
