@@ -119,7 +119,7 @@ struct TimelineClip: Codable, Identifiable, Equatable {
     ) {
         self.id = id
         self.mediaID = mediaID
-        self.trackIndex = max(trackIndex, 0)
+        self.trackIndex = trackIndex
         self.startFrame = max(startFrame, 0)
         self.sourceStartFrame = max(sourceStartFrame, 0)
         self.durationFrames = max(durationFrames, 1)
@@ -1315,6 +1315,8 @@ struct TimelineComposition: Codable, Identifiable, Equatable {
     var height: Int
     var frameRate: Int
     var durationFrames: Int
+    var minimumDurationFrames: Int
+    var userDurationFrames: Int?
     var revision: Int
     var layers: [TimelineLayer]
 
@@ -1325,6 +1327,8 @@ struct TimelineComposition: Codable, Identifiable, Equatable {
         height: Int,
         frameRate: Int,
         durationFrames: Int,
+        minimumDurationFrames: Int = 1,
+        userDurationFrames: Int? = nil,
         revision: Int = 0,
         layers: [TimelineLayer] = []
     ) {
@@ -1334,8 +1338,62 @@ struct TimelineComposition: Codable, Identifiable, Equatable {
         self.height = min(max(height, 1), 3840)
         self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
         self.durationFrames = max(durationFrames, 1)
+        self.minimumDurationFrames = max(minimumDurationFrames, 1)
+        self.userDurationFrames = userDurationFrames.map { max($0, 1) }
         self.revision = max(revision, 0)
-        self.layers = layers.sorted { $0.trackIndex < $1.trackIndex }
+        self.layers = Self.stableTrackOrder(layers)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, width, height, frameRate, durationFrames, minimumDurationFrames, userDurationFrames, revision, layers
+    }
+
+    var contentExtentFrames: Int {
+        max(layers.map(\\.endFrame).max() ?? 0, 1)
+    }
+
+    mutating func recalculateDuration() {
+        durationFrames = max(contentExtentFrames, minimumDurationFrames, userDurationFrames ?? 0, 1)
+    }
+
+    static func stableTrackOrder(_ layers: [TimelineLayer]) -> [TimelineLayer] {
+        layers.enumerated().sorted {
+            if $0.element.trackIndex != $1.element.trackIndex {
+                return $0.element.trackIndex < $1.element.trackIndex
+            }
+            return $0.offset < $1.offset
+        }.map(\\.element)
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        width = min(max(try values.decodeIfPresent(Int.self, forKey: .width) ?? 1, 1), 3840)
+        height = min(max(try values.decodeIfPresent(Int.self, forKey: .height) ?? 1, 1), 3840)
+        frameRate = TimelineTimebase.normalizedFrameRate(try values.decodeIfPresent(Int.self, forKey: .frameRate) ?? 30)
+        durationFrames = max(try values.decodeIfPresent(Int.self, forKey: .durationFrames) ?? 1, 1)
+        minimumDurationFrames = max(try values.decodeIfPresent(Int.self, forKey: .minimumDurationFrames) ?? 1, 1)
+        userDurationFrames = try values.decodeIfPresent(Int.self, forKey: .userDurationFrames).map { max($0, 1) }
+        if !values.contains(.userDurationFrames) {
+            userDurationFrames = durationFrames
+        }
+        revision = max(try values.decodeIfPresent(Int.self, forKey: .revision) ?? 0, 0)
+        layers = Self.stableTrackOrder(try values.decodeIfPresent([TimelineLayer].self, forKey: .layers) ?? [])
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(id, forKey: .id)
+        try values.encode(name, forKey: .name)
+        try values.encode(width, forKey: .width)
+        try values.encode(height, forKey: .height)
+        try values.encode(frameRate, forKey: .frameRate)
+        try values.encode(durationFrames, forKey: .durationFrames)
+        try values.encode(minimumDurationFrames, forKey: .minimumDurationFrames)
+        try values.encodeIfPresent(userDurationFrames, forKey: .userDurationFrames)
+        try values.encode(revision, forKey: .revision)
+        try values.encode(layers, forKey: .layers)
     }
 }
 
