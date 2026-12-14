@@ -2900,6 +2900,8 @@ enum TimelineGraphEngine {
             }
             return layer
         }
+        let externalParentIDs = Set(nestedLayers.compactMap(\\.parentLayerID).filter { !nestedLayerIDs.contains($0) })
+        let inheritedParentID = externalParentIDs.count == 1 ? externalParentIDs.first : nil
         let nested = TimelineComposition(
             name: name,
             width: parent.width,
@@ -2917,6 +2919,7 @@ enum TimelineGraphEngine {
             precompositionID: nested.id,
             startFrame: start,
             durationFrames: max(end - start, 1),
+            parentLayerID: inheritedParentID,
             matteSourceLayerID: matteMode == nil ? nil : (excludeTopLayer ? selected.first?.id : selected.last?.id),
             matteMode: matteMode
         )
@@ -2953,6 +2956,9 @@ enum TimelineGraphEngine {
 
         for asset in project.media where !nestedMediaIDs.contains(asset.id) {
             let existingLayer = existingMediaLayers.first(where: { $0.sourceMediaID == asset.id })
+            guard let projectClips = groupedClips[asset.id], !projectClips.isEmpty || existingLayer != nil else {
+                continue
+            }
             let sourceClips = groupedClips[asset.id] ?? existingLayer?.clips ?? []
 
             let trackIndex: Int
@@ -3033,6 +3039,8 @@ enum TimelineGraphEngine {
         ) else { return nil }
         project.compositions[rootIndex] = parent
         project.compositions.append(nested)
+        let nestedMediaIDs = Set(nested.layers.compactMap(\\.sourceMediaID))
+        project.clips.removeAll { nestedMediaIDs.contains($0.mediaID) }
         invalidateCompositionAndAncestors(project: &project, compositionID: nested.id)
         return nested.id
     }
