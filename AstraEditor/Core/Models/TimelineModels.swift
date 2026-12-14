@@ -3385,7 +3385,10 @@ enum TimelineGraphEngine {
         mediaIDsToRemove: Set<UUID> = []
     ) {
         guard let target = project.compositions.first(where: { $0.id == compositionID }) else { return }
-        let selectedLayers = target.layers.filter { layerIDs.contains($0.id) }
+        let selectedLayers = target.layers.filter {
+            layerIDs.contains($0.id) || $0.sourceMediaID.map(layerIDs.contains) == true
+        }
+        let resolvedLayerIDs = Set(selectedLayers.map(\.id))
         let mediaIDs = mediaIDsToRemove.union(selectedLayers.compactMap { layer in
             layer.source == .media ? layer.sourceMediaID : nil
         })
@@ -3397,7 +3400,7 @@ enum TimelineGraphEngine {
         for compositionIndex in project.compositions.indices {
             let originalLayers = project.compositions[compositionIndex].layers
             let removedIDs = Set(originalLayers.compactMap { layer -> UUID? in
-                if project.compositions[compositionIndex].id == compositionID && layerIDs.contains(layer.id) {
+                if project.compositions[compositionIndex].id == compositionID && resolvedLayerIDs.contains(layer.id) {
                     return layer.id
                 }
                 if let mediaID = layer.sourceMediaID, mediaIDs.contains(mediaID) {
