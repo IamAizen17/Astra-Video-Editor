@@ -8,6 +8,8 @@ struct ShapeSettingsPanel: View {
     let onApply: (TimelineShape) -> Void
     let currentFrame: Int
     let frameRate: Int
+    let layerStartFrame: Int
+    @Binding private var viewport: TimelineViewportModel
     let onSeekFrame: (Int) -> Void
 
     @State private var shape: TimelineShape
@@ -26,6 +28,8 @@ struct ShapeSettingsPanel: View {
         shape: TimelineShape,
         currentFrame: Int = 0,
         frameRate: Int = 30,
+        layerStartFrame: Int = 0,
+        viewport: Binding<TimelineViewportModel>,
         onSeekFrame: @escaping (Int) -> Void = { _ in },
         onPreviewChange: @escaping (TimelineShape) -> Void = { _ in },
         onCancel: @escaping () -> Void = {},
@@ -35,6 +39,8 @@ struct ShapeSettingsPanel: View {
         self.initialShape = shape
         self.currentFrame = max(currentFrame, 0)
         self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
+        self.layerStartFrame = max(layerStartFrame, 0)
+        self._viewport = viewport
         self.onSeekFrame = onSeekFrame
         self.onPreviewChange = onPreviewChange
         self.onCancel = onCancel
@@ -131,6 +137,8 @@ struct ShapeSettingsPanel: View {
                 currentFrame: currentFrame,
                 frameRate: frameRate,
                 initialProperty: "trimStart",
+                layerStartFrame: layerStartFrame,
+                viewport: $viewport,
                 onSeekFrame: onSeekFrame,
                 onPreviewChange: { updated in trimKeyframes = updated },
                 onApply: { updated in trimKeyframes = updated }
