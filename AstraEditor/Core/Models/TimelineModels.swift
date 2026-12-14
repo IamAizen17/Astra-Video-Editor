@@ -1249,7 +1249,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     ) {
         self.id = id
         self.name = name
-        self.trackIndex = max(trackIndex, 0)
+        self.trackIndex = trackIndex
         self.source = source
         self.sourceMediaID = sourceMediaID
         self.precompositionID = precompositionID
@@ -2999,7 +2999,6 @@ enum TimelineGraphEngine {
             .flatMap { $0.layers.compactMap(\.sourceMediaID) })
         let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
         let existingMediaLayers = root.layers.filter { $0.source == .media }
-        let nonMediaLayers = root.layers.filter { $0.source != .media }
         let existingLayerTracks = Set(root.layers.map(\.trackIndex))
         var occupiedTracks = existingLayerTracks.union(project.clips.map(\.trackIndex))
         var usedMediaTracks = Set<Int>()
