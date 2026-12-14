@@ -3052,9 +3052,7 @@ enum TimelineGraphEngine {
             .flatMap { $0.layers.compactMap(\.sourceMediaID) })
         let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
         let existingMediaLayers = root.layers.filter { $0.source == .media }
-        let occupiedLayerIDs = Set(project.compositions
-            .filter { $0.id != project.rootCompositionID }
-            .flatMap { $0.layers.map(\.id) })
+        let occupiedLayerIDs = Set(project.compositions.flatMap(\.layers).map(\.id))
         let existingLayerTracks = Set(root.layers.map(\.trackIndex))
         var occupiedTracks = existingLayerTracks.union(project.clips.map(\.trackIndex))
         var usedMediaTracks = Set<Int>()
