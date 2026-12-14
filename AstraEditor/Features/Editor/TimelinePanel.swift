@@ -345,6 +345,9 @@ struct TimelinePanel: View {
                         .accessibilityHidden(true)
                 }
             }
+            .onChange(of: clips.map(\.id)) { ids in
+                if let selectedClipID, !ids.contains(selectedClipID) { self.selectedClipID = nil }
+            }
             .onAppear {
                 if !viewport.isConfigured {
                     viewport.seek(to: TimelineTimebase.frame(for: playheadTime, frameRate: frameRate))
