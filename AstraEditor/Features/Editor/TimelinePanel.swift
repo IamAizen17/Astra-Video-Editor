@@ -106,6 +106,17 @@ struct TimelinePanel: View {
     @State private var collapsedLayerIDs: Set<UUID> = []
     @State private var showingTimecodePrompt = false
     @State private var timecodeInput = "00:00:00:00"
+    @State private var gestureArbiter = TimelineGestureArbiter()
+    @State private var viewportPanTransaction = TimelineGestureTransaction<TimelineViewportModel>()
+    @State private var rulerStartPlayheadTime: Double?
+    @State private var rangeSelectionBasePrimaryID: UUID?
+    @State private var rangeSelectionBaseMode = false
+    @GestureState private var isViewportPanActive = false
+    @GestureState private var isRulerScrubActive = false
+    @GestureState private var isClipMoveGestureActive = false
+    @GestureState private var isTrimGestureActive = false
+    @GestureState private var isTrackReorderGestureActive = false
+    @GestureState private var isRangeSelectionGestureActive = false
 
     private let labelWidth: CGFloat = 72
     private let reorderControlWidth: CGFloat = 24
@@ -230,15 +241,32 @@ struct TimelinePanel: View {
                     }
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 8)
+                            .updating($isViewportPanActive) { _, state, _ in state = true }
                             .onChanged { value in
+                                if abs(value.translation.width) <= abs(value.translation.height) {
+                                    _ = gestureArbiter.begin(.verticalScroll)
+                                    return
+                                }
                                 guard draggingClipID == nil,
-                                      draggingTrimClipID == nil,
-                                      abs(value.translation.width) > abs(value.translation.height) else { return }
+                                      draggingTrimClipID == nil else { return }
+                                if gestureArbiter.owner == nil {
+                                    guard gestureArbiter.begin(.viewportPan) else { return }
+                                }
+                                guard gestureArbiter.owner == .viewportPan else { return }
+                                if !viewportPanTransaction.isActive {
+                                    _ = viewportPanTransaction.begin(with: viewport)
+                                }
                                 let delta = value.translation.width - panLastTranslation
                                 viewport.pan(horizontalPoints: Double(delta))
+                                viewportPanTransaction.updatePreview(viewport)
                                 panLastTranslation = value.translation.width
                             }
                             .onEnded { _ in
+                                if gestureArbiter.commit(.viewportPan) {
+                                    _ = viewportPanTransaction.commit()
+                                } else {
+                                    _ = gestureArbiter.commit(.verticalScroll)
+                                }
                                 panLastTranslation = 0
                             }
                     )
@@ -280,6 +308,51 @@ struct TimelinePanel: View {
             }
             .onChange(of: currentTime) { time in
                 viewport.seek(to: TimelineTimebase.frame(for: time, frameRate: frameRate))
+            }
+            .onChange(of: isViewportPanActive) { active in
+                guard !active, let original = viewportPanTransaction.cancel() else { return }
+                viewport = original
+                _ = gestureArbiter.cancel(.viewportPan)
+                panLastTranslation = 0
+            }
+            .onChange(of: isRulerScrubActive) { active in
+                guard !active, let startTime = rulerStartPlayheadTime else { return }
+                onSeek(startTime)
+                viewport.seek(to: TimelineTimebase.frame(for: startTime, frameRate: frameRate))
+                rulerStartPlayheadTime = nil
+                rulerStartTime = nil
+                _ = gestureArbiter.cancel(.rulerScrub)
+            }
+            .onChange(of: isClipMoveGestureActive) { active in
+                guard !active, draggingClipID != nil else { return }
+                draggingClipID = nil
+                clipDragStartFrame = nil
+                clipDragTranslation = 0
+                activeSnapFrame = nil
+                _ = gestureArbiter.cancel(.clipMove)
+            }
+            .onChange(of: isTrimGestureActive) { active in
+                guard !active, draggingTrimClipID != nil else { return }
+                draggingTrimClipID = nil
+                draggingTrimEdge = nil
+                trimTranslation = 0
+                activeSnapFrame = nil
+                _ = gestureArbiter.cancel(.trim)
+            }
+            .onChange(of: isTrackReorderGestureActive) { active in
+                guard !active, draggingLayerID != nil else { return }
+                draggingLayerID = nil
+                layerDragTranslation = 0
+                _ = gestureArbiter.cancel(.trackReorder)
+            }
+            .onChange(of: isRangeSelectionGestureActive) { active in
+                guard !active, rangeSelectionAnchorIndex != nil else { return }
+                selectedAssetIDs = rangeSelectionBaseIDs
+                selectedAssetID = rangeSelectionBasePrimaryID
+                isSelectionMode = rangeSelectionBaseMode
+                rangeSelectionAnchorIndex = nil
+                rangeSelectionBaseIDs.removeAll()
+                _ = gestureArbiter.cancel(.rangeSelect)
             }
         }
         .modifier(TimelinePinchZoomModifier(viewport: $viewport, leadingInset: Double(labelWidth), trailingInset: Double(reorderControlWidth)))
@@ -420,15 +493,21 @@ struct TimelinePanel: View {
             .contentShape(Rectangle())
             .simultaneousGesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($isRulerScrubActive) { _, state, _ in state = true }
                     .onChanged { value in
                         if rulerStartTime == nil {
+                            guard gestureArbiter.begin(.rulerScrub) else { return }
+                            rulerStartPlayheadTime = playheadTime
                             rulerStartTime = layout.viewportCenterTime + Double(value.startLocation.x - layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
                         }
+                        guard gestureArbiter.owner == .rulerScrub else { return }
                         let delta = Double(value.translation.width) / Double(max(layout.pointsPerSecond, 0.001))
                         onScrub(frameAlignedTime(max((rulerStartTime ?? layout.viewportCenterTime) - delta, 0)))
                     }
                     .onEnded { _ in
+                        guard gestureArbiter.commit(.rulerScrub) else { return }
                         rulerStartTime = nil
+                        rulerStartPlayheadTime = nil
                         onSeek(playheadTime)
                     }
             )
@@ -590,13 +669,18 @@ struct TimelinePanel: View {
             }
             .highPriorityGesture(
                 DragGesture(minimumDistance: 14)
+                    .updating($isRangeSelectionGestureActive) { _, state, _ in state = true }
                     .onChanged { value in
                         guard abs(value.translation.height) > abs(value.translation.width) * 1.2 else { return }
                         if rangeSelectionAnchorIndex == nil {
+                            guard gestureArbiter.begin(.rangeSelect) else { return }
                             rangeSelectionAnchorIndex = index
                             rangeSelectionBaseIDs = selectedAssetIDs
+                            rangeSelectionBasePrimaryID = selectedAssetID
+                            rangeSelectionBaseMode = isSelectionMode
                             isSelectionMode = true
                         }
+                        guard gestureArbiter.owner == .rangeSelect else { return }
                         let layerRows = orderedMedia
                         guard let anchor = rangeSelectionAnchorIndex, !layerRows.isEmpty else { return }
                         let delta = Int((value.translation.height / rowHeight).rounded())
@@ -610,8 +694,10 @@ struct TimelinePanel: View {
                         selectedAssetID = asset.id
                     }
                     .onEnded { _ in
+                        _ = gestureArbiter.commit(.rangeSelect)
                         rangeSelectionAnchorIndex = nil
                         rangeSelectionBaseIDs.removeAll()
+                        rangeSelectionBasePrimaryID = nil
                     }
             )
             .accessibilityHint("Swipe vertically in the layer column to select a range")
@@ -720,14 +806,17 @@ struct TimelinePanel: View {
                     .onTapGesture { selectLayer(asset.id) }
                     .gesture(
                         DragGesture(minimumDistance: 5)
+                            .updating($isClipMoveGestureActive) { _, state, _ in state = true }
                             .onChanged { value in
                                 guard draggingTrimClipID == nil,
                                       !lockedAssetIDs.contains(asset.id),
                                       abs(value.translation.width) > abs(value.translation.height) else { return }
                                 if draggingClipID != clip.id {
+                                    guard gestureArbiter.begin(.clipMove) else { return }
                                     draggingClipID = clip.id
                                     clipDragStartFrame = clip.startFrame
                                 }
+                                guard gestureArbiter.owner == .clipMove else { return }
                                 let origin = clipDragStartFrame ?? clip.startFrame
                                 let dragX = layout.x(forFrame: clip.startFrame, frameRate: fps) + value.location.x
                                 viewport.autoScroll(pointerX: Double(dragX))
@@ -745,6 +834,8 @@ struct TimelinePanel: View {
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
                                 let target = snappedFrame(origin + delta, excluding: clip.id, frameRate: fps)
                                 onMoveClip(clip.id, target, true)
+                                _ = gestureArbiter.commit(.clipMove)
+                                emitTimelineHaptic(.medium)
                                 draggingClipID = nil
                                 clipDragStartFrame = nil
                                 clipDragTranslation = 0
@@ -797,16 +888,24 @@ struct TimelinePanel: View {
             .contentShape(Rectangle())
             .highPriorityGesture(
                 DragGesture(minimumDistance: 2)
+                    .updating($isTrackReorderGestureActive) { _, state, _ in state = true }
                     .onChanged { value in
                         guard !lockedAssetIDs.contains(asset.id) else { return }
+                        if draggingLayerID != asset.id {
+                            guard gestureArbiter.begin(.trackReorder) else { return }
+                        }
+                        guard gestureArbiter.owner == .trackReorder else { return }
                         draggingLayerID = asset.id
                         layerDragTranslation = value.translation.height
                     }
                     .onEnded { value in
-                        if !lockedAssetIDs.contains(asset.id),
+                        if gestureArbiter.owner == .trackReorder,
+                           !lockedAssetIDs.contains(asset.id),
                            let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
                             onReorderLayer(asset.id, targetID)
+                            emitTimelineHaptic(.medium)
                         }
+                        _ = gestureArbiter.commit(.trackReorder)
                         draggingLayerID = nil
                         layerDragTranslation = 0
                     }
@@ -828,6 +927,7 @@ struct TimelinePanel: View {
             .contentShape(Rectangle())
             .highPriorityGesture(
                 DragGesture(minimumDistance: 2)
+                    .updating($isTrimGestureActive) { _, state, _ in state = true }
                     .onChanged { value in
                         guard !lockedAssetIDs.contains(clip.mediaID) else {
                             draggingTrimClipID = nil
@@ -837,9 +937,11 @@ struct TimelinePanel: View {
                             return
                         }
                         if draggingTrimClipID != clip.id || draggingTrimEdge != edge {
+                            guard gestureArbiter.begin(.trim) else { return }
                             draggingTrimClipID = clip.id
                             draggingTrimEdge = edge
                         }
+                        guard gestureArbiter.owner == .trim else { return }
                         let edgeOriginX = edge == .leading
                             ? layout.x(forFrame: clip.startFrame, frameRate: frameRate)
                             : layout.x(forFrame: clip.endFrame, frameRate: frameRate)
@@ -880,6 +982,8 @@ struct TimelinePanel: View {
                             target = max(TimelineEngine.destinationFrame(startFrame: clip.startFrame, offset: 1), proposed)
                         }
                         onTrimClip(clip.id, edge, target)
+                        _ = gestureArbiter.commit(.trim)
+                        emitTimelineHaptic(.medium)
                         draggingTrimClipID = nil
                         draggingTrimEdge = nil
                         trimTranslation = 0
@@ -1006,6 +1110,12 @@ struct TimelinePanel: View {
         }
         let wholeSeconds = max(Int(seconds.rounded()), 0)
         return String(format: "%02d:%02d", wholeSeconds / 60, wholeSeconds % 60)
+    }
+
+    private func emitTimelineHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+        let generator = UIImpactFeedbackGenerator(style: style)
+        generator.prepare()
+        generator.impactOccurred()
     }
 
     private func frameAlignedTime(_ seconds: Double) -> Double {
