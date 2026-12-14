@@ -124,10 +124,11 @@ final class TimelineAudioMixer {
                 let sourceTimeRange = try await sourceTrack.load(.timeRange)
                 guard CMTIME_IS_NUMERIC(sourceTimeRange.start),
                       CMTIME_IS_NUMERIC(sourceTimeRange.duration) else { continue }
-                let sourceStart = CMTimeAdd(
-                    sourceTimeRange.start,
-                    CMTime(value: Int64(segment.sourceStartFrame), timescale: frameRate)
+                let sourceOffset = CMTime(
+                    seconds: (Double(segment.sourceStartFrame) + segment.sourceStartPhase) / Double(frameRate),
+                    preferredTimescale: 60_000
                 )
+                let sourceStart = CMTimeAdd(sourceTimeRange.start, sourceOffset)
                 let sourceEnd = CMTimeRangeGetEnd(sourceTimeRange)
                 guard CMTIME_IS_NUMERIC(sourceStart),
                       CMTIME_IS_NUMERIC(sourceEnd),

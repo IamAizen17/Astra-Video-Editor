@@ -6,6 +6,7 @@ struct TimelineAudioSegment: Identifiable, Equatable {
     let mediaID: UUID
     let trackIndex: Int
     let sourceStartFrame: Int
+    let sourceStartPhase: Double
     let destinationStartFrame: Int
     let durationFrames: Int
     let sourceDurationFrames: Int
@@ -47,7 +48,7 @@ enum TimelineAudioScheduler {
             let effects = (try? JSONEncoder().encode($0.effects)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
             return [
                 $0.id.uuidString, $0.layerID.uuidString, $0.mediaID.uuidString,
-                String($0.trackIndex), String($0.sourceStartFrame), String($0.destinationStartFrame),
+                String($0.trackIndex), String($0.sourceStartFrame), String($0.sourceStartPhase), String($0.destinationStartFrame),
                 String($0.durationFrames), String($0.sourceDurationFrames), String($0.playbackRate),
                 String($0.volume), String($0.isMuted), String($0.fadeInFrames), String($0.fadeOutFrames),
                 automation, effects
@@ -230,10 +231,17 @@ enum TimelineAudioScheduler {
                 guard clippedEnd > clippedStart else { continue }
 
                 let trimDeltaSeconds = clippedStart - destinationStartSeconds
-                let sourceStartSeconds = Double(max(clip.sourceStartFrame, 0)) / frameRate + trimDeltaSeconds * rate
+                let sourceStartSeconds = (
+                    Double(max(clip.sourceStartFrame, 0)) + clip.sourceFramePhase
+                ) / frameRate + trimDeltaSeconds * rate
                 let destinationStartFrame = max(Int((clippedStart * Double(rootFrameRate)).rounded()), 0)
                 let destinationDurationFrames = max(Int(((clippedEnd - clippedStart) * Double(rootFrameRate)).rounded()), 1)
-                let sourceStartFrame = max(Int((sourceStartSeconds * Double(rootFrameRate)).rounded()), 0)
+                let exactSourceStartFrame = sourceStartSeconds * Double(rootFrameRate)
+                guard exactSourceStartFrame.isFinite, exactSourceStartFrame >= 0,
+                      exactSourceStartFrame < Double(Int.max) else { continue }
+                let roundedSourceStartFrame = exactSourceStartFrame.rounded()
+                let sourceStartFrame = Int(roundedSourceStartFrame)
+                let sourceStartPhase = exactSourceStartFrame - roundedSourceStartFrame
                 let sourceDurationValue = (Double(destinationDurationFrames) * rate).rounded()
                 guard sourceDurationValue.isFinite, sourceDurationValue < Double(Int.max) else { continue }
 
@@ -267,6 +275,7 @@ enum TimelineAudioScheduler {
                     mediaID: mediaID,
                     trackIndex: layer.trackIndex,
                     sourceStartFrame: sourceStartFrame,
+                    sourceStartPhase: sourceStartPhase,
                     destinationStartFrame: destinationStartFrame,
                     durationFrames: destinationDurationFrames,
                     sourceDurationFrames: max(Int(sourceDurationValue), 1),

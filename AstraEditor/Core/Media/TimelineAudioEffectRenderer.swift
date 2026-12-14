@@ -66,6 +66,7 @@ enum TimelineAudioEffectRenderer {
             sourceIdentity,
             segment.id.uuidString,
             String(segment.sourceStartFrame),
+            String(segment.sourceStartPhase),
             String(segment.sourceDurationFrames),
             String(segment.destinationStartFrame),
             String(segment.durationFrames),
@@ -132,7 +133,9 @@ enum TimelineAudioEffectRenderer {
             throw TimelineAudioEffectRenderError.sourceRangeUnavailable
         }
 
-        let startSeconds = Double(max(segment.sourceStartFrame, 0)) / Double(frameRate)
+        let startSeconds = (
+            Double(max(segment.sourceStartFrame, 0)) + segment.sourceStartPhase
+        ) / Double(frameRate)
         let durationSeconds = Double(max(segment.sourceDurationFrames, 0)) / Double(frameRate)
         let startFrame = AVAudioFramePosition((startSeconds * sampleRate).rounded(.down))
         guard startFrame >= 0, startFrame < sourceFile.length else {

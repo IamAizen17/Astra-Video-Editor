@@ -2548,7 +2548,10 @@ struct EditorWorkspaceView: View {
                     for index in rootClips {
                         var clip = project.clips[index]
                         clip.sourceDurationFrames = rootMeasuredFrames
-                        clip.sourceStartFrame = min(clip.sourceStartFrame, rootMeasuredFrames - 1)
+                        if clip.sourceFrame(atDestinationOffset: 0) == nil {
+                            clip.sourceStartFrame = min(max(clip.sourceStartFrame, 0), rootMeasuredFrames - 1)
+                            clip.sourceFramePhase = 0
+                        }
                         let availableDuration = clip.maximumSourceBoundedDurationFrames
                         if clip.durationFrames == rootDefaultDurationFrames || clip.durationFrames > availableDuration {
                             clip.durationFrames = availableDuration
@@ -2578,7 +2581,10 @@ struct EditorWorkspaceView: View {
                             for clipIndex in project.compositions[compositionIndex].layers[layerIndex].clips.indices {
                                 var clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
                                 clip.sourceDurationFrames = compositionFrameDuration
-                                clip.sourceStartFrame = min(clip.sourceStartFrame, compositionFrameDuration - 1)
+                                if clip.sourceFrame(atDestinationOffset: 0) == nil {
+                                    clip.sourceStartFrame = min(max(clip.sourceStartFrame, 0), compositionFrameDuration - 1)
+                                    clip.sourceFramePhase = 0
+                                }
                                 let availableDuration = clip.maximumSourceBoundedDurationFrames
                                 if clip.durationFrames == compositionDefaultDuration || clip.durationFrames > availableDuration {
                                     clip.durationFrames = availableDuration

@@ -54,6 +54,42 @@ final class TimelineAudioAutomationTests: XCTestCase {
         XCTAssertLessThanOrEqual(zip(frames, frames.dropFirst()).map { $1 - $0 }.max() ?? 0, 6)
     }
 
+    func testAudioSegmentsRetainFractionalSourceFramePhase() throws {
+        var project = EditorProject.make(name: "Fractional audio source phase")
+        let media = MediaAsset(
+            originalName: "Audio",
+            relativePath: "Media/audio.m4a",
+            kind: .audio
+        )
+        let sourceClip = TimelineClip(
+            mediaID: media.id,
+            trackIndex: 0,
+            startFrame: 0,
+            sourceStartFrame: 10,
+            durationFrames: 8,
+            playbackRate: 0.5,
+            sourceDurationFrames: 100
+        )
+        let (_, rightClip) = try XCTUnwrap(TimelineEngine.split(sourceClip, at: 1))
+        let layer = TimelineLayer(
+            id: media.id,
+            name: media.originalName,
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: media.id,
+            clips: [rightClip],
+            startFrame: rightClip.startFrame,
+            durationFrames: rightClip.durationFrames
+        )
+        project.media = [media]
+        project.compositions[0].layers = [layer]
+        let root = try XCTUnwrap(project.compositions.first(where: { $0.id == project.rootCompositionID }))
+        let segments = TimelineAudioScheduler.segments(in: root, project: project)
+        let segment = try XCTUnwrap(segments.first)
+        XCTAssertEqual(segment.sourceStartFrame, rightClip.sourceStartFrame)
+        XCTAssertEqual(segment.sourceStartPhase, rightClip.sourceFramePhase, accuracy: 0.000001)
+    }
+
     func testAdaptiveSamplerEnforcesIntervalAndRefinesNonFiniteCurveProbes() {
         let frames = TimelineGraphEngine.adaptiveSampleFrames(
             between: [0, 240],
