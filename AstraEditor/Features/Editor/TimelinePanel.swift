@@ -790,15 +790,23 @@ struct TimelinePanel: View {
                         : 0
                     let leadingTarget = min(
                         max(
-                            snappedFrame(clip.startFrame + trimDeltaFrames, excluding: clip.id, frameRate: fps),
+                            snappedFrame(
+                                TimelineEngine.destinationFrame(startFrame: clip.startFrame, offset: trimDeltaFrames),
+                                excluding: clip.id,
+                                frameRate: fps
+                            ),
                             clip.minimumStartFrame
                         ),
                         max(clip.endFrame - 1, 0)
                     )
                     let trailingTarget = min(
                         max(
-                            clip.startFrame + 1,
-                            snappedFrame(clip.endFrame + trimDeltaFrames, excluding: clip.id, frameRate: fps)
+                            TimelineEngine.destinationFrame(startFrame: clip.startFrame, offset: 1),
+                            snappedFrame(
+                                TimelineEngine.destinationFrame(startFrame: clip.endFrame, offset: trimDeltaFrames),
+                                excluding: clip.id,
+                                frameRate: fps
+                            )
                         ),
                         clip.maximumEndFrame
                     )
