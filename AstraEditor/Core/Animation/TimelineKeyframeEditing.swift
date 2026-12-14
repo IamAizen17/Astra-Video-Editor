@@ -40,16 +40,16 @@ enum TimelineKeyframeEditing {
         let moving = keyframes.filter { ids.contains($0.id) }
         guard !moving.isEmpty, requestedDelta != 0 else { return 0 }
 
-        let minimumFrame = moving.map(\\.frame).min() ?? 0
-        let maximumFrame = max(moving.map(\\.frame).max() ?? 0, 0)
+        let minimumFrame = moving.map(\.frame).min() ?? 0
+        let maximumFrame = max(moving.map(\.frame).max() ?? 0, 0)
         let lowerBound = -Int64(max(minimumFrame, 0))
         let upperBound = Int64(Int.max) - Int64(maximumFrame)
         let requested = min(max(Int64(requestedDelta), lowerBound), upperBound)
-        let movingIDs = Set(moving.map(\\.id))
+        let movingIDs = Set(moving.map(\.id))
         let occupiedByProperty = Dictionary(
             grouping: keyframes.filter { !movingIDs.contains($0.id) },
-            by: \\.property
-        ).mapValues { Set($0.map(\\.frame)) }
+            by: \.property
+        ).mapValues { Set($0.map(\.frame)) }
 
         var blockedDeltas = Set<Int64>()
         for keyframe in moving {
@@ -83,7 +83,7 @@ enum TimelineKeyframeEditing {
         ids: Set<UUID>,
         by requestedDelta: Int
     ) -> [TimelineKeyframe] {
-        let movingIDs = Set(keyframes.filter { ids.contains($0.id) }.map(\\.id))
+        let movingIDs = Set(keyframes.filter { ids.contains($0.id) }.map(\.id))
         let resolvedDelta = resolvedFrameDelta(keyframes, ids: movingIDs, requestedDelta: requestedDelta)
         guard !movingIDs.isEmpty, resolvedDelta != 0 else {
             return canonicalized(keyframes, preferring: movingIDs)
@@ -97,13 +97,13 @@ enum TimelineKeyframeEditing {
             dimension: 0
         )
 
-        let affectedProperties = Set(keyframes.filter { movingIDs.contains($0.id) }.map(\\.property))
+        let affectedProperties = Set(keyframes.filter { movingIDs.contains($0.id) }.map(\.property))
         for property in affectedProperties.sorted() {
             updated = TimelineGraphEngine.reflowRovingKeyframes(updated, property: property)
             for mode in [TimelineSpatialBezierMode.continuous, .auto] {
                 let affectedIDs = Set(updated.filter {
                     $0.property == property && $0.spatialBezierMode == mode
-                }.map(\\.id))
+                }.map(\.id))
                 if !affectedIDs.isEmpty {
                     updated = TimelineGraphEngine.applySpatialBezierMode(
                         mode,
@@ -116,7 +116,7 @@ enum TimelineKeyframeEditing {
             for mode in [TimelineTemporalBezierMode.continuous, .auto] {
                 let affectedIDs = Set(updated.filter {
                     $0.property == property && $0.temporalBezierMode == mode
-                }.map(\\.id))
+                }.map(\.id))
                 if !affectedIDs.isEmpty {
                     updated = TimelineGraphEngine.applyTemporalBezierMode(
                         mode,
