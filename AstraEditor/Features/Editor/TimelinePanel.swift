@@ -94,6 +94,13 @@ struct TimelinePanel: View {
     @Binding var isSelectionMode: Bool
     var isSelectedLayerLocked: Bool = false
     var lockedAssetIDs: Set<UUID> = []
+    var visibleAssetIDs: Set<UUID> = []
+    var soloAssetIDs: Set<UUID> = []
+    var mutedAudioAssetIDs: Set<UUID> = []
+    var onSetLayerVisible: (UUID, Bool) -> Void = { _, _ in }
+    var onSetLayerSolo: (UUID, Bool) -> Void = { _, _ in }
+    var onSetLayerLocked: (UUID, Bool) -> Void = { _, _ in }
+    var onSetAudioMuted: (UUID, Bool) -> Void = { _, _ in }
     var layerStartFrames: [UUID: Int] = [:]
     var layerParentIDs: [UUID: UUID] = [:]
     var onSelectMarker: (TimelineMarker) -> Void = { _ in }
@@ -149,8 +156,10 @@ struct TimelinePanel: View {
     @GestureState private var isTrackReorderGestureActive = false
     @GestureState private var isRangeSelectionGestureActive = false
 
-    private let labelWidth: CGFloat = 72
-    private let reorderControlWidth: CGFloat = 24
+    private let labelWidth: CGFloat = 148
+    private let trackNameWidth: CGFloat = 76
+    private let trackControlWidth: CGFloat = 72
+    private let reorderControlWidth: CGFloat = 28
     private let rowHeight: CGFloat = 38
     private let basePointsPerSecond: CGFloat = 34.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * CGFloat(viewport.zoomScale) }
@@ -655,6 +664,54 @@ struct TimelinePanel: View {
         )
     }
 
+    private func trackControls(for asset: MediaAsset) -> some View {
+        let isVisible = visibleAssetIDs.contains(asset.id)
+        let isSolo = soloAssetIDs.contains(asset.id)
+        let isLocked = lockedAssetIDs.contains(asset.id)
+        let isAudio = asset.kind == .audio
+        return HStack(spacing: 1) {
+            Button { onSetLayerVisible(asset.id, !isVisible) } label: {
+                Image(systemName: isVisible ? "eye" : "eye.slash")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(isVisible ? AstraTheme.secondaryText : .orange)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isVisible ? "Hide \(asset.originalName)" : "Show \(asset.originalName)")
+            Button { onSetLayerSolo(asset.id, !isSolo) } label: {
+                Text("S")
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .foregroundStyle(isSolo ? AstraTheme.accent : AstraTheme.secondaryText)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isSolo ? "Unsolo \(asset.originalName)" : "Solo \(asset.originalName)")
+            if isAudio {
+                Button { onSetAudioMuted(asset.id, !mutedAudioAssetIDs.contains(asset.id)) } label: {
+                    Image(systemName: mutedAudioAssetIDs.contains(asset.id) ? "speaker.slash" : "speaker.wave.2")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(mutedAudioAssetIDs.contains(asset.id) ? .orange : AstraTheme.secondaryText)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(mutedAudioAssetIDs.contains(asset.id) ? "Unmute \(asset.originalName)" : "Mute \(asset.originalName)")
+            }
+            Button { onSetLayerLocked(asset.id, !isLocked) } label: {
+                Image(systemName: isLocked ? "lock.fill" : "lock.open")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(isLocked ? AstraTheme.accent : AstraTheme.secondaryText)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isLocked ? "Unlock \(asset.originalName)" : "Lock \(asset.originalName)")
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     private func rootCompositionRow(layout: TimelineCoordinateSpace, duration: Double) -> some View {
         let startX = layout.x(forSeconds: 0)
         let endX = layout.x(forSeconds: duration)
@@ -745,7 +802,7 @@ struct TimelinePanel: View {
                 }
                 .padding(.leading, 4 + CGFloat(hierarchyDepth(for: asset.id)) * 8)
                 .padding(.trailing, 4)
-                .frame(width: labelWidth, height: rowHeight)
+                .frame(width: trackNameWidth, height: rowHeight)
                 .background(isPrimary ? AstraTheme.elevated.opacity(0.95) : (selected ? AstraTheme.elevated : AstraTheme.surface))
                 .overlay(alignment: .leading) {
                     if isPrimary {
@@ -776,7 +833,7 @@ struct TimelinePanel: View {
                 DragGesture(minimumDistance: 14)
                     .updating($isRangeSelectionGestureActive) { _, state, _ in state = true }
                     .onChanged { value in
-                        guard value.startLocation.x <= labelWidth,
+                        guard value.startLocation.x <= trackNameWidth,
                               abs(value.translation.height) > abs(value.translation.width) * 1.2 else { return }
                         if rangeSelectionAnchorIndex == nil {
                             guard gestureArbiter.begin(.rangeSelect) else { return }
@@ -810,6 +867,10 @@ struct TimelinePanel: View {
             .accessibilityAction(named: Text("Select Layer")) {
                 selectLayer(asset.id)
             }
+
+            trackControls(for: asset)
+                .frame(width: trackControlWidth, height: rowHeight)
+                .background(isPrimary ? AstraTheme.elevated.opacity(0.95) : AstraTheme.surface)
 
             ZStack(alignment: .topLeading) {
                 Color.clear
