@@ -3288,19 +3288,51 @@ enum TimelineGraphEngine {
     }
 
     static func removeMediaAsset(_ mediaID: UUID, from project: inout EditorProject) {
-        project.media.removeAll { $0.id == mediaID }
-        project.clips.removeAll { $0.mediaID == mediaID }
-        var affectedCompositionIDs = Set<UUID>()
+        let layerIDs = Set(project.compositions.flatMap(\.layers)
+            .filter { $0.sourceMediaID == mediaID }
+            .map(\.id))
+        removeTimelineLayers(
+            layerIDs,
+            from: &project,
+            compositionID: project.rootCompositionID,
+            mediaIDsToRemove: [mediaID]
+        )
+    }
 
-        for index in project.compositions.indices {
-            let originalLayers = project.compositions[index].layers
-            var updatedLayers: [TimelineLayer] = []
-            for original in originalLayers {
-                if original.sourceMediaID == mediaID {
-                    continue
+    static func removeTimelineLayers(
+        _ layerIDs: Set<UUID>,
+        from project: inout EditorProject,
+        compositionID: UUID,
+        mediaIDsToRemove: Set<UUID> = []
+    ) {
+        guard let target = project.compositions.first(where: { $0.id == compositionID }) else { return }
+        let selectedLayers = target.layers.filter { layerIDs.contains($0.id) }
+        let mediaIDs = mediaIDsToRemove.union(selectedLayers.compactMap { layer in
+            layer.source == .media ? layer.sourceMediaID : nil
+        })
+        let removedPrecompositionIDs = Set(selectedLayers.compactMap(\.precompositionID))
+        project.media.removeAll { mediaIDs.contains($0.id) }
+        project.clips.removeAll { mediaIDs.contains($0.mediaID) }
+
+        var affectedCompositionIDs = Set<UUID>()
+        for compositionIndex in project.compositions.indices {
+            let originalLayers = project.compositions[compositionIndex].layers
+            let removedIDs = Set(originalLayers.compactMap { layer -> UUID? in
+                if project.compositions[compositionIndex].id == compositionID && layerIDs.contains(layer.id) {
+                    return layer.id
                 }
+                if let mediaID = layer.sourceMediaID, mediaIDs.contains(mediaID) {
+                    return layer.id
+                }
+                return nil
+            })
+            var updatedLayers: [TimelineLayer] = []
+            for original in originalLayers where !removedIDs.contains(original.id) {
                 var layer = original
-                let retainedClips = layer.clips.filter { $0.mediaID != mediaID }
+                if let parentID = layer.parentLayerID, removedIDs.contains(parentID) {
+                    layer.parentLayerID = nil
+                }
+                let retainedClips = layer.clips.filter { !mediaIDs.contains($0.mediaID) }
                 if retainedClips != layer.clips {
                     layer.clips = retainedClips
                     if !retainedClips.isEmpty {
@@ -3313,9 +3345,14 @@ enum TimelineGraphEngine {
                 updatedLayers.append(layer)
             }
             if updatedLayers != originalLayers {
-                project.compositions[index].layers = updatedLayers
-                affectedCompositionIDs.insert(project.compositions[index].id)
+                project.compositions[compositionIndex].layers = updatedLayers
+                affectedCompositionIDs.insert(project.compositions[compositionIndex].id)
             }
+        }
+
+        let referencedPrecompositionIDs = Set(project.compositions.flatMap(\.layers).compactMap(\.precompositionID))
+        project.compositions.removeAll {
+            removedPrecompositionIDs.contains($0.id) && !referencedPrecompositionIDs.contains($0.id)
         }
 
         let rootBeforeSynchronization = project.compositions.first(where: { $0.id == project.rootCompositionID })
