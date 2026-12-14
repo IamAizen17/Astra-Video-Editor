@@ -1409,3 +1409,13 @@ The prior incremental timeline UI is now a foundation only. Rebuild around a sin
 - [ ] Verify opening Home, Projects, existing projects, and newly created projects on a physical iPhone; do not mark the crash fixed until the launch path is reproduced without a crash.
 
 Implementation commits: `879c1962` (timeline marker type-erasure boundary), `0b2b93fe` (editor workspace timeline isolation). Build and runtime verification are pending.
+
+
+## Editor launch crash regression window (2026-12-15)
+
+- [x] Identify last known working manual IPA build: #128, commit `6d765b764794dc6e282dab7a06450f9f19b5cec9`.
+- [x] Identify first reported crashing manual IPA build: #191, commit `a3610000171be3f1f943c4a6072f63bb861ff7d8`.
+- [x] Compare the 62 commits between builds; primary changed surfaces are `TimelinePanel`, `TimelineGraphEditorPanel`, `EditorWorkspaceView`, and the shared `TimelineViewportModel` integration.
+- [x] Add SwiftUI type-erasure boundaries around the timeline, graph editor, and workspace GeometryReader content to reduce recursive generic view metadata expansion.
+- [ ] Verify Simulator build/tests and reproduce opening Projects and an existing project without a crash.
+- [ ] Verify on the affected iPhone/iOS runtime; a successful archive alone does not prove the launch crash is fixed.
