@@ -20,6 +20,7 @@ struct TimelineViewportModel: Equatable {
     private(set) var visibleTimeRange: ClosedRange<Double>
     private(set) var playheadFrame: Int
     private(set) var laneWidth: Double
+    private(set) var isConfigured: Bool
     var followMode: TimelineViewportFollowMode
 
     init(
@@ -34,6 +35,7 @@ struct TimelineViewportModel: Equatable {
         self.playheadFrame = max(playheadFrame, 0)
         self.followMode = followMode
         self.laneWidth = 1
+        self.isConfigured = false
         self.offset = safeCenter
         self.visibleTimeRange = safeCenter...safeCenter
     }
@@ -45,6 +47,7 @@ struct TimelineViewportModel: Equatable {
     mutating func updateGeometry(laneWidth: Double, frameRate: Int, duration: Double) {
         let width = laneWidth.isFinite ? max(laneWidth, 1) : 1
         self.laneWidth = width
+        self.isConfigured = true
         if followMode != .off {
             applyPlaybackFollow(frame: playheadFrame, frameRate: frameRate)
         } else {

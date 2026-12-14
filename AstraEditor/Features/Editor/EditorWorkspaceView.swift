@@ -1823,7 +1823,8 @@ struct EditorWorkspaceView: View {
                 shape: shape,
                 currentFrame: max(currentFrame - layer.startFrame, 0),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
-                visibleFrameRange: timelineViewport.localFrameRange(relativeTo: layer.startFrame, frameRate: activeComposition?.frameRate ?? project.frameRate),
+                layerStartFrame: layer.startFrame,
+                viewport: $timelineViewport,
                 onSeekFrame: { localFrame in
                     let fps = activeComposition?.frameRate ?? project.frameRate
                     seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))

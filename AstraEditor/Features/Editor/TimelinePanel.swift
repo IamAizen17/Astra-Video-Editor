@@ -263,9 +263,13 @@ struct TimelinePanel: View {
                 }
             }
             .onAppear {
-                viewport.seek(to: TimelineTimebase.frame(for: playheadTime, frameRate: frameRate))
-                viewport.updateGeometry(laneWidth: Double(laneWidth), frameRate: frameRate, duration: duration)
-                viewport.setFollowMode(.centered, frameRate: frameRate)
+                if !viewport.isConfigured {
+                    viewport.seek(to: TimelineTimebase.frame(for: playheadTime, frameRate: frameRate))
+                    viewport.updateGeometry(laneWidth: Double(laneWidth), frameRate: frameRate, duration: duration)
+                    viewport.setFollowMode(.centered, frameRate: frameRate)
+                } else {
+                    viewport.updateGeometry(laneWidth: Double(laneWidth), frameRate: frameRate, duration: duration)
+                }
             }
             .onChange(of: geometry.size.width) { _ in
                 viewport.updateGeometry(laneWidth: Double(laneWidth), frameRate: frameRate, duration: duration)

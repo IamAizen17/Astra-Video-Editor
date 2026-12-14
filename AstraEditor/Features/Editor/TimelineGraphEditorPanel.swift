@@ -31,7 +31,8 @@ struct TimelineGraphEditorPanel: View {
     private let currentFrame: Int
     private let frameRate: Int
     private let initialKeyframes: [TimelineKeyframe]
-    private let sharedVisibleFrameRange: ClosedRange<Double>?
+    private let layerStartFrame: Int
+    @Binding private var viewport: TimelineViewportModel
     @Environment(\.dismiss) private var dismiss
     @State private var keyframes: [TimelineKeyframe]
     @State private var selectedProperty: String
@@ -55,7 +56,8 @@ struct TimelineGraphEditorPanel: View {
         currentFrame: Int = 0,
         frameRate: Int = 30,
         initialProperty: String? = nil,
-        visibleFrameRange: ClosedRange<Double>? = nil,
+        layerStartFrame: Int = 0,
+        viewport: Binding<TimelineViewportModel>,
         onSeekFrame: ((Int) -> Void)? = nil,
         onPreviewChange: @escaping ([TimelineKeyframe]) -> Void = { _ in },
         onClose: (() -> Void)? = nil,
@@ -72,7 +74,8 @@ struct TimelineGraphEditorPanel: View {
         let selectedTrackKeyframe = sortedKeyframes.first { $0.property == resolvedProperty }
         let firstID = selectedTrackKeyframe?.id
         self.initialKeyframes = sortedKeyframes
-        self.sharedVisibleFrameRange = visibleFrameRange
+        self.layerStartFrame = max(layerStartFrame, 0)
+        self._viewport = viewport
         _keyframes = State(initialValue: sortedKeyframes)
         _selectedProperty = State(initialValue: resolvedProperty)
         _graphMode = State(initialValue: isSpatialTimelineProperty(resolvedProperty) ? .speed : .value)
@@ -282,11 +285,10 @@ struct TimelineGraphEditorPanel: View {
                 .padding(3)
                 .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
 
-                graphToolButton("minus.magnifyingglass", action: { graphZoom = max(graphZoom / 1.25, 0.5) }, enabled: graphZoom > 0.5 && graphMode != .curve)
-                graphToolButton("plus.magnifyingglass", action: { graphZoom = min(graphZoom * 1.25, 8) }, enabled: graphZoom < 8 && graphMode != .curve)
+                graphToolButton("minus.magnifyingglass", action: { viewport.zoom(by: 1 / 1.25, anchorX: viewport.laneWidth / 2) }, enabled: viewport.zoomScale > TimelineViewportModel.minimumZoomScale && graphMode != .curve)
+                graphToolButton("plus.magnifyingglass", action: { viewport.zoom(by: 1.25, anchorX: viewport.laneWidth / 2) }, enabled: viewport.zoomScale < TimelineViewportModel.maximumZoomScale && graphMode != .curve)
                 Button {
-                    graphZoom = 1
-                    graphPanFrames = 0
+                    viewport.setFollowMode(.centered, frameRate: frameRate)
                 } label: {
                     Text("Fit to Project")
                         .font(.system(size: 9, weight: .bold))
@@ -303,9 +305,9 @@ struct TimelineGraphEditorPanel: View {
                 graphToolButton(isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square", action: toggleMultiSelect, enabled: !propertyKeyframes.isEmpty && graphMode != .curve)
                 graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
                 Menu {
-                    Button("Pan Earlier") { graphPanFrames -= max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
+                    Button("Pan Earlier") { viewport.pan(horizontalPoints: viewport.laneWidth * 0.15) }
                         .disabled(graphMode == .curve)
-                    Button("Pan Later") { graphPanFrames += max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
+                    Button("Pan Later") { viewport.pan(horizontalPoints: -viewport.laneWidth * 0.15) }
                         .disabled(graphMode == .curve)
                     if graphMode == .curve {
                         Divider()
@@ -1715,7 +1717,7 @@ struct TimelineGraphEditorPanel: View {
 
     private var frameRange: ClosedRange<Double> {
         if graphMode == .curve { return 0...1 }
-        if let sharedVisibleFrameRange { return sharedVisibleFrameRange }
+        return viewport.localFrameRange(relativeTo: layerStartFrame, frameRate: frameRate)
         let frames = propertyKeyframes.map { Double($0.frame) }
         let contentLower = max((frames.min() ?? 0) - 8, 0)
         let contentUpper = max((frames.max() ?? 1) + 8, contentLower + 16)
