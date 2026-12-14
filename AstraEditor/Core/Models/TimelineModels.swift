@@ -3519,7 +3519,8 @@ enum TimelineGraphEngine {
     ) {
         guard let target = project.compositions.first(where: { $0.id == compositionID }) else { return }
         let selectedLayers = target.layers.filter {
-            layerIDs.contains($0.id) || $0.sourceMediaID.map(layerIDs.contains) == true
+            (layerIDs.contains($0.id) || $0.sourceMediaID.map(layerIDs.contains) == true) &&
+            TimelineFrameScheduler.canEditLayer($0.id, in: target)
         }
         let resolvedLayerIDs = Set(selectedLayers.map(\.id))
         let mediaIDs = mediaIDsToRemove.union(selectedLayers.compactMap { layer in

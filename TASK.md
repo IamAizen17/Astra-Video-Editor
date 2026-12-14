@@ -1359,3 +1359,16 @@ The prior incremental timeline UI is now a foundation only. Rebuild around a sin
 - [x] Add table-driven mapping, trim-boundary, fractional-phase, overlap, and root-mirror regression tests.
 - [ ] Complete the latest iOS Simulator build and full test suite on `rebranding`.
 
+## Layer state, lock enforcement and hierarchy integrity (2026-12-14)
+
+- [x] Persist lock state on `TimelineLayer.isLocked` and invalidate preview after changes.
+- [x] Persist solo state on `TimelineLayer.isSolo`; resolve group descendants in visual and audio scheduling.
+- [x] Keep temporary preview isolation separate from project solo state.
+- [x] Persist layer visibility on `TimelineLayer.isVisible`; expose preview-only isolation separately.
+- [x] Enforce locks in clip move, trim, reorder, delete, split, keyframe preview/commit, transform preview/commit and batch clip operations.
+- [x] Reject invalid parent types, dangling references, self-parenting and hierarchy cycles.
+- [x] Preserve child layer payloads and track order when structurally ungrouping.
+- [ ] Define and test solo dependencies for nested precompositions, adjustment layers, nulls and mattes.
+- [ ] Verify grouping/ungrouping with audio automation and non-identity group transforms.
+- [ ] Run full iOS Simulator build and test suite on `rebranding`.
+

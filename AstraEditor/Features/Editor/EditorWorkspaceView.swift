@@ -980,6 +980,18 @@ struct EditorWorkspaceView: View {
         layerDockExpanded = false
     }
 
+    private func setSelectedLayerVisible(_ isVisible: Bool) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let layerID = selectedAssetID,
+              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }) else { return }
+        project.compositions[compositionIndex].layers[layerIndex].isVisible = isVisible
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshAudioMix()
+        refreshCompositionPreview(idle: false)
+    }
+
     private func setSelectedLayerSolo(_ isSolo: Bool) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let layerID = selectedAssetID,
@@ -1678,7 +1690,11 @@ struct EditorWorkspaceView: View {
                     get: { layerLocked },
                     set: setSelectedLayerLocked
                 ))
-                Toggle("Hide Layer", isOn: $layerHidden)
+                Toggle("Layer Visible", isOn: Binding(
+                    get: { selectedTimelineLayer?.isVisible ?? true },
+                    set: setSelectedLayerVisible
+                ))
+                Toggle("Preview Isolation", isOn: $layerHidden)
                 Toggle("Solo", isOn: Binding(
                     get: { selectedTimelineLayer?.isSolo == true },
                     set: setSelectedLayerSolo
@@ -2222,7 +2238,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, jitterScenario: activeCompositionPreviewJitterScenario, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (selectedTimelineLayer?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: selectedTimelineLayer?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid, anchorPointCrosshair: anchorPointCrosshair)
+            EditorPreviewCanvas(project: project, selectedAsset: layerHidden ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, jitterScenario: activeCompositionPreviewJitterScenario, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (selectedTimelineLayer?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: selectedTimelineLayer?.textStyle, isIsolatedLayerMode: false, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid, anchorPointCrosshair: anchorPointCrosshair)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -3254,7 +3270,7 @@ struct EditorWorkspaceView: View {
         }
         let children = selectedAssetIDs.subtracting([parentID])
         guard TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: children, to: parentID, compositionID: activeCompositionID) else {
-            showNotice("That parenting relationship would create a hierarchy cycle.")
+            showNotice("Parenting failed: check locks, parent type and hierarchy validity.")
             return
         }
         store.save(project)
@@ -3263,6 +3279,8 @@ struct EditorWorkspaceView: View {
 
     private func createNullParentForSelectedLayer() {
         guard let childID = selectedAssetID,
+              let active = activeComposition,
+              TimelineFrameScheduler.canEditLayer(childID, in: active),
               let nullID = TimelineGraphEngine.addElement(to: &project, source: .null, name: "Null Object", compositionID: activeCompositionID, atFrame: currentFrame),
               TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: [childID], to: nullID, compositionID: activeCompositionID) else { return }
         store.save(project)
@@ -3272,7 +3290,9 @@ struct EditorWorkspaceView: View {
     }
 
     private func unparentSelectedLayers() {
-        guard !selectedAssetIDs.isEmpty else { return }
+        guard !selectedAssetIDs.isEmpty,
+              let active = activeComposition,
+              TimelineFrameScheduler.canEditLayers(selectedAssetIDs, in: active) else { return }
         TimelineGraphEngine.unparentLayers(in: &project, layerIDs: selectedAssetIDs, compositionID: activeCompositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
@@ -3617,6 +3637,7 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]),
               let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: {
                   currentFrame >= $0.startFrame && currentFrame <= $0.endFrame
               }) else {
