@@ -481,15 +481,17 @@ final class ProjectStore: ObservableObject {
         mediaIDsToRemove: Set<UUID> = []
     ) -> EditorProject {
         var updated = project
-        let selectedMediaIDs = Set(
-            updated.compositions.first(where: { $0.id == compositionID })?.layers
-                .filter { layerIDs.contains($0.id) && $0.source == .media }
-                .compactMap(\.sourceMediaID) ?? []
-        )
+        let selectedLayers = updated.compositions.first(where: { $0.id == compositionID })?.layers.filter {
+            layerIDs.contains($0.id) || $0.sourceMediaID.map(layerIDs.contains) == true
+        } ?? []
+        let resolvedLayerIDs = Set(selectedLayers.map(\.id))
+        let selectedMediaIDs = Set(selectedLayers
+            .filter { $0.source == .media }
+            .compactMap(\.sourceMediaID))
         let removedMediaIDs = mediaIDsToRemove.union(selectedMediaIDs)
         let removedAssets = updated.media.filter { removedMediaIDs.contains($0.id) }
         TimelineGraphEngine.removeTimelineLayers(
-            layerIDs,
+            resolvedLayerIDs,
             from: &updated,
             compositionID: compositionID,
             mediaIDsToRemove: removedMediaIDs
