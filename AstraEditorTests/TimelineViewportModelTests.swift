@@ -111,4 +111,66 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertTrue(viewport.visibleTimeRange.lowerBound.isFinite)
         XCTAssertTrue(viewport.visibleTimeRange.upperBound.isFinite)
     }
+
+    func testAnchoredZoomRemainsStableAtBothLaneEdgesAcrossIncrementalUpdates() {
+        for anchorX in [0.0, 200.0, 400.0] {
+            var viewport = TimelineViewportModel(centerTime: 24)
+            viewport.updateGeometry(laneWidth: 400, frameRate: 30, duration: 180)
+            let anchoredTime = viewport.offset + anchorX / viewport.pointsPerSecond
+            viewport.zoom(by: 1.4, anchorX: anchorX)
+            viewport.zoom(by: 1.3, anchorX: anchorX)
+            viewport.zoom(by: 1 / 1.2, anchorX: anchorX)
+            let updatedTime = viewport.offset + anchorX / viewport.pointsPerSecond
+            XCTAssertEqual(updatedTime, anchoredTime, accuracy: 0.000001)
+        }
+    }
+
+    func testGeometryChangesPreserveViewportTimeOrigin() {
+        var viewport = TimelineViewportModel(centerTime: 32, zoomScale: 1.5)
+        viewport.updateGeometry(laneWidth: 420, frameRate: 30, duration: 240)
+        let originalOffset = viewport.offset
+        let originalVisibleStart = viewport.visibleTimeRange.lowerBound
+
+        viewport.updateGeometry(laneWidth: 220, frameRate: 30, duration: 240)
+        XCTAssertEqual(viewport.offset, originalOffset, accuracy: 0.000001)
+        XCTAssertEqual(viewport.visibleTimeRange.lowerBound, originalVisibleStart, accuracy: 0.000001)
+
+        viewport.updateGeometry(laneWidth: 720, frameRate: 30, duration: 240)
+        XCTAssertEqual(viewport.offset, originalOffset, accuracy: 0.000001)
+        XCTAssertGreaterThan(viewport.visibleTimeRange.upperBound, originalVisibleStart)
+    }
+
+    func testGestureArbiterRejectsConcurrentMutationsAndTracksCancellation() {
+        var arbiter = TimelineGestureArbiter()
+        XCTAssertTrue(arbiter.begin(.clipMove))
+        XCTAssertEqual(arbiter.owner, .clipMove)
+        XCTAssertEqual(arbiter.phase, .active)
+        XCTAssertFalse(arbiter.begin(.viewportPan))
+        XCTAssertFalse(arbiter.commit(.viewportPan))
+        XCTAssertTrue(arbiter.cancel(.clipMove))
+        XCTAssertNil(arbiter.owner)
+        XCTAssertEqual(arbiter.phase, .cancelled)
+
+        XCTAssertTrue(arbiter.begin(.rulerScrub))
+        XCTAssertTrue(arbiter.commit(.rulerScrub))
+        XCTAssertNil(arbiter.owner)
+        XCTAssertEqual(arbiter.phase, .committed)
+    }
+
+    func testGestureTransactionRestoresSnapshotOnCancelAndKeepsPreviewOnCommit() {
+        var transaction = TimelineGestureTransaction<TimelineViewportModel>()
+        let original = TimelineViewportModel(centerTime: 12, playheadFrame: 90)
+        var preview = original
+        preview.pan(horizontalPoints: 68)
+
+        XCTAssertTrue(transaction.begin(with: original))
+        transaction.updatePreview(preview)
+        XCTAssertEqual(transaction.cancel(), original)
+        XCTAssertFalse(transaction.isActive)
+
+        XCTAssertTrue(transaction.begin(with: original))
+        transaction.updatePreview(preview)
+        XCTAssertEqual(transaction.commit(), preview)
+        XCTAssertFalse(transaction.isActive)
+    }
 }
