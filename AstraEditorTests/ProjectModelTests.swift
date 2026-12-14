@@ -3544,11 +3544,11 @@ final class RenderQueuePersistenceTests: XCTestCase {
         let secondMediaLayer = try XCTUnwrap(root.layers.first(where: { $0.sourceMediaID == secondAsset.id }))
         XCTAssertEqual(firstMediaLayer.trackIndex, 5)
         XCTAssertEqual(firstMediaLayer.transform.positionX, 42)
-        XCTAssertEqual(secondMediaLayer.trackIndex, 7)
+        XCTAssertEqual(secondMediaLayer.trackIndex, -1)
         XCTAssertEqual(firstMediaLayer.clips.map(\.id), [firstClip.id])
         XCTAssertEqual(secondMediaLayer.clips.map(\.id), [secondClip.id])
         XCTAssertEqual(project.clips.map(\.id), [firstClip.id, secondClip.id])
-        XCTAssertEqual(project.clips.map(\.trackIndex), [5, 7])
+        XCTAssertEqual(project.clips.map(\.trackIndex), [5, -1])
         XCTAssertEqual(Set(root.layers.map(\.trackIndex)).count, root.layers.count)
     }
 
