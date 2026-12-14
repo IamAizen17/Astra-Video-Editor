@@ -404,8 +404,7 @@ final class ProjectStore: ObservableObject {
 
     func removeMedia(_ asset: MediaAsset, from project: EditorProject) -> EditorProject {
         var updated = project
-        updated.media.removeAll { $0.id == asset.id }
-        updated.clips.removeAll { $0.mediaID == asset.id }
+        TimelineGraphEngine.removeMediaAsset(asset.id, from: &updated)
         updated.modifiedAt = Date()
         do {
             try repository.save(updated)
