@@ -182,7 +182,15 @@ struct EditorProject: Codable, Identifiable, Equatable {
         let resolvedRootID = try values.decodeIfPresent(UUID.self, forKey: .rootCompositionID) ?? decodedCompositions.first?.id ?? UUID()
         rootCompositionID = resolvedRootID
         if decodedCompositions.isEmpty {
-            compositions = [TimelineComposition(id: resolvedRootID, name: name, width: width, height: height, frameRate: frameRate, durationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate))]
+            compositions = [TimelineComposition(
+                id: resolvedRootID,
+                name: name,
+                width: width,
+                height: height,
+                frameRate: frameRate,
+                durationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate),
+                userDurationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate)
+            )]
         } else {
             compositions = decodedCompositions
         }
