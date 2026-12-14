@@ -192,7 +192,8 @@ struct TimelineViewportModel: Equatable {
     }
 
     private mutating func setOffset(_ value: Double) {
-        offset = Self.clampedTime(value)
+        let minimumOffset = -laneWidth / (2 * max(pointsPerSecond, 0.001))
+        offset = Self.clampedTime(max(value, minimumOffset))
         centerTime = Self.clampedTime(offset + laneWidth / (2 * max(pointsPerSecond, 0.001)))
         refreshVisibleRange()
     }

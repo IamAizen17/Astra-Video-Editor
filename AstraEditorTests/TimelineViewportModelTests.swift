@@ -13,6 +13,14 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertEqual(viewport.followMode, .off)
     }
 
+    func testPanCannotMoveTimelineBeforeFrameZero() {
+        var viewport = TimelineViewportModel(centerTime: 0)
+        viewport.updateGeometry(laneWidth: 400, frameRate: 30, duration: 60)
+        viewport.pan(horizontalPoints: 10_000)
+        XCTAssertEqual(viewport.centerTime, 0, accuracy: 0.000001)
+        XCTAssertEqual(viewport.frame(atX: 200, frameRate: 30), 0)
+    }
+
     func testRulerSeekDoesNotChangeViewportOffset() {
         var viewport = TimelineViewportModel(centerTime: 20, playheadFrame: 0)
         viewport.updateGeometry(laneWidth: 400, frameRate: 30, duration: 120)

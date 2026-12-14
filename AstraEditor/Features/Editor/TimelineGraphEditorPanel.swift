@@ -40,8 +40,6 @@ struct TimelineGraphEditorPanel: View {
     @State private var graphMode: TimelineGraphMode = .value
     @State private var allowCurveOvershoot = false
     @State private var showingVelocityEditor = false
-    @State private var graphZoom = 1.0
-    @State private var graphPanFrames = 0.0
     @State private var selectedKeyframeID: UUID?
     @State private var selectedKeyframeIDs: Set<UUID> = []
     @State private var isMultiSelectEnabled = false
