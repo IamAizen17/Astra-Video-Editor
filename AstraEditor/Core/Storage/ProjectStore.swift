@@ -226,6 +226,7 @@ final class ProjectStore: ObservableObject {
             ),
             source: .precomposition,
             precompositionID: importedRootID,
+            followsPrecompositionDuration: true,
             durationFrames: sourceRoot.durationFrames
         )
         updated.compositions[targetIndex].layers.append(rootLayer)
