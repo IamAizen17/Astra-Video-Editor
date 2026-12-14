@@ -3322,6 +3322,14 @@ struct EditorWorkspaceView: View {
     }
 
     private func precomposeSelected(matteMode: TimelineMatteMode?, excludeTopLayer: Bool) {
+        guard let composition = activeComposition,
+              TimelineFrameScheduler.canEditLayers(
+                Set(composition.layers.filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }.map(\.id)),
+                in: composition
+              ) else {
+            showNotice("Unlock the selected layers before precomposing.")
+            return
+        }
         guard selectedAssetIDs.count >= 2 else {
             showNotice("Select at least two layers to precompose.")
             return

@@ -2040,6 +2040,47 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 4))
     }
 
+    func testPersistentSoloFiltersActiveLayersAndAdjustmentSoloKeepsItsInputStack() {
+        let base = TimelineLayer(name: "Base", trackIndex: 0, source: .shape, durationFrames: 30)
+        let adjustment = TimelineLayer(name: "Grade", trackIndex: 2, source: .adjustment, durationFrames: 30, isSolo: true)
+        let unrelated = TimelineLayer(name: "Top", trackIndex: 3, source: .shape, durationFrames: 30)
+        let adjustmentComposition = TimelineComposition(name: "Adjustment Solo", width: 100, height: 100,
+            frameRate: 30, durationFrames: 30, layers: [base, adjustment, unrelated])
+        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: adjustmentComposition, at: 5).map(\.id), [base.id, adjustment.id])
+
+        var groupComposition = TimelineComposition(name: "Group Solo", width: 100, height: 100,
+            frameRate: 30, durationFrames: 30)
+        let group = TimelineLayer(name: "Group", trackIndex: 3, source: .group, durationFrames: 30, isSolo: true)
+        let child = TimelineLayer(name: "Child", trackIndex: 2, source: .shape, durationFrames: 30, parentLayerID: group.id)
+        let outside = TimelineLayer(name: "Outside", trackIndex: 1, source: .shape, durationFrames: 30)
+        groupComposition.layers = [group, child, outside]
+        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: groupComposition, at: 5).map(\.id), [child.id, group.id])
+    }
+
+    func testGroupingAndUngroupingPreserveParentAndChildPayload() throws {
+        var project = EditorProject.make(name: "Nested Group")
+        let parent = TimelineLayer(name: "Parent", trackIndex: 4, source: .group, durationFrames: 90)
+        let keys = [TimelineKeyframe(frame: 5, property: "position", values: [20, 0])]
+        let first = TimelineLayer(name: "First", trackIndex: 1, source: .shape,
+            transform: TimelineTransform(positionX: 20), keyframes: keys, durationFrames: 60, parentLayerID: parent.id)
+        let second = TimelineLayer(name: "Second", trackIndex: 0, source: .media,
+            durationFrames: 45, parentLayerID: parent.id,
+            audioSettings: TimelineAudioSettings(volume: 0.4, volumeKeyframes: [
+                TimelineKeyframe(frame: 0, property: "audioVolume", values: [0.4])
+            ]))
+        project.compositions[0].layers = [parent, first, second]
+        let groupID = try XCTUnwrap(TimelineGraphEngine.groupLayers(in: &project, selectedLayerIDs: [first.id, second.id]))
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == groupID })?.parentLayerID, parent.id)
+        let firstBefore = project.compositions[0].layers.first(where: { $0.id == first.id })
+        let secondBefore = project.compositions[0].layers.first(where: { $0.id == second.id })
+        XCTAssertTrue(TimelineGraphEngine.ungroupLayers(in: &project, groupLayerID: groupID))
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == first.id })?.transform, firstBefore?.transform)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == first.id })?.keyframes, firstBefore?.keyframes)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == first.id })?.parentLayerID, parent.id)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == second.id })?.audioSettings, secondBefore?.audioSettings)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == second.id })?.parentLayerID, parent.id)
+    }
+
     func testActiveLayersCanRenderOnlyTheSoloLayer() {
         let low = TimelineLayer(name: "Low", trackIndex: 0, source: .shape, durationFrames: 20)
         let high = TimelineLayer(name: "High", trackIndex: 2, source: .shape, durationFrames: 20)

@@ -3360,6 +3360,9 @@ enum TimelineGraphEngine {
         guard selected.count >= 2, Set(selected.map(\.id)) == selectedLayerIDs,
               TimelineFrameScheduler.canEditLayers(selectedLayerIDs, in: composition),
               TimelineFrameScheduler.hierarchyIsValid(in: composition) else { return nil }
+        let parentIDs = Set(selected.map(\.parentLayerID))
+        guard parentIDs.count == 1 else { return nil }
+        let commonParentID = selected.first?.parentLayerID
         let start = selected.map(\.startFrame).min() ?? 0
         let end = selected.map(\.endFrame).max() ?? start + 1
         let groupTrackIndex = TimelineEngine.nextAvailableTrackIndex(occupied: Set(composition.layers.map(\.trackIndex)))
@@ -3368,6 +3371,7 @@ enum TimelineGraphEngine {
             trackIndex: groupTrackIndex,
             source: .group,
             startFrame: start,
+            parentLayerID: commonParentID,
             durationFrames: max(end - start, 1)
         )
         for layerIndex in composition.layers.indices where selectedLayerIDs.contains(composition.layers[layerIndex].id) {
