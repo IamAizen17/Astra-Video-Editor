@@ -1112,6 +1112,7 @@ struct TimelinePanel: View {
                     let previewLocalFrame = isDraggingKeyframe
                         ? TimelineEngine.destinationFrame(startFrame: keyframe.frame, offset: keyframeDragDelta)
                         : keyframe.frame
+                    AnyView(
                     Image(systemName: "diamond.fill")
                         .font(.system(size: isKeyframeSelected ? 10 : 8, weight: .bold))
                         .foregroundStyle(isKeyframeSelected ? AstraTheme.primaryText : AstraTheme.accent)
@@ -1194,6 +1195,7 @@ struct TimelinePanel: View {
                     .accessibilityLabel("\(keyframe.property) keyframe at local frame \(keyframe.frame)")
                     .accessibilityValue(isKeyframeSelected ? "Selected" : "Not selected")
                     .accessibilityHint("Drag to move. Use the context menu to copy, paste or delete.")
+                    )
                 }
             }
             .frame(width: layout.laneWidth, height: rowHeight, alignment: .topLeading)
