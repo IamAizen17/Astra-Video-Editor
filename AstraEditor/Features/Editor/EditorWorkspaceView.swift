@@ -3095,7 +3095,7 @@ struct EditorWorkspaceView: View {
             if project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
                 project.compositions[compositionIndex].layers[layerIndex].startFrame = max(startFrame, 0)
             } else {
-                let currentStart = project.compositions[compositionIndex].layers[layerIndex].clips.map(\\.startFrame).min() ?? 0
+                let currentStart = project.compositions[compositionIndex].layers[layerIndex].clips.map(\.startFrame).min() ?? 0
                 let delta = max(startFrame, 0) - currentStart
                 project.compositions[compositionIndex].layers[layerIndex].clips = project.compositions[compositionIndex].layers[layerIndex].clips.map { clip in
                     TimelineEngine.move(clip, to: clip.startFrame + delta)
@@ -3117,8 +3117,8 @@ struct EditorWorkspaceView: View {
 
         let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
         if !layerClips.isEmpty {
-            let first = layerClips.map(\\.startFrame).min() ?? 0
-            let last = layerClips.map(\\.endFrame).max() ?? first + 1
+            let first = layerClips.map(\.startFrame).min() ?? 0
+            let last = layerClips.map(\.endFrame).max() ?? first + 1
             project.compositions[compositionIndex].layers[layerIndex].startFrame = first
             project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
         }
