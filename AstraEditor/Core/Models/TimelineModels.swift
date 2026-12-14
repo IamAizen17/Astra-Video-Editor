@@ -2230,7 +2230,7 @@ enum TimelineGraphEngine {
     }
 
     static func makeEvaluator(keyframes: [TimelineKeyframe], property: String, fallback: [Double]) -> Evaluator {
-        Evaluator(points: keyframes.filter { $0.property == property }.sorted { $0.frame < $1.frame }, fallback: fallback)
+        Evaluator(points: TimelineKeyframeEditing.canonicalized(keyframes.filter { $0.property == property }), fallback: fallback)
     }
 
     static func evaluate(keyframes: [TimelineKeyframe], property: String, at frame: Int, fallback: [Double]) -> [Double] {
@@ -2244,7 +2244,7 @@ enum TimelineGraphEngine {
     /// Returns the signed property velocity in value-units per frame.
     /// Custom Bezier tracks use the exact dy/dx derivative of the evaluated cubic segment.
     static func velocity(keyframes: [TimelineKeyframe], property: String, at frame: Double, dimension: Int) -> Double {
-        let points = keyframes.filter { $0.property == property }.sorted { $0.frame < $1.frame }
+        let points = TimelineKeyframeEditing.canonicalized(keyframes.filter { $0.property == property })
         guard frame.isFinite, dimension >= 0, points.count > 1,
               let first = points.first, let last = points.last,
               frame >= Double(first.frame), frame <= Double(last.frame) else { return 0 }
@@ -2801,7 +2801,7 @@ enum TimelineGraphEngine {
     }
 
     static func spatialSpeedMagnitude(keyframes: [TimelineKeyframe], property: String = "position", at frame: Double) -> Double {
-        let points = keyframes.filter { $0.property == property }.sorted { $0.frame < $1.frame }
+        let points = TimelineKeyframeEditing.canonicalized(keyframes.filter { $0.property == property })
         guard frame.isFinite, points.count > 1,
               let first = points.first, let last = points.last,
               frame >= Double(first.frame), frame <= Double(last.frame) else { return 0 }
@@ -2926,7 +2926,7 @@ enum TimelineGraphEngine {
         }
 
         for (property, points) in Dictionary(grouping: keyframes, by: \.property) {
-            let ordered = points.sorted { $0.frame < $1.frame }
+            let ordered = TimelineKeyframeEditing.canonicalized(points)
             var future = ordered.filter { $0.frame > offset }.map { point -> TimelineKeyframe in
                 var shifted = point
                 shifted.frame -= offset
@@ -3014,10 +3014,11 @@ enum TimelineGraphEngine {
                     boundary.spatialBezierMode = previous.spatialBezierMode
                     future[futureIndex] = shiftedNext
                 } else if !isHold {
+                    let nextFrame = offset < Int.max ? offset + 1 : offset
                     let valueAfterOrigin = evaluate(
                         keyframes: ordered,
                         property: property,
-                        at: offset + 1,
+                        at: nextFrame,
                         fallback: valueAtOrigin
                     )
                     for dimension in valueAtOrigin.indices {
@@ -3051,7 +3052,7 @@ enum TimelineGraphEngine {
         guard !ids.isEmpty else { return keyframes }
         var result = keyframes
         for index in result.indices where ids.contains(result[index].id) {
-            result[index].frame = max(result[index].frame + frameDelta, 0)
+            result[index].frame = TimelineEngine.destinationFrame(startFrame: result[index].frame, offset: frameDelta)
             if valueDelta.isFinite, valueDelta != 0, dimension >= 0 {
                 if result[index].values.count <= dimension {
                     result[index].values.append(contentsOf: repeatElement(0, count: dimension + 1 - result[index].values.count))
@@ -3059,7 +3060,7 @@ enum TimelineGraphEngine {
                 result[index].values[dimension] += valueDelta
             }
         }
-        return result.sorted { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
+        return TimelineKeyframeEditing.canonicalized(result, preferring: ids)
     }
 
     static func addKeyframe(
@@ -3069,7 +3070,7 @@ enum TimelineGraphEngine {
         values: [Double],
         interpolation: TimelineInterpolation = .linear
     ) -> [TimelineKeyframe] {
-        var result = keyframes
+        var result = TimelineKeyframeEditing.canonicalized(keyframes)
         let spatialTrack = isSpatialProperty(property)
         let inheritedSpatialMode = result
             .filter { $0.property == property && $0.spatialBezierMode != nil }
@@ -3114,7 +3115,7 @@ enum TimelineGraphEngine {
                 result = applyTemporalBezierMode(mode, to: result, property: property, keyframeIDs: affectedIDs)
             }
         }
-        return result.sorted { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
+        return TimelineKeyframeEditing.canonicalized(result)
     }
 
     private static func value(_ values: [Double], _ dimension: Int) -> Double? {
