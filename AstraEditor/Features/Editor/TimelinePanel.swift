@@ -244,7 +244,9 @@ struct TimelinePanel: View {
                             .updating($isViewportPanActive) { _, state, _ in state = true }
                             .onChanged { value in
                                 if abs(value.translation.width) <= abs(value.translation.height) {
-                                    _ = gestureArbiter.begin(.verticalScroll)
+                                    if value.startLocation.x >= labelWidth {
+                                        _ = gestureArbiter.begin(.verticalScroll)
+                                    }
                                     return
                                 }
                                 guard draggingClipID == nil,
@@ -821,7 +823,8 @@ struct TimelinePanel: View {
                                 let dragX = layout.x(forFrame: clip.startFrame, frameRate: fps) + value.location.x
                                 viewport.autoScroll(pointerX: Double(dragX))
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
-                                activeSnapFrame = snapCandidateFrame(max(origin + delta, 0), excluding: clip.id, frameRate: fps)
+                                let nextSnapFrame = snapCandidateFrame(max(origin + delta, 0), excluding: clip.id, frameRate: fps)
+                                setActiveSnapFrame(nextSnapFrame)
                                 clipDragTranslation = value.translation.width
                             }
                             .onEnded { value in
@@ -951,13 +954,13 @@ struct TimelinePanel: View {
                         let snapCandidate = snapCandidateFrame(proposedFrame, excluding: clip.id, frameRate: frameRate)
                         switch edge {
                         case .leading:
-                            activeSnapFrame = snapCandidate.flatMap {
+                            setActiveSnapFrame(snapCandidate.flatMap {
                                 $0 >= clip.minimumStartFrame && $0 < clip.endFrame ? $0 : nil
-                            }
+                            })
                         case .trailing:
-                            activeSnapFrame = snapCandidate.flatMap {
+                            setActiveSnapFrame(snapCandidate.flatMap {
                                 $0 > clip.startFrame && $0 <= clip.maximumEndFrame ? $0 : nil
-                            }
+                            })
                         }
                         trimTranslation = value.translation.width
                     }
@@ -1110,6 +1113,13 @@ struct TimelinePanel: View {
         }
         let wholeSeconds = max(Int(seconds.rounded()), 0)
         return String(format: "%02d:%02d", wholeSeconds / 60, wholeSeconds % 60)
+    }
+
+    private func setActiveSnapFrame(_ frame: Int?) {
+        if frame != activeSnapFrame, frame != nil {
+            emitTimelineHaptic(.light)
+        }
+        activeSnapFrame = frame
     }
 
     private func emitTimelineHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
