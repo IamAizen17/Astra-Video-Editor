@@ -3046,6 +3046,9 @@ enum TimelineGraphEngine {
         var root = project.compositions[rootIndex]
         let originalRoot = root
 
+        let nestedMediaIDs = Set(project.compositions
+            .filter { $0.id != project.rootCompositionID }
+            .flatMap { $0.layers.compactMap(\.sourceMediaID) })
         let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
         let existingMediaLayers = root.layers.filter { $0.source == .media }
         let existingLayerTracks = Set(root.layers.map(\.trackIndex))
@@ -3054,7 +3057,7 @@ enum TimelineGraphEngine {
         var mediaLayers: [TimelineLayer] = []
         var synchronizedClips: [TimelineClip] = []
 
-        for asset in project.media {
+        for asset in project.media where project.timelineSchemaVersion >= 1 || !nestedMediaIDs.contains(asset.id) {
             let existingLayer = existingMediaLayers.first(where: { $0.sourceMediaID == asset.id })
             guard let projectClips = groupedClips[asset.id], !projectClips.isEmpty || existingLayer != nil else {
                 continue
