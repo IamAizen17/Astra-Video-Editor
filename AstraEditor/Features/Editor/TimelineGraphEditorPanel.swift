@@ -1232,6 +1232,9 @@ struct TimelineGraphEditorPanel: View {
                         .gesture(
                             DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineGraph"))
                                 .onChanged { gesture in
+                                    viewport.autoScroll(
+                                        pointerX: Double((gesture.location.x - rect.minX) / max(rect.width, 1)) * viewport.laneWidth
+                                    )
                                     updateKeyframeSelection(anchorID: keyframe.id, location: gesture.location, rect: rect, frames: frames, values: range)
                                 }
                                 .onEnded { _ in finishKeyframeDrag() }
