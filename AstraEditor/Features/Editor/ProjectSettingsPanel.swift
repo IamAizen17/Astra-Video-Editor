@@ -153,7 +153,11 @@ struct ProjectSettingsPanel: View {
                     title: "Duration",
                     value: Binding(
                         get: { project.duration },
-                        set: { TimelineGraphEngine.setRootCompositionDuration(project: &project, seconds: $0) }
+                        set: { seconds in
+                            var updatedProject = project
+                            TimelineGraphEngine.setRootCompositionDuration(project: &updatedProject, seconds: seconds)
+                            project = updatedProject
+                        }
                     ),
                     range: 5...600,
                     step: 1,
