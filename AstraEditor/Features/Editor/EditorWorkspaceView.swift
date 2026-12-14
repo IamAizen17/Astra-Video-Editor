@@ -4080,7 +4080,7 @@ struct EditorWorkspaceView: View {
         guard let id = selectedAssetID else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }) else { return }
         project.compositions[index].layers[layerIndex].blendMode = mode
         project.compositions[index].layers[layerIndex].transform.opacity = min(max(opacity.isFinite ? opacity : 100, 0), 100)
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
@@ -4136,7 +4136,7 @@ struct EditorWorkspaceView: View {
         guard let id = selectedAssetID else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }) else { return }
         var layer = project.compositions[index].layers[layerIndex]
         let previous = layer.audioSettings ?? TimelineAudioSettings()
         var updated = settings
@@ -4161,7 +4161,7 @@ struct EditorWorkspaceView: View {
         guard let id = selectedAssetID else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }),
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }),
               TimelineFrameScheduler.canEditLayer(project.compositions[index].layers[layerIndex].id, in: project.compositions[index]) else { return }
         var layer = project.compositions[index].layers[layerIndex]
         let previousEffects = layer.packageEffects ?? []
@@ -4196,7 +4196,7 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard
               let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }),
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }),
               TimelineFrameScheduler.canEditLayer(project.compositions[index].layers[layerIndex].id, in: project.compositions[index]) else { return }
         project.compositions[index].layers[layerIndex].effects = effects
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
