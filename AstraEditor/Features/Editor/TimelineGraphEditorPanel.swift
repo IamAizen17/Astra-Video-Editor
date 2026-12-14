@@ -42,6 +42,11 @@ struct TimelineGraphEditorPanel: View {
     @State private var showingVelocityEditor = false
     @State private var selectedKeyframeID: UUID?
     @State private var selectedKeyframeIDs: Set<UUID> = []
+    @State private var gestureArbiter = TimelineGestureArbiter()
+    @State private var keyframeGestureSnapshot: [TimelineKeyframe]?
+    @State private var selectedKeyframeIDBeforeDrag: UUID?
+    @State private var selectedKeyframeIDsBeforeDrag: Set<UUID> = []
+    @GestureState private var isKeyframeGestureActive = false
     @State private var isMultiSelectEnabled = false
     @State private var keyframeDragBaselines: [UUID: TimelineKeyframe] = [:]
     @State private var keyframeDragAnchorID: UUID?
@@ -148,6 +153,10 @@ struct TimelineGraphEditorPanel: View {
             selectedKeyframeIDs = selectedKeyframeID.map { Set([$0]) } ?? []
             isMultiSelectEnabled = false
             finishKeyframeDrag()
+        }
+        .onChange(of: isKeyframeGestureActive) { active in
+            guard !active, keyframeGestureSnapshot != nil else { return }
+            cancelKeyframeGesture()
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingVelocityEditor) {
@@ -998,9 +1007,39 @@ struct TimelineGraphEditorPanel: View {
         refreshTemporalModes(for: selectedProperty)
     }
 
+    private func beginKeyframeGesture() -> Bool {
+        if gestureArbiter.owner == nil {
+            guard gestureArbiter.begin(.keyframeMove) else { return false }
+            keyframeGestureSnapshot = keyframes
+            selectedKeyframeIDBeforeDrag = selectedKeyframeID
+            selectedKeyframeIDsBeforeDrag = selectedKeyframeIDs
+        }
+        return gestureArbiter.owner == .keyframeMove
+    }
+
     private func finishKeyframeDrag() {
         keyframeDragBaselines.removeAll()
         keyframeDragAnchorID = nil
+        if gestureArbiter.commit(.keyframeMove) {
+            keyframeGestureSnapshot = nil
+            selectedKeyframeIDBeforeDrag = nil
+            selectedKeyframeIDsBeforeDrag.removeAll()
+        }
+    }
+
+    private func cancelKeyframeGesture() {
+        if let snapshot = keyframeGestureSnapshot {
+            keyframes = snapshot
+            onPreviewChange(snapshot)
+        }
+        selectedKeyframeID = selectedKeyframeIDBeforeDrag
+        selectedKeyframeIDs = selectedKeyframeIDsBeforeDrag
+        keyframeDragBaselines.removeAll()
+        keyframeDragAnchorID = nil
+        keyframeGestureSnapshot = nil
+        selectedKeyframeIDBeforeDrag = nil
+        selectedKeyframeIDsBeforeDrag.removeAll()
+        _ = gestureArbiter.cancel(.keyframeMove)
     }
 
     private func updateKeyframeSelection(
@@ -1229,7 +1268,9 @@ struct TimelineGraphEditorPanel: View {
                         .contentShape(Rectangle().inset(by: -14))
                         .gesture(
                             DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineGraph"))
+                                .updating($isKeyframeGestureActive) { _, state, _ in state = true }
                                 .onChanged { gesture in
+                                    guard beginKeyframeGesture() else { return }
                                     viewport.autoScroll(
                                         pointerX: Double((gesture.location.x - rect.minX) / max(rect.width, 1)) * viewport.laneWidth
                                     )
@@ -1316,7 +1357,12 @@ struct TimelineGraphEditorPanel: View {
             .contentShape(Rectangle().inset(by: -12))
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineGraph"))
-                    .onChanged { onDrag($0.location) }
+                    .updating($isKeyframeGestureActive) { _, state, _ in state = true }
+                    .onChanged {
+                        guard beginKeyframeGesture() else { return }
+                        onDrag($0.location)
+                    }
+                    .onEnded { _ in finishKeyframeDrag() }
             )
     }
 
