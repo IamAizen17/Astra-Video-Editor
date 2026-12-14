@@ -3170,6 +3170,7 @@ enum TimelineGraphEngine {
         project.compositions.append(nested)
         let nestedMediaIDs = Set(nested.layers.compactMap(\.sourceMediaID))
         project.clips.removeAll { nestedMediaIDs.contains($0.mediaID) }
+        synchronizeRoot(project: &project, incrementRevision: false)
         invalidateCompositionAndAncestors(project: &project, compositionID: nested.id)
         return nested.id
     }
