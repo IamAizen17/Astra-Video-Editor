@@ -1442,24 +1442,36 @@ struct TimelineProjectHistory {
 }
 
 enum TimelineEngine {
+    static func nextAvailableTrackIndex(occupied: Set<Int>) -> Int {
+        if let maximum = occupied.max(), maximum < Int.max {
+            return max(maximum + 1, 0)
+        }
+        var candidate = 0
+        while occupied.contains(candidate), candidate < Int.max {
+            candidate += 1
+        }
+        return candidate
+    }
+
     static func ensureClips(
         media: [MediaAsset],
         existing: [TimelineClip],
         frameRate: Int,
         defaultDurationFrames: Int,
-        startFrame: Int = 0
+        startFrame: Int = 0,
+        reservedTrackIndices: Set<Int> = []
     ) -> [TimelineClip] {
         let fps = TimelineTimebase.normalizedFrameRate(frameRate)
         let duration = max(defaultDurationFrames, fps)
-        let validMediaIDs = Set(media.map(\.id))
+        let validMediaIDs = Set(media.map(\\.id))
         let retained = existing.filter { validMediaIDs.contains($0.mediaID) }
-        let grouped = Dictionary(grouping: retained, by: \.mediaID)
-        var nextTrackIndex = (retained.map(\.trackIndex).max() ?? -1) + 1
+        let grouped = Dictionary(grouping: retained, by: \\.mediaID)
+        var occupied = reservedTrackIndices.union(retained.map(\\.trackIndex))
 
         return media.flatMap { asset -> [TimelineClip] in
             guard let existingClips = grouped[asset.id], !existingClips.isEmpty else {
-                let trackIndex = nextTrackIndex
-                nextTrackIndex = nextTrackIndex == Int.max ? Int.max : nextTrackIndex + 1
+                let trackIndex = nextAvailableTrackIndex(occupied: occupied)
+                occupied.insert(trackIndex)
                 return [TimelineClip(
                     mediaID: asset.id,
                     trackIndex: trackIndex,
@@ -1467,12 +1479,12 @@ enum TimelineEngine {
                     durationFrames: duration
                 )]
             }
-            let preservedTrackIndex = existingClips.map(\.trackIndex).max() ?? nextTrackIndex
             return existingClips.map { clip in
                 var normalized = clip
-                normalized.trackIndex = max(preservedTrackIndex, 0)
                 normalized.durationFrames = max(normalized.durationFrames, 1)
-                normalized.playbackRate = normalized.playbackRate.isFinite ? min(max(normalized.playbackRate, 0.05), 16) : 1
+                normalized.playbackRate = normalized.playbackRate.isFinite
+                    ? min(max(normalized.playbackRate, 0.05), 16)
+                    : 1
                 return normalized
             }
         }
@@ -2912,78 +2924,85 @@ enum TimelineGraphEngine {
         return nested
     }
 
+    /// Reconciles the legacy root clip list with root media layers in one deterministic operation.
+    /// Root media-layer placement is authoritative once a layer exists; clip arrays are mirrored
+    /// into that layer and normalized to its track index before the project snapshot is persisted.
     static func synchronizeRoot(project: inout EditorProject) {
         guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return }
         var root = project.compositions[rootIndex]
-        let existing = Dictionary(uniqueKeysWithValues: root.layers.filter { $0.source == .media }.compactMap { layer in
-            layer.sourceMediaID.map { ($0, layer) }
-        })
-        let nestedMediaIDs = Set(project.compositions.filter { $0.id != project.rootCompositionID }.flatMap { composition in
-            composition.layers.compactMap(\.sourceMediaID)
-        })
-        let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
+        let originalRoot = root
+
+        let nestedMediaIDs = Set(project.compositions
+            .filter { $0.id != project.rootCompositionID }
+            .flatMap { $0.layers.compactMap(\\.sourceMediaID) })
+        let groupedClips = Dictionary(grouping: project.clips, by: \\.mediaID)
+        let existingMediaLayers = root.layers.filter { $0.source == .media }
+        let nonMediaLayers = root.layers.filter { $0.source != .media }
+        var occupiedTracks = Set(root.layers.map(\\.trackIndex))
+            .union(project.clips.map(\\.trackIndex))
+        var usedMediaTracks = Set<Int>()
         var mediaLayers: [TimelineLayer] = []
-        let maximumTrackIndex = root.layers.map(\.trackIndex).max() ?? -1
-        var nextTrackIndex = maximumTrackIndex == Int.max ? Int.max : maximumTrackIndex + 1
+        var synchronizedClips: [TimelineClip] = []
 
         for asset in project.media where !nestedMediaIDs.contains(asset.id) {
-            let existingLayer = existing[asset.id]
-            let trackIndex = existingLayer?.trackIndex ?? nextTrackIndex
-            if existingLayer == nil, nextTrackIndex < Int.max {
-                nextTrackIndex += 1
-            }
+            let existingLayer = existingMediaLayers.first(where: { $0.sourceMediaID == asset.id })
+            let sourceClips = groupedClips[asset.id] ?? existingLayer?.clips ?? []
 
-            let sourceClips = (groupedClips[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
-            let assetClips = sourceClips.map { clip -> TimelineClip in
+            let trackIndex: Int
+            if let existingLayer {
+                trackIndex = existingLayer.trackIndex
+            } else if let candidate = sourceClips.first?.trackIndex,
+                      !occupiedTracks.subtracting(Set(existingMediaLayers.map(\\.trackIndex))).contains(candidate),
+                      !usedMediaTracks.contains(candidate) {
+                trackIndex = candidate
+            } else {
+                trackIndex = nextAvailableTrackIndex(occupied: occupiedTracks.union(usedMediaTracks))
+            }
+            usedMediaTracks.insert(trackIndex)
+            occupiedTracks.insert(trackIndex)
+
+            let normalizedClips = sourceClips.map { clip -> TimelineClip in
                 var normalized = clip
                 normalized.trackIndex = trackIndex
+                normalized.durationFrames = max(normalized.durationFrames, 1)
+                normalized.playbackRate = normalized.playbackRate.isFinite
+                    ? min(max(normalized.playbackRate, 0.05), 16)
+                    : 1
                 return normalized
             }
-            let start = assetClips.map(\.startFrame).min() ?? 0
-            let end = assetClips.map(\.endFrame).max() ?? max(root.durationFrames, 1)
+            synchronizedClips.append(contentsOf: normalizedClips)
+
+            let first = normalizedClips.map(\\.startFrame).min() ?? 0
+            let last = normalizedClips.map(\\.endFrame).max() ?? max(root.durationFrames, 1)
             var layer = existingLayer ?? TimelineLayer(
                 id: asset.id,
                 name: asset.originalName,
                 trackIndex: trackIndex,
                 source: .media,
                 sourceMediaID: asset.id,
-                clips: assetClips,
-                startFrame: start,
-                durationFrames: max(end - start, 1)
+                clips: normalizedClips,
+                startFrame: first,
+                durationFrames: max(last - first, 1)
             )
             layer.name = asset.originalName
             layer.trackIndex = trackIndex
-            layer.clips = assetClips
-            layer.startFrame = start
-            layer.durationFrames = max(end - start, 1)
+            layer.clips = normalizedClips
+            layer.startFrame = first
+            layer.durationFrames = max(last - first, 1)
             mediaLayers.append(layer)
         }
 
-        let otherLayers = root.layers.filter { $0.source != .media }
-        let combined = (mediaLayers + otherLayers).sorted {
-            if $0.trackIndex != $1.trackIndex { return $0.trackIndex < $1.trackIndex }
-            return $0.id.uuidString < $1.id.uuidString
-        }
-        if combined != root.layers {
-            root.layers = combined
-            root.revision += 1
-        }
-
-        let clipTrackIndices = Dictionary(uniqueKeysWithValues: mediaLayers.flatMap(\.clips).map { ($0.id, $0.trackIndex) })
-        project.clips = project.clips.map { clip in
-            guard let trackIndex = clipTrackIndices[clip.id], clip.trackIndex != trackIndex else { return clip }
-            var normalized = clip
-            normalized.trackIndex = trackIndex
-            return normalized
-        }
-
+        root.layers = TimelineComposition.stableTrackOrder(mediaLayers + nonMediaLayers)
+        project.clips = synchronizedClips
         root.width = project.width
         root.height = project.height
         root.frameRate = TimelineTimebase.normalizedFrameRate(project.frameRate)
-        root.durationFrames = max(
-            TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate),
-            project.clips.map(\.endFrame).max() ?? 1
-        )
+        root.userDurationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
+        root.recalculateDuration()
+
+        if root != originalRoot {
+            root.revision = originalRoot.revision + 1
+        }
         project.compositions[rootIndex] = root
     }
 
