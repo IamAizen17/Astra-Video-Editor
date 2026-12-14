@@ -1381,3 +1381,21 @@ The prior incremental timeline UI is now a foundation only. Rebuild around a sin
 - [ ] Run the full iOS Simulator build/test workflow and resolve all failures before checking off P1 acceptance items.
 - [ ] Viewport foundation pushed in commit `9e3441d7e0338ac903773577aa06d9228024e692`; project-spec validation passed, but the iOS Simulator build/test job is still queued, so compile and regression status are not yet verified.
 - [ ] iOS 17+ pinch zoom uses the gesture anchor; iOS 16 fallback currently zooms around the lane center and still needs an anchored implementation before this requirement can be marked complete.
+
+## Timeline clips, tracks, and layer hierarchy (2026-12-14)
+
+- [x] Keep clip-body movement separate from leading/trailing trim handles and preserve the pointer's grab offset while dragging.
+- [x] Increase trim-edge and track-reorder touch targets for touch-first editing.
+- [x] Preserve source-bounded extension behavior from the clip-editing engine for both trim directions and playback modes.
+- [x] Display live snap guides during clip movement and trimming; include clip edges, markers, playhead, composition bounds, and absolute keyframe times under the existing snapping preferences.
+- [x] Keep clip selection identity independent from the containing layer selection and clear stale clip selection after deletion.
+- [x] Add stable reorder insertion feedback and reject reorders across audio/visual or parent-group boundaries.
+- [x] Derive the visible track rows from composition-backed media/layer entries, render group parents as non-renderable rows, and indent descendants.
+- [x] Add a distinct root composition track above ordinary media tracks.
+- [x] Add per-track visibility, lock, solo, and audio mute controls backed by persistent layer state.
+- [x] Make primary multi-selection deterministic using timeline order rather than Set iteration order.
+- [x] Preserve the complete timeline track context while property panels are presented.
+- [ ] Replace context-menu/double-tap hierarchy expansion with a dedicated, discoverable expand/collapse control.
+- [ ] Add direct group-parent selection/child-selection policy tests and accessibility coverage for track controls.
+- [ ] Verify drag auto-scroll and insertion previews across long tracks, nested groups, audio boundaries, and compact split-view widths.
+- [ ] Run the full iOS Simulator build and test suite; fix all existing audio scheduling/export regressions before marking the timeline phase complete.
