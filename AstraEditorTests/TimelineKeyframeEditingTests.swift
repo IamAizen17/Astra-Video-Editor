@@ -25,6 +25,7 @@ final class TimelineKeyframeEditingTests: XCTestCase {
 
     func testMovePreservesTemporalBezierMetadata() {
         var first = TimelineKeyframe(frame: 4, property: "opacity", values: [10])
+        first.temporalBezierMode = .continuous
         first.setEase(dimension: 0, incomingSpeed: 2.5, incomingInfluence: 0.22)
         first.setEase(dimension: 0, outgoingSpeed: 7.5, outgoingInfluence: 0.41)
         var second = TimelineKeyframe(frame: 20, property: "opacity", values: [90])
@@ -38,6 +39,7 @@ final class TimelineKeyframeEditingTests: XCTestCase {
         XCTAssertEqual(moved?.easeInInfluence, first.easeInInfluence)
         XCTAssertEqual(moved?.easeOutSpeed, first.easeOutSpeed)
         XCTAssertEqual(moved?.easeOutInfluence, first.easeOutInfluence)
+        XCTAssertEqual(moved?.temporalBezierMode, first.temporalBezierMode)
         XCTAssertEqual(result.first { $0.id == second.id }?.frame, second.frame)
     }
 
@@ -47,14 +49,14 @@ final class TimelineKeyframeEditingTests: XCTestCase {
             property: "position",
             values: [0, 0],
             spatialOutTangent: [4, 8],
-            spatialBezierMode: .independent
+            spatialBezierMode: .continuous
         )
         let second = TimelineKeyframe(
             frame: 30,
             property: "position",
             values: [100, 50],
             spatialInTangent: [-6, -3],
-            spatialBezierMode: .independent
+            spatialBezierMode: .continuous
         )
 
         let result = TimelineKeyframeEditing.moving([first, second], ids: [first.id], by: 5)
@@ -64,6 +66,7 @@ final class TimelineKeyframeEditingTests: XCTestCase {
         XCTAssertEqual(moved?.spatialOutTangent, first.spatialOutTangent)
         XCTAssertEqual(moved?.spatialBezierMode, first.spatialBezierMode)
         XCTAssertEqual(result.first { $0.id == second.id }?.spatialInTangent, second.spatialInTangent)
+        XCTAssertEqual(result.first { $0.id == second.id }?.spatialBezierMode, second.spatialBezierMode)
     }
 
     func testMoveAvoidsOccupiedFrameWithoutChangingGroupSpacing() {
@@ -86,7 +89,10 @@ final class TimelineKeyframeEditingTests: XCTestCase {
         let layer = makeAnimatedLayer()
         let properties = Set(layer.displayKeyframes.map(\.property))
 
+        XCTAssertTrue(properties.contains("anchor"))
         XCTAssertTrue(properties.contains("position"))
+        XCTAssertTrue(properties.contains("scale"))
+        XCTAssertTrue(properties.contains("rotation"))
         XCTAssertTrue(properties.contains("opacity"))
         XCTAssertTrue(properties.contains("timeRemap:timeRemap"))
         XCTAssertTrue(properties.contains("audio:audioVolume"))
@@ -123,6 +129,9 @@ final class TimelineKeyframeEditingTests: XCTestCase {
 
         layer.rebaseKeyframes(from: 0, to: 30)
 
+        XCTAssertEqual(layer.keyframes.first { $0.property == "anchor" }?.frame, 0)
+        XCTAssertEqual(layer.keyframes.first { $0.property == "scale" }?.frame, 0)
+        XCTAssertEqual(layer.keyframes.first { $0.property == "rotation" }?.frame, 0)
         XCTAssertEqual(layer.keyframes.first { $0.property == "opacity" }?.frame, 0)
         XCTAssertEqual(layer.keyframes.first { $0.property == "opacity" }?.id, originalOpacityBoundary?.id)
         XCTAssertEqual(layer.keyframes.first { $0.property == "position" }?.id, originalPositionBoundary?.id)
@@ -252,7 +261,11 @@ final class TimelineKeyframeEditingTests: XCTestCase {
             TimelineKeyframe(frame: 60, property: "position", values: [60, 30])
         ]
         position[0].spatialBezierMode = .independent
+        let anchor = track("anchor", 5)
+        let scale = track("scale", 100)
+        let rotation = track("rotation", 0)
         var opacity = track("opacity", 10)
+        opacity[1].temporalBezierMode = .continuous
         opacity[1].setEase(dimension: 0, incomingSpeed: 2.5, incomingInfluence: 0.24)
         opacity[1].setEase(dimension: 0, outgoingSpeed: 4.5, outgoingInfluence: 0.36)
 
@@ -281,7 +294,7 @@ final class TimelineKeyframeEditingTests: XCTestCase {
             sourceMediaID: sourceMediaID,
             shape: shape,
             clips: [],
-            keyframes: position + opacity,
+            keyframes: anchor + position + scale + rotation + opacity,
             timeRemapKeyframes: track("timeRemap", 0),
             textAnimators: [animator],
             startFrame: startFrame,
