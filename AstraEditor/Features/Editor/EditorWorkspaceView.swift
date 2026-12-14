@@ -3865,9 +3865,9 @@ struct EditorWorkspaceView: View {
 
     private func extractAudioFromSelectedVideo(_ videoAsset: MediaAsset) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let videoLayer = selectedAsset,
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let videoLayerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == videoLayer.id }) else { return }
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let videoLayerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.sourceMediaID == videoAsset.id }) else { return }
+        let videoLayer = project.compositions[compositionIndex].layers[videoLayerIndex]
 
         let originalAudioSettings = videoLayer.audioSettings ?? TimelineAudioSettings()
         var mutedVideo = project.compositions[compositionIndex].layers[videoLayerIndex]
