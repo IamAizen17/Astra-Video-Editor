@@ -3985,5 +3985,55 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(allLayerIDs.count, Set(allLayerIDs).count)
     }
 
+
+    func testNestedMediaInsertionKeepsRootClipMirrorAndOffsetsSeparate() throws {
+        var project = EditorProject.make(name: "Nested Media Import")
+        let nestedID = UUID()
+        let nestedVisual = TimelineLayer(name: "Nested Visual", trackIndex: 2, source: .shape, durationFrames: 120)
+        let nested = TimelineComposition(
+            id: nestedID,
+            name: "Nested",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 120,
+            layers: [nestedVisual]
+        )
+        let parentLayer = TimelineLayer(
+            name: "Nested Comp",
+            trackIndex: 0,
+            source: .precomposition,
+            precompositionID: nestedID,
+            followsPrecompositionDuration: true,
+            startFrame: 45,
+            durationFrames: 120
+        )
+        project.compositions[0].layers = [parentLayer]
+        project.compositions.append(nested)
+        let audioAsset = MediaAsset(originalName: "Nested Audio.m4a", relativePath: "", kind: .audio)
+        let visualAsset = MediaAsset(originalName: "Nested Video.mov", relativePath: "", kind: .video)
+        project.media = [audioAsset, visualAsset]
+
+        let audioClip = TimelineClip(mediaID: audioAsset.id, trackIndex: 0, startFrame: 10, durationFrames: 90)
+        let visualClip = TimelineClip(mediaID: visualAsset.id, trackIndex: 0, startFrame: 20, durationFrames: 80)
+        XCTAssertTrue(TimelineGraphEngine.insertMediaClip(audioClip, for: audioAsset, into: &project, compositionID: nestedID))
+        XCTAssertTrue(TimelineGraphEngine.insertMediaClip(visualClip, for: visualAsset, into: &project, compositionID: nestedID))
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: nestedID)
+
+        let root = try XCTUnwrap(project.compositions.first(where: { $0.id == project.rootCompositionID }))
+        let updatedNested = try XCTUnwrap(project.compositions.first(where: { $0.id == nestedID }))
+        let audioLayer = try XCTUnwrap(updatedNested.layers.first(where: { $0.sourceMediaID == audioAsset.id }))
+        let visualLayer = try XCTUnwrap(updatedNested.layers.first(where: { $0.sourceMediaID == visualAsset.id }))
+        XCTAssertTrue(project.clips.isEmpty)
+        XCTAssertFalse(root.layers.contains(where: { $0.sourceMediaID == audioAsset.id || $0.sourceMediaID == visualAsset.id }))
+        XCTAssertLessThan(audioLayer.trackIndex, nestedVisual.trackIndex)
+        XCTAssertGreaterThan(visualLayer.trackIndex, nestedVisual.trackIndex)
+        XCTAssertEqual(audioLayer.clips.first?.trackIndex, audioLayer.trackIndex)
+        XCTAssertEqual(visualLayer.clips.first?.trackIndex, visualLayer.trackIndex)
+        XCTAssertEqual(root.layers.first(where: { $0.id == parentLayer.id })?.startFrame, 45)
+        XCTAssertEqual(updatedNested.revision, 1)
+        XCTAssertEqual(root.revision, 1)
+    }
+
 }
 
