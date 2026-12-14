@@ -3722,7 +3722,8 @@ struct EditorWorkspaceView: View {
             keyframes,
             preferring: selectedTimelineKeyframeIDs
         )
-        if selectedTimelineLayer?.displayKeyframes != canonicalKeyframes {
+        if let currentKeyframes = selectedTimelineLayer?.displayKeyframes,
+           currentKeyframes != canonicalKeyframes {
             isApplyingHistory = true
             updateSelectedKeyframes(canonicalKeyframes)
         }
