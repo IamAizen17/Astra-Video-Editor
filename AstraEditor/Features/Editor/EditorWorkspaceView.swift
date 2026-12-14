@@ -242,8 +242,14 @@ struct EditorWorkspaceView: View {
     private var timelineMedia: [MediaAsset] {
         guard let activeComposition else { return project.media }
         let mediaByID = Dictionary(uniqueKeysWithValues: project.media.map { ($0.id, $0) })
-        let visibleLayers = activeComposition.layers
-            .sorted { $0.trackIndex > $1.trackIndex }
+        let visibleLayers = activeComposition.layers.enumerated()
+            .sorted {
+                if $0.element.trackIndex != $1.element.trackIndex {
+                    return $0.element.trackIndex > $1.element.trackIndex
+                }
+                return $0.offset < $1.offset
+            }
+            .map(\.element)
             .compactMap { layer -> MediaAsset? in
                 switch layer.source {
                 case .media:
@@ -3752,10 +3758,15 @@ struct EditorWorkspaceView: View {
             return
         }
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        let selectedNames = activeComposition?.layers
-            .filter { selectedAssetIDs.contains($0.id) }
-            .sorted { $0.trackIndex < $1.trackIndex }
-            .map(\.name) ?? []
+        let selectedNames = activeComposition?.layers.enumerated()
+            .filter { selectedAssetIDs.contains($0.element.id) }
+            .sorted {
+                if $0.element.trackIndex != $1.element.trackIndex {
+                    return $0.element.trackIndex < $1.element.trackIndex
+                }
+                return $0.offset < $1.offset
+            }
+            .map { $0.element.name } ?? []
         let name = selectedNames.first.map { "\($0) Precomp" } ?? "Precomposition"
         guard let nestedID = TimelineGraphEngine.precomposeProject(
             &project,
@@ -3814,16 +3825,21 @@ struct EditorWorkspaceView: View {
 
     private func moveSelectedLayer(by direction: Int) {
         guard let id = selectedAssetID,
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }),
-              let index = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == id }) else { return }
-        let target = direction > 0 ? index - 1 : index + 1
-        guard project.compositions[compositionIndex].layers.indices.contains(target) else { return }
-        project.compositions[compositionIndex].layers.swapAt(index, target)
-        for index in project.compositions[compositionIndex].layers.indices {
-            project.compositions[compositionIndex].layers[index].trackIndex = index
+              let composition = activeComposition else { return }
+        let orderedLayers = composition.layers.enumerated().sorted {
+            if $0.element.trackIndex != $1.element.trackIndex {
+                return $0.element.trackIndex > $1.element.trackIndex
+            }
+            return $0.offset < $1.offset
+        }.map(\.element)
+        guard let index = orderedLayers.firstIndex(where: { $0.id == id }) else { return }
+        let targetIndex = direction > 0 ? index - 1 : index + 1
+        guard orderedLayers.indices.contains(targetIndex) else { return }
+        if direction > 0 {
+            reorderTimelineLayer(id, before: orderedLayers[targetIndex].id)
+        } else {
+            reorderTimelineLayer(orderedLayers[targetIndex].id, before: id)
         }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: project.compositions[compositionIndex].id)
-        store.save(project)
     }
 
     private func deleteSelectedLayer() {
@@ -3832,7 +3848,6 @@ struct EditorWorkspaceView: View {
             removeGraphLayer(asset.id)
         } else if let source = project.media.first(where: { $0.id == asset.id }) {
             if copiedAsset?.relativePath == source.relativePath { copiedAsset = nil }
-            removeGraphLayer(asset.id)
             project = store.removeMedia(source, from: project)
         }
         selectedAssetID = nil
