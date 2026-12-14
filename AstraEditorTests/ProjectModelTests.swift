@@ -889,6 +889,31 @@ final class TimelineEngineTests: XCTestCase {
         XCTAssertNil(project.compositions[0].layers.first(where: { $0.id == child.id })?.parentLayerID)
     }
 
+    func testPersistentSoloIncludesGroupDescendantsAndRoundTrips() throws {
+        var composition = TimelineComposition(name: "Solo", width: 100, height: 100, frameRate: 30, durationFrames: 90)
+        let group = TimelineLayer(name: "Group", trackIndex: 2, source: .group, durationFrames: 90, isSolo: true)
+        let child = TimelineLayer(name: "Child", trackIndex: 1, source: .shape, durationFrames: 90, parentLayerID: group.id)
+        let nested = TimelineLayer(name: "Nested", trackIndex: 0, source: .shape, durationFrames: 90, parentLayerID: child.id)
+        let outside = TimelineLayer(name: "Outside", trackIndex: 3, source: .shape, durationFrames: 90)
+        composition.layers = [group, child, nested, outside]
+        XCTAssertEqual(TimelineFrameScheduler.soloIncludedLayerIDs(in: composition, soloLayerID: nil), Set([group.id, child.id, nested.id]))
+        let decoded = try JSONDecoder().decode(TimelineComposition.self, from: JSONEncoder().encode(composition))
+        XCTAssertEqual(decoded.layers.first(where: { $0.id == group.id })?.isSolo, true)
+    }
+
+    func testLockedGroupAndHierarchyValidation() {
+        var composition = TimelineComposition(name: "Locks", width: 100, height: 100, frameRate: 30, durationFrames: 90)
+        let group = TimelineLayer(name: "Group", trackIndex: 1, source: .group, durationFrames: 90, isLocked: true)
+        let child = TimelineLayer(name: "Child", trackIndex: 0, source: .shape, durationFrames: 90, parentLayerID: group.id)
+        composition.layers = [group, child]
+        XCTAssertFalse(TimelineFrameScheduler.canEditLayer(child.id, in: composition))
+        XCTAssertTrue(TimelineFrameScheduler.hierarchyIsValid(in: composition))
+        composition.layers[0].parentLayerID = child.id
+        XCTAssertFalse(TimelineFrameScheduler.hierarchyIsValid(in: composition))
+        composition.layers[0].parentLayerID = UUID()
+        XCTAssertFalse(TimelineFrameScheduler.hierarchyIsValid(in: composition))
+    }
+
     func testGroupingCreatesParentRelationshipForSelectedLayers() throws {
         var project = EditorProject.make(name: "Grouping Test")
         let first = TimelineLayer(name: "First", trackIndex: 0, source: .shape, durationFrames: 100)

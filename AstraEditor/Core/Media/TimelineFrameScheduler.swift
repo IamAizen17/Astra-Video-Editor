@@ -35,14 +35,46 @@ enum TimelineFrameScheduler {
     }
 
     static func soloIncludedLayerIDs(in composition: TimelineComposition, soloLayerID: UUID?) -> Set<UUID>? {
-        guard let soloLayerID else { return nil }
-        guard composition.layers.contains(where: { $0.id == soloLayerID }) else { return [] }
-        return descendantLayerIDs(in: composition, of: [soloLayerID])
+        var roots = Set(composition.layers.filter { $0.isSolo == true }.map(\.id))
+        if let soloLayerID {
+            guard composition.layers.contains(where: { $0.id == soloLayerID }) else { return [] }
+            roots.insert(soloLayerID)
+        }
+        guard !roots.isEmpty else { return nil }
+        return descendantLayerIDs(in: composition, of: roots)
     }
 
     static func lockedLayerIDs(in composition: TimelineComposition) -> Set<UUID> {
         let lockedRoots = Set(composition.layers.filter(\.isLocked).map(\.id))
         return descendantLayerIDs(in: composition, of: lockedRoots)
+    }
+
+    static func canEditLayer(_ id: UUID, in composition: TimelineComposition) -> Bool {
+        composition.layers.contains(where: { $0.id == id }) && !lockedLayerIDs(in: composition).contains(id)
+    }
+
+    static func canEditLayers(_ ids: Set<UUID>, in composition: TimelineComposition) -> Bool {
+        !ids.isEmpty && ids.allSatisfy { canEditLayer($0, in: composition) }
+    }
+
+    static func hierarchyIsValid(in composition: TimelineComposition) -> Bool {
+        let byID = Dictionary(uniqueKeysWithValues: composition.layers.map { ($0.id, $0) })
+        for layer in composition.layers {
+            if let parentID = layer.parentLayerID {
+                guard parentID != layer.id, let parent = byID[parentID],
+                      parent.source == .group || parent.source == .null else { return false }
+            }
+            if let matteID = layer.matteSourceLayerID {
+                guard matteID != layer.id, byID[matteID] != nil else { return false }
+            }
+            var visited: Set<UUID> = [layer.id]
+            var next = layer.parentLayerID
+            while let id = next {
+                guard visited.insert(id).inserted, let parent = byID[id] else { return false }
+                next = parent.parentLayerID
+            }
+        }
+        return true
     }
 
     static func visibleLayerIDs(in composition: TimelineComposition) -> Set<UUID> {

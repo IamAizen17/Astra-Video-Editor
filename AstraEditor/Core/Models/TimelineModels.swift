@@ -3357,7 +3357,9 @@ enum TimelineGraphEngine {
               let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return nil }
         var composition = project.compositions[index]
         let selected = composition.layers.filter { selectedLayerIDs.contains($0.id) }
-        guard selected.count >= 2 else { return nil }
+        guard selected.count >= 2, Set(selected.map(\.id)) == selectedLayerIDs,
+              TimelineFrameScheduler.canEditLayers(selectedLayerIDs, in: composition),
+              TimelineFrameScheduler.hierarchyIsValid(in: composition) else { return nil }
         let start = selected.map(\.startFrame).min() ?? 0
         let end = selected.map(\.endFrame).max() ?? start + 1
         let groupTrackIndex = TimelineEngine.nextAvailableTrackIndex(occupied: Set(composition.layers.map(\.trackIndex)))
@@ -3389,7 +3391,11 @@ enum TimelineGraphEngine {
               !childLayerIDs.contains(parentLayerID),
               let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return false }
         var composition = project.compositions[index]
-        guard composition.layers.contains(where: { $0.id == parentLayerID }),
+        guard TimelineFrameScheduler.hierarchyIsValid(in: composition),
+              TimelineFrameScheduler.canEditLayer(parentLayerID, in: composition),
+              TimelineFrameScheduler.canEditLayers(childLayerIDs, in: composition),
+              let parent = composition.layers.first(where: { $0.id == parentLayerID }),
+              parent.source == .group || parent.source == .null,
               childLayerIDs.allSatisfy({ id in composition.layers.contains(where: { $0.id == id }) }) else { return false }
 
         for childID in childLayerIDs {
@@ -3414,6 +3420,28 @@ enum TimelineGraphEngine {
         return true
     }
 
+    static func ungroupLayers(in project: inout EditorProject, groupLayerID: UUID, compositionID: UUID? = nil) -> Bool {
+        let targetID = compositionID ?? project.rootCompositionID
+        guard let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return false }
+        var composition = project.compositions[index]
+        guard TimelineFrameScheduler.hierarchyIsValid(in: composition),
+              let group = composition.layers.first(where: { $0.id == groupLayerID }),
+              group.source == .group,
+              TimelineFrameScheduler.canEditLayer(groupLayerID, in: composition) else { return false }
+        let children = composition.layers.filter { $0.parentLayerID == groupLayerID }
+        guard !children.isEmpty,
+              TimelineFrameScheduler.canEditLayers(Set(children.map(\.id)), in: composition) else { return false }
+        composition.layers.removeAll { $0.id == groupLayerID }
+        for i in composition.layers.indices where composition.layers[i].parentLayerID == groupLayerID {
+            composition.layers[i].parentLayerID = group.parentLayerID
+        }
+        composition.layers = TimelineComposition.stableTrackOrder(composition.layers)
+        guard TimelineFrameScheduler.hierarchyIsValid(in: composition) else { return false }
+        project.compositions[index] = composition
+        invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
+        return true
+    }
+
     static func unparentLayers(
         in project: inout EditorProject,
         layerIDs: Set<UUID>,
@@ -3424,7 +3452,8 @@ enum TimelineGraphEngine {
         let hasParentedLayers = project.compositions[index].layers.contains {
             layerIDs.contains($0.id) && $0.parentLayerID != nil
         }
-        guard hasParentedLayers else { return }
+        guard hasParentedLayers,
+              TimelineFrameScheduler.canEditLayers(layerIDs, in: project.compositions[index]) else { return }
         for layerIndex in project.compositions[index].layers.indices where layerIDs.contains(project.compositions[index].layers[layerIndex].id) {
             project.compositions[index].layers[layerIndex].parentLayerID = nil
         }
