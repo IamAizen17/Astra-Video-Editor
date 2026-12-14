@@ -3234,6 +3234,10 @@ enum TimelineGraphEngine {
             }
         }
 
+        let changesParent = composition.layers.contains {
+            childLayerIDs.contains($0.id) && $0.parentLayerID != parentLayerID
+        }
+        guard changesParent else { return true }
         for layerIndex in composition.layers.indices where childLayerIDs.contains(composition.layers[layerIndex].id) {
             composition.layers[layerIndex].parentLayerID = parentLayerID
         }
@@ -3249,6 +3253,10 @@ enum TimelineGraphEngine {
     ) {
         let targetID = compositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == targetID }) else { return }
+        let hasParentedLayers = project.compositions[index].layers.contains {
+            layerIDs.contains($0.id) && $0.parentLayerID != nil
+        }
+        guard hasParentedLayers else { return }
         for layerIndex in project.compositions[index].layers.indices where layerIDs.contains(project.compositions[index].layers[layerIndex].id) {
             project.compositions[index].layers[layerIndex].parentLayerID = nil
         }
@@ -3374,13 +3382,16 @@ enum TimelineGraphEngine {
     static func setRootCompositionDuration(project: inout EditorProject, seconds: Double) {
         guard seconds.isFinite else { return }
         let configuredSeconds = min(max(seconds, 5), 600)
-        project.duration = configuredSeconds
         let rootID = project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == rootID }) else { return }
-        project.compositions[index].userDurationFrames = TimelineTimebase.frame(
+        let durationFrames = TimelineTimebase.frame(
             for: configuredSeconds,
             frameRate: project.compositions[index].frameRate
         )
+        guard project.duration != configuredSeconds ||
+            project.compositions[index].userDurationFrames != durationFrames else { return }
+        project.duration = configuredSeconds
+        project.compositions[index].userDurationFrames = durationFrames
         invalidateCompositionAndAncestors(project: &project, compositionID: rootID)
     }
 
