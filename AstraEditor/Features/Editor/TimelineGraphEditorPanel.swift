@@ -26,6 +26,7 @@ struct TimelineGraphEditorPanel: View {
 
     private let onApply: ([TimelineKeyframe]) -> Void
     private let onPreviewChange: ([TimelineKeyframe]) -> Void
+    private let onSelectionChange: (String, Set<UUID>) -> Void
     private let onClose: (() -> Void)?
     private let onSeekFrame: ((Int) -> Void)?
     private let currentFrame: Int
@@ -63,15 +64,18 @@ struct TimelineGraphEditorPanel: View {
         currentFrame: Int = 0,
         frameRate: Int = 30,
         initialProperty: String? = nil,
+        initialSelectedKeyframeIDs: Set<UUID> = [],
         layerStartFrame: Int = 0,
         viewport: Binding<TimelineViewportModel>,
         onSeekFrame: ((Int) -> Void)? = nil,
         onPreviewChange: @escaping ([TimelineKeyframe]) -> Void = { _ in },
+        onSelectionChange: @escaping (String, Set<UUID>) -> Void = { _, _ in },
         onClose: (() -> Void)? = nil,
         onApply: @escaping ([TimelineKeyframe]) -> Void
     ) {
         self.onApply = onApply
         self.onPreviewChange = onPreviewChange
+        self.onSelectionChange = onSelectionChange
         self.onClose = onClose
         self.onSeekFrame = onSeekFrame
         self.currentFrame = max(currentFrame, 0)
@@ -79,7 +83,10 @@ struct TimelineGraphEditorPanel: View {
         let sortedKeyframes = keyframes.sorted { $0.frame < $1.frame }
         let resolvedProperty = initialProperty?.isEmpty == false ? initialProperty! : (sortedKeyframes.first?.property ?? "")
         let selectedTrackKeyframe = sortedKeyframes.first { $0.property == resolvedProperty }
-        let firstID = selectedTrackKeyframe?.id
+        let initialSelection = Set(sortedKeyframes.filter {
+            $0.property == resolvedProperty && initialSelectedKeyframeIDs.contains($0.id)
+        }.map(\\.id))
+        let firstID = initialSelection.first ?? selectedTrackKeyframe?.id
         self.initialKeyframes = sortedKeyframes
         self.layerStartFrame = max(layerStartFrame, 0)
         self._viewport = viewport
@@ -87,7 +94,7 @@ struct TimelineGraphEditorPanel: View {
         _selectedProperty = State(initialValue: resolvedProperty)
         _graphMode = State(initialValue: isSpatialTimelineProperty(resolvedProperty) ? .speed : .value)
         _selectedKeyframeID = State(initialValue: firstID)
-        _selectedKeyframeIDs = State(initialValue: firstID.map { Set([$0]) } ?? [])
+        _selectedKeyframeIDs = State(initialValue: initialSelection.isEmpty ? (firstID.map { Set([$0]) } ?? []) : initialSelection)
     }
 
     private var propertyNames: [String] {
@@ -157,6 +164,10 @@ struct TimelineGraphEditorPanel: View {
             selectedKeyframeIDs = selectedKeyframeID.map { Set([$0]) } ?? []
             isMultiSelectEnabled = false
             finishKeyframeDrag()
+            onSelectionChange(selectedProperty, selectedKeyframeIDs)
+        }
+        .onChange(of: selectedKeyframeIDs) { ids in
+            onSelectionChange(selectedProperty, ids)
         }
         .onChange(of: isKeyframeGestureActive) { active in
             guard !active, keyframeGestureSnapshot != nil else { return }
