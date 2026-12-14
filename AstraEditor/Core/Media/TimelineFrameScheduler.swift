@@ -70,20 +70,24 @@ enum TimelineFrameScheduler {
         let soloIncludedIDs = soloIncludedLayerIDs(in: composition, soloLayerID: soloLayerID)
         let hiddenIDs = hiddenLayerID.map { descendantLayerIDs(in: composition, of: [$0]) } ?? []
         let visibleIDs = visibleLayerIDs(in: composition)
-        return composition.layers
+        return composition.layers.enumerated()
             .filter {
-                visibleIDs.contains($0.id) &&
-                !excludedLayerIDs.contains($0.id) &&
-                (soloIncludedIDs == nil || soloIncludedIDs!.contains($0.id)) &&
-                !hiddenIDs.contains($0.id) &&
-                frame >= $0.startFrame &&
-                frame < $0.endFrame &&
-                ($0.clips.isEmpty || $0.clips.contains { frame >= $0.startFrame && frame < $0.endFrame })
+                let layer = $0.element
+                return visibleIDs.contains(layer.id) &&
+                    !excludedLayerIDs.contains(layer.id) &&
+                    (soloIncludedIDs == nil || soloIncludedIDs!.contains(layer.id)) &&
+                    !hiddenIDs.contains(layer.id) &&
+                    frame >= layer.startFrame &&
+                    frame < layer.endFrame &&
+                    (layer.clips.isEmpty || layer.clips.contains { frame >= $0.startFrame && frame < $0.endFrame })
             }
             .sorted {
-                if $0.trackIndex != $1.trackIndex { return $0.trackIndex < $1.trackIndex }
-                return $0.id.uuidString < $1.id.uuidString
+                if $0.element.trackIndex != $1.element.trackIndex {
+                    return $0.element.trackIndex < $1.element.trackIndex
+                }
+                return $0.offset < $1.offset
             }
+            .map(\\.element)
     }
 
     static func sourceFrame(for layer: TimelineLayer, at compositionFrame: Int) -> Int? {
