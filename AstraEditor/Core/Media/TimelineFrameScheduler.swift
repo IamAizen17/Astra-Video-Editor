@@ -34,14 +34,27 @@ enum TimelineFrameScheduler {
         return included
     }
 
-    static func soloIncludedLayerIDs(in composition: TimelineComposition, soloLayerID: UUID?) -> Set<UUID>? {
+    static func soloIncludedLayerIDs(
+        in composition: TimelineComposition,
+        soloLayerID: UUID?,
+        includeAdjustmentDependencies: Bool = true
+    ) -> Set<UUID>? {
         var roots = Set(composition.layers.filter { $0.isSolo == true }.map(\.id))
         if let soloLayerID {
             guard composition.layers.contains(where: { $0.id == soloLayerID }) else { return [] }
             roots.insert(soloLayerID)
         }
         guard !roots.isEmpty else { return nil }
-        return descendantLayerIDs(in: composition, of: roots)
+        var included = descendantLayerIDs(in: composition, of: roots)
+        if includeAdjustmentDependencies {
+            let adjustmentTrackIndices = composition.layers
+                .filter { roots.contains($0.id) && $0.source == .adjustment }
+                .map(\.trackIndex)
+            for layer in composition.layers where adjustmentTrackIndices.contains(where: { layer.trackIndex < $0 }) {
+                included.insert(layer.id)
+            }
+        }
+        return included
     }
 
     static func lockedLayerIDs(in composition: TimelineComposition) -> Set<UUID> {

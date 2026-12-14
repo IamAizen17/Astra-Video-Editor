@@ -3427,7 +3427,15 @@ enum TimelineGraphEngine {
         guard TimelineFrameScheduler.hierarchyIsValid(in: composition),
               let group = composition.layers.first(where: { $0.id == groupLayerID }),
               group.source == .group,
-              TimelineFrameScheduler.canEditLayer(groupLayerID, in: composition) else { return false }
+              TimelineFrameScheduler.canEditLayer(groupLayerID, in: composition),
+              group.transform == .identity,
+              group.keyframes.isEmpty,
+              group.effects?.isEmpty != false,
+              group.packageEffects?.isEmpty != false,
+              group.border == nil,
+              group.shadow == nil,
+              group.blendMode == nil,
+              group.audioSettings == nil else { return false }
         let children = composition.layers.filter { $0.parentLayerID == groupLayerID }
         guard !children.isEmpty,
               TimelineFrameScheduler.canEditLayers(Set(children.map(\.id)), in: composition) else { return false }

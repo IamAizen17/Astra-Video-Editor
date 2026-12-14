@@ -393,6 +393,7 @@ struct EditorWorkspaceView: View {
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerID = selectedAssetID,
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]),
               let keyframeIndex = project.compositions[compositionIndex].layers[layerIndex].keyframes.firstIndex(where: {
                   $0.id == id && $0.property == "position"
               }) else { return }
@@ -439,6 +440,7 @@ struct EditorWorkspaceView: View {
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerID = selectedAssetID,
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]),
               let keyframeIndex = project.compositions[compositionIndex].layers[layerIndex].keyframes.firstIndex(where: {
                   $0.id == id && $0.property == "position"
               }) else { return }
@@ -737,10 +739,6 @@ struct EditorWorkspaceView: View {
             if project.previewSettings.useVideoProxies { generateMissingPreviewProxies(for: project.media) }
         }
         .onChange(of: selectedAssetID, perform: handleSelectionChange)
-        .onChange(of: layerSolo) { _ in
-            refreshCompositionPreview(idle: false)
-            refreshAudioMix()
-        }
         .onChange(of: layerHidden) { _ in
             refreshCompositionPreview(idle: false)
             refreshAudioMix()
@@ -3352,6 +3350,9 @@ struct EditorWorkspaceView: View {
 
     private func removeGraphLayer(_ id: UUID) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let composition = project.compositions.first(where: { $0.id == compositionID }),
+              let layer = composition.layers.first(where: { $0.id == id || $0.sourceMediaID == id }),
+              TimelineFrameScheduler.canEditLayer(layer.id, in: composition) else { return }
         project = store.removeTimelineLayers([id], from: project, compositionID: compositionID)
         refreshCompositionPreview(idle: false)
     }
@@ -3922,7 +3923,6 @@ struct EditorWorkspaceView: View {
         }
         selectedAssetID = nil
         layerHidden = false
-        layerSolo = false
     }
 
     private func replaceSelectedMedia() {
@@ -4121,7 +4121,8 @@ struct EditorWorkspaceView: View {
         guard let id = selectedAssetID else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[index].layers[layerIndex].id, in: project.compositions[index]) else { return }
         var layer = project.compositions[index].layers[layerIndex]
         let previousEffects = layer.packageEffects ?? []
         var updatedEffects = effects
@@ -4155,7 +4156,8 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard
               let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[index].layers[layerIndex].id, in: project.compositions[index]) else { return }
         project.compositions[index].layers[layerIndex].effects = effects
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         refreshLiveCompositionPreview()
@@ -4169,7 +4171,6 @@ struct EditorWorkspaceView: View {
         isSelectionMode = false
         refreshCompositionPreview(idle: false)
         layerHidden = false
-        layerSolo = false
     }
 
     private func addTextLayer() {

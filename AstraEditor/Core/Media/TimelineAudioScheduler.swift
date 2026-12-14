@@ -143,7 +143,7 @@ enum TimelineAudioScheduler {
         let hiddenLayerIDs = hiddenLayerID.map {
             TimelineFrameScheduler.descendantLayerIDs(in: composition, of: [$0])
         } ?? []
-        let soloIncludedLayerIDs = TimelineFrameScheduler.soloIncludedLayerIDs(in: composition, soloLayerID: soloLayerID)
+        let soloIncludedLayerIDs = TimelineFrameScheduler.soloIncludedLayerIDs(in: composition, soloLayerID: soloLayerID, includeAdjustmentDependencies: false)
 
         for layer in composition.layers where visibleLayerIDs.contains(layer.id) {
             guard !hiddenLayerIDs.contains(layer.id) else { continue }
