@@ -879,6 +879,15 @@ struct TimelinePanel: View {
                                 activeSnapFrame = nil
                             }
                     )
+                    .accessibilityLabel("\(asset.originalName) clip")
+                    .accessibilityValue("Starts at frame \(clip.startFrame), ends at frame \(clip.endFrame)")
+                    .accessibilityHint("Adjust to move this clip one frame at a time")
+                    .accessibilityAdjustableAction { direction in
+                        let delta = direction == .increment ? 1 : -1
+                        let target = max(TimelineEngine.destinationFrame(startFrame: clip.startFrame, offset: delta), 0)
+                        onMoveClip(clip.id, target, true)
+                        emitTimelineHaptic(.medium)
+                    }
                 }
 
                 ForEach(rowKeyframes) { keyframe in
@@ -948,7 +957,14 @@ struct TimelinePanel: View {
                     }
             )
             .accessibilityLabel("Reorder \(asset.originalName)")
-            .accessibilityHint("Drag vertically to change this layer position")
+            .accessibilityValue("Track position \((orderedMedia.firstIndex(where: { $0.id == asset.id }) ?? 0) + 1)")
+            .accessibilityHint("Drag vertically or adjust to change this layer position")
+            .accessibilityAdjustableAction { direction in
+                let translation = direction == .increment ? rowHeight : -rowHeight
+                guard let targetID = reorderTargetID(for: asset, translationY: translation) else { return }
+                onReorderLayer(asset.id, targetID)
+                emitTimelineHaptic(.medium)
+            }
     }
 
     private func trimHandle(
@@ -1040,6 +1056,26 @@ struct TimelinePanel: View {
                     }
             )
             .accessibilityLabel(edge == .leading ? "Trim clip start" : "Trim clip end")
+            .accessibilityValue("Frame \(edge == .leading ? clip.startFrame : clip.endFrame)")
+            .accessibilityHint("Adjust to trim one frame at a time")
+            .accessibilityAdjustableAction { direction in
+                let delta = direction == .increment ? 1 : -1
+                let target: Int
+                switch edge {
+                case .leading:
+                    target = min(
+                        max(TimelineEngine.destinationFrame(startFrame: clip.startFrame, offset: delta), clip.minimumStartFrame),
+                        max(clip.endFrame - 1, 0)
+                    )
+                case .trailing:
+                    target = min(
+                        max(TimelineEngine.destinationFrame(startFrame: clip.endFrame, offset: delta), clip.startFrame + 1),
+                        clip.maximumEndFrame
+                    )
+                }
+                onTrimClip(clip.id, edge, target)
+                emitTimelineHaptic(.medium)
+            }
     }
 
     private func snapCandidates(excluding clipID: UUID, frameRate: Int) -> [Int] {
