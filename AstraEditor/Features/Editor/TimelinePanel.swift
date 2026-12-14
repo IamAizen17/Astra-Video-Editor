@@ -320,9 +320,13 @@ struct TimelinePanel: View {
                     let selectedClips = clips.filter { selectedIDs.contains($0.mediaID) }
                     if let first = selectedClips.map(\.startFrame).min(),
                        let last = selectedClips.map(\.endFrame).max() {
-                        let range = TimelineTimebase.seconds(for: first, frameRate: frameRate)
-                            ...TimelineTimebase.seconds(for: last, frameRate: frameRate)
-                        viewport.fit(range: range, duration: duration, laneWidth: Double(layout.laneWidth))
+                        let lowerTime = TimelineTimebase.seconds(for: first, frameRate: frameRate)
+                        let upperTime = TimelineTimebase.seconds(for: last, frameRate: frameRate)
+                        let minimumSpan = 1.0 / Double(max(frameRate, 1))
+                        let selectionRange = ClosedRange<Double>(
+                            uncheckedBounds: (lower: lowerTime, upper: max(upperTime, lowerTime + minimumSpan))
+                        )
+                        viewport.fit(range: selectionRange, duration: duration, laneWidth: Double(layout.laneWidth))
                     }
                 }
                 Button("Previous Frame") {
