@@ -1075,7 +1075,7 @@ struct TimelineGraphEditorPanel: View {
         guard let anchor = keyframeDragBaselines[anchorID] else { return }
 
         let mapped = coordinates(for: location, in: rect, frames: frames, values: values)
-        let desiredFrame = max(Int(mapped.time.rounded()), 0)
+        let desiredFrame = safeRoundedFrame(mapped.time)
         let minimumFrame = keyframeDragBaselines.values.map(\.frame).min() ?? 0
         var frameDelta = max(desiredFrame - anchor.frame, -minimumFrame)
         let movedIDs = Set(keyframeDragBaselines.keys)
@@ -1381,7 +1381,7 @@ struct TimelineGraphEditorPanel: View {
         let mapped = coordinates(for: location, in: rect, frames: frames, values: values)
         var keyframe = keyframes[index]
         let previousFrame = keyframe.frame
-        var targetFrame = max(Int(mapped.time.rounded()), 0)
+        var targetFrame = safeRoundedFrame(mapped.time)
         let occupiedFrames = Set(keyframes.enumerated().compactMap { offset, candidate in
             offset != index && candidate.property == keyframe.property ? candidate.frame : nil
         })
@@ -1770,6 +1770,14 @@ struct TimelineGraphEditorPanel: View {
             frames.lowerBound + Double(x) * (frames.upperBound - frames.lowerBound),
             values.lowerBound + Double(y) * (values.upperBound - values.lowerBound)
         )
+    }
+
+    private func safeRoundedFrame(_ value: Double) -> Int {
+        guard value.isFinite else { return value.sign == .minus ? 0 : Int.max }
+        let rounded = value.rounded()
+        if rounded >= Double(Int.max) { return Int.max }
+        if rounded <= 0 { return 0 }
+        return Int(rounded)
     }
 
     private var frameRange: ClosedRange<Double> {
