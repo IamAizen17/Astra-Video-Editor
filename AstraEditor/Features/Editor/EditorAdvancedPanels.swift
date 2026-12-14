@@ -6,6 +6,8 @@ struct AudioLayerSettingsPanel: View {
     let settings: TimelineAudioSettings
     let frameRate: Int
     let currentFrame: Int
+    let layerStartFrame: Int
+    @Binding private var viewport: TimelineViewportModel
     let onSeekFrame: (Int) -> Void
     let onChange: (TimelineAudioSettings) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -17,10 +19,12 @@ struct AudioLayerSettingsPanel: View {
     @State private var fadeInFrames: Double
     @State private var fadeOutFrames: Double
 
-    init(settings: TimelineAudioSettings, frameRate: Int, currentFrame: Int = 0, onSeekFrame: @escaping (Int) -> Void = { _ in }, onChange: @escaping (TimelineAudioSettings) -> Void) {
+    init(settings: TimelineAudioSettings, frameRate: Int, currentFrame: Int = 0, layerStartFrame: Int = 0, viewport: Binding<TimelineViewportModel>, onSeekFrame: @escaping (Int) -> Void = { _ in }, onChange: @escaping (TimelineAudioSettings) -> Void) {
         self.settings = settings
         self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
         self.currentFrame = max(currentFrame, 0)
+        self.layerStartFrame = max(layerStartFrame, 0)
+        self._viewport = viewport
         self.onSeekFrame = onSeekFrame
         self.onChange = onChange
         _volume = State(initialValue: settings.volume)
@@ -245,6 +249,21 @@ struct AudioLayerSettingsPanel: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+    }
+
+    private func delayFeedbackField(effectID: UUID) -> some View {
+        let feedback = parameterBinding(effectID, key: "feedback", fallback: 20)
+        return HStack {
+            Text("Feedback")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(AstraTheme.secondaryText)
+            Spacer()
+            TextField("Feedback", value: feedback, format: FloatingPointFormatStyle<Double>.number)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 96)
         }
     }
 
@@ -1135,6 +1154,7 @@ struct EffectsPanel: View {
     let currentFrame: Int
     let frameRate: Int
     let layerStartFrame: Int
+    @Binding var viewport: TimelineViewportModel
     let autoKeyframeEnabled: Bool
     let onSeekFrame: (Int) -> Void
     let availableLayers: [TimelineLayer]
