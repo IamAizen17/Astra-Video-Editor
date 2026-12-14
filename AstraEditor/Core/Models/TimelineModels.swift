@@ -3287,6 +3287,46 @@ enum TimelineGraphEngine {
         return layer.id
     }
 
+    static func removeMediaAsset(_ mediaID: UUID, from project: inout EditorProject) {
+        project.media.removeAll { $0.id == mediaID }
+        project.clips.removeAll { $0.mediaID == mediaID }
+        var affectedCompositionIDs = Set<UUID>()
+
+        for index in project.compositions.indices {
+            let originalLayers = project.compositions[index].layers
+            var updatedLayers: [TimelineLayer] = []
+            for original in originalLayers {
+                if original.sourceMediaID == mediaID {
+                    continue
+                }
+                var layer = original
+                let retainedClips = layer.clips.filter { $0.mediaID != mediaID }
+                if retainedClips != layer.clips {
+                    layer.clips = retainedClips
+                    if !retainedClips.isEmpty {
+                        let first = retainedClips.map(\.startFrame).min() ?? 0
+                        let last = retainedClips.map(\.endFrame).max() ?? first + 1
+                        layer.startFrame = first
+                        layer.durationFrames = max(last - first, 1)
+                    }
+                }
+                updatedLayers.append(layer)
+            }
+            if updatedLayers != originalLayers {
+                project.compositions[index].layers = updatedLayers
+                affectedCompositionIDs.insert(project.compositions[index].id)
+            }
+        }
+
+        let rootBeforeSynchronization = project.compositions.first(where: { $0.id == project.rootCompositionID })
+        synchronizeRoot(project: &project, incrementRevision: false)
+        let rootAfterSynchronization = project.compositions.first(where: { $0.id == project.rootCompositionID })
+        if rootBeforeSynchronization != rootAfterSynchronization {
+            affectedCompositionIDs.insert(project.rootCompositionID)
+        }
+        invalidateCompositionsAndAncestors(project: &project, compositionIDs: affectedCompositionIDs)
+    }
+
     static func setRootCompositionDuration(project: inout EditorProject, seconds: Double) {
         guard seconds.isFinite else { return }
         let configuredSeconds = min(max(seconds, 5), 600)
