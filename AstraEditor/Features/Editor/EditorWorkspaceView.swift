@@ -2590,10 +2590,14 @@ struct EditorWorkspaceView: View {
                     }
 
                     guard changed else { continue }
-                    TimelineGraphEngine.synchronizeRoot(project: &project)
-                    for compositionID in changedCompositionIDs {
-                        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+                    let rootBeforeSynchronization = project.compositions.first(where: { $0.id == project.rootCompositionID })
+                    TimelineGraphEngine.synchronizeRoot(project: &project, incrementRevision: false)
+                    var invalidatedIDs = Set(changedCompositionIDs)
+                    let rootAfterSynchronization = project.compositions.first(where: { $0.id == project.rootCompositionID })
+                    if rootBeforeSynchronization != rootAfterSynchronization {
+                        invalidatedIDs.insert(project.rootCompositionID)
                     }
+                    TimelineGraphEngine.invalidateCompositionsAndAncestors(project: &project, compositionIDs: invalidatedIDs)
                     store.save(project)
                 } catch {
                     continue
@@ -2607,9 +2611,9 @@ struct EditorWorkspaceView: View {
         let root = project.compositions.first(where: { $0.id == project.rootCompositionID })
         let nestedMediaIDs = Set(project.compositions
             .filter { $0.id != project.rootCompositionID }
-            .flatMap { $0.layers.compactMap(\\.sourceMediaID) })
-        let representedMediaIDs = Set(project.clips.map(\\.mediaID))
-            .union(root?.layers.compactMap(\\.sourceMediaID) ?? [])
+            .flatMap { $0.layers.compactMap(\.sourceMediaID) })
+        let representedMediaIDs = Set(project.clips.map(\.mediaID))
+            .union(root?.layers.compactMap(\.sourceMediaID) ?? [])
         let rootMedia = project.media.filter {
             !nestedMediaIDs.contains($0.id) &&
                 (isLegacyTimeline || representedMediaIDs.contains($0.id))
@@ -2620,7 +2624,7 @@ struct EditorWorkspaceView: View {
             frameRate: project.frameRate,
             defaultDurationFrames: TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate),
             startFrame: currentFrame,
-            reservedTrackIndices: Set(root?.layers.map(\\.trackIndex) ?? [])
+            reservedTrackIndices: Set(root?.layers.map(\.trackIndex) ?? [])
         )
         let previousClips = project.clips
         let previousCompositions = project.compositions
@@ -2660,9 +2664,10 @@ struct EditorWorkspaceView: View {
             )
             project.clips.removeAll { $0.mediaID == asset.id }
             project.compositions[rootIndex].layers.removeAll { $0.sourceMediaID == asset.id }
-            let track = TimelineEngine.nextAvailableTrackIndex(
-                occupied: Set(project.compositions[compositionIndex].layers.map(\\.trackIndex))
-            )
+            let occupiedTracks = Set(project.compositions[compositionIndex].layers.map(\.trackIndex))
+            let track = asset.kind == .audio
+                ? TimelineEngine.nextAvailableAudioTrackIndex(occupied: occupiedTracks)
+                : TimelineEngine.nextAvailableTrackIndex(occupied: occupiedTracks)
             var clip = sourceClip
             clip.trackIndex = track
             let layer = TimelineLayer(
@@ -3605,8 +3610,7 @@ struct EditorWorkspaceView: View {
             selectedAssetID = splitLayerID
             selectedAssetIDs = [splitLayerID]
             isSelectionMode = false
-            TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-            store.save(project)
+            persistTimelineEdit(in: compositionID)
             refreshAudioMix()
             refreshCompositionPreview(idle: false)
             return
@@ -3625,8 +3629,7 @@ struct EditorWorkspaceView: View {
             project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
             project.clips.append(contentsOf: clips.filter { clip in !project.clips.contains(where: { $0.id == clip.id }) })
         }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
+        persistTimelineEdit(in: compositionID)
         refreshCompositionPreview(idle: false)
     }
 
@@ -3929,7 +3932,9 @@ struct EditorWorkspaceView: View {
                     ? [TimelineClip(mediaID: videoAsset.id, trackIndex: videoLayer.trackIndex,
                         startFrame: videoLayer.startFrame, durationFrames: videoLayer.durationFrames)]
                     : videoLayer.clips
-                let nextTrack = (project.compositions[currentCompositionIndex].layers.map(\.trackIndex).max() ?? -1) + 1
+                let nextTrack = TimelineEngine.nextAvailableAudioTrackIndex(
+                    occupied: Set(project.compositions[currentCompositionIndex].layers.map(\.trackIndex))
+                )
                 let audioClips = sourceClips.map { source -> TimelineClip in
                     var clip = source
                     clip.id = UUID()
@@ -3962,7 +3967,7 @@ struct EditorWorkspaceView: View {
                 if compositionID == project.rootCompositionID {
                     project.clips.append(contentsOf: audioClips)
                 }
-                TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+                persistTimelineEdit(in: compositionID)
                 selectedAssetID = audioAsset.id
                 selectedAssetIDs = [audioAsset.id]
                 isSelectionMode = false
@@ -4044,15 +4049,13 @@ struct EditorWorkspaceView: View {
         layer.startFrame = firstFrame
         layer.durationFrames = max(lastFrame - firstFrame, 1)
         project.compositions[compositionIndex].layers[layerIndex] = layer
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-
         if compositionID == project.rootCompositionID, let mediaID = layer.sourceMediaID {
             let updatedByID = Dictionary(uniqueKeysWithValues: layer.clips.map { ($0.id, $0) })
             project.clips.removeAll { $0.mediaID == mediaID && !updatedByID.keys.contains($0.id) }
             project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
             project.clips.append(contentsOf: layer.clips.filter { clip in !project.clips.contains(where: { $0.id == clip.id }) })
         }
-        store.save(project)
+        persistTimelineEdit(in: compositionID)
         refreshAudioMix()
         refreshCompositionPreview(idle: false)
         if playbackDriver.isPlaying {
