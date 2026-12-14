@@ -122,10 +122,12 @@ struct TimelinePanel: View {
         let trackByMediaID = Dictionary(grouping: clips, by: \.mediaID).mapValues { group in
             group.map(\.trackIndex).max() ?? Int.min
         }
+        let storedOrder = Dictionary(uniqueKeysWithValues: media.enumerated().map { ($0.element.id, $0.offset) })
         let sortByTrack: (MediaAsset, MediaAsset) -> Bool = { leftAsset, rightAsset in
             let left = trackByMediaID[leftAsset.id] ?? Int.min
             let right = trackByMediaID[rightAsset.id] ?? Int.min
-            return left == right ? leftAsset.id.uuidString < rightAsset.id.uuidString : left > right
+            if left != right { return left > right }
+            return (storedOrder[leftAsset.id] ?? 0) < (storedOrder[rightAsset.id] ?? 0)
         }
         let orderedVisual = media.filter { $0.kind != .audio }.sorted(by: sortByTrack)
         let orderedAudio = media.filter { $0.kind == .audio }.sorted(by: sortByTrack)
