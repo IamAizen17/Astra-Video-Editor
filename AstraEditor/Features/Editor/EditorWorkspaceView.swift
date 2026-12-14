@@ -3088,9 +3088,9 @@ struct EditorWorkspaceView: View {
                let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
                 project.clips[projectClipIndex] = trimmed
             }
-            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
-            let first = layerClips.map(\.startFrame).min() ?? 0
-            let last = layerClips.map(\.endFrame).max() ?? first + 1
+            let updatedLayerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+            let first = updatedLayerClips.map(\.startFrame).min() ?? 0
+            let last = updatedLayerClips.map(\.endFrame).max() ?? first + 1
             project.compositions[compositionIndex].layers[layerIndex].startFrame = first
             project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
         }
