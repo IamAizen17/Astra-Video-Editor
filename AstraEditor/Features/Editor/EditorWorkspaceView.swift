@@ -3125,8 +3125,13 @@ struct EditorWorkspaceView: View {
                 }
             }
         } else if let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: { $0.id == id }) {
-            let clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
-            let moved = TimelineEngine.move(clip, to: startFrame)
+            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+            let clip = layerClips[clipIndex]
+            guard let moved = TimelineEngine.move(
+                clip,
+                to: startFrame,
+                adjacentClips: layerClips
+            ) else { return }
             project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = moved
             if compositionID == project.rootCompositionID,
                let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {

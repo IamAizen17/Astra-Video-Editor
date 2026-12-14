@@ -1613,6 +1613,34 @@ enum TimelineEngine {
         move(clip, to: destinationFrame(startFrame: clip.startFrame, offset: offset))
     }
 
+    static func move(
+        _ clip: TimelineClip,
+        to startFrame: Int,
+        adjacentClips: [TimelineClip],
+        allowsOverlap: Bool = false
+    ) -> TimelineClip? {
+        guard !allowsOverlap else { return move(clip, to: startFrame) }
+        let siblings = adjacentClips.filter { $0.id != clip.id }
+        guard !siblings.contains(where: {
+            $0.startFrame < clip.endFrame && $0.endFrame > clip.startFrame
+        }) else { return nil }
+
+        let previousEnd = siblings
+            .filter { $0.endFrame <= clip.startFrame }
+            .map(\.endFrame)
+            .max() ?? 0
+        let nextStart = siblings
+            .filter { $0.startFrame >= clip.endFrame }
+            .map(\.startFrame)
+            .min() ?? Int.max
+        let minimumStart = max(previousEnd, 0)
+        let (maximumStart, overflow) = nextStart.subtractingReportingOverflow(max(clip.durationFrames, 1))
+        guard !overflow else { return nil }
+        let upperBound = max(maximumStart, 0)
+        guard upperBound >= minimumStart else { return nil }
+        return move(clip, to: min(max(startFrame, minimumStart), upperBound))
+    }
+
     static func trimStart(
         _ clip: TimelineClip,
         to frame: Int,

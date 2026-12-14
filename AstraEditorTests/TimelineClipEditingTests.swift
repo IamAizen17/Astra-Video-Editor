@@ -213,6 +213,24 @@ final class TimelineClipEditingTests: XCTestCase {
         XCTAssertEqual(explicitOverlap.endFrame, 25)
     }
 
+    func testMovingClipsCannotOverlapAdjacentSegmentsUnlessExplicit() throws {
+        let previous = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 0, durationFrames: 10)
+        let moving = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, durationFrames: 10)
+        let next = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 25, durationFrames: 10)
+        let siblings = [previous, moving, next]
+
+        let clampedLeft = try XCTUnwrap(TimelineEngine.move(moving, to: 0, adjacentClips: siblings))
+        XCTAssertEqual(clampedLeft.startFrame, previous.endFrame)
+        let clampedRight = try XCTUnwrap(TimelineEngine.move(moving, to: 100, adjacentClips: siblings))
+        XCTAssertEqual(clampedRight.startFrame, next.startFrame - moving.durationFrames)
+        XCTAssertEqual(clampedRight.endFrame, next.startFrame)
+
+        let explicitOverlap = try XCTUnwrap(
+            TimelineEngine.move(moving, to: 30, adjacentClips: siblings, allowsOverlap: true)
+        )
+        XCTAssertEqual(explicitOverlap.startFrame, 30)
+    }
+
     func testFrameZeroAndIntegerOverflowAreClamped() {
         let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 10, durationFrames: 5, sourceDurationFrames: 100)
         XCTAssertEqual(TimelineEngine.move(clip, to: Int.min).startFrame, 0)
