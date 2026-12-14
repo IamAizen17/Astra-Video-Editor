@@ -3372,8 +3372,8 @@ enum TimelineGraphEngine {
             trackIndex: groupTrackIndex,
             source: .group,
             startFrame: start,
-            parentLayerID: commonParentID,
-            durationFrames: max(end - start, 1)
+            durationFrames: max(end - start, 1),
+            parentLayerID: commonParentID
         )
         for layerIndex in composition.layers.indices where selectedLayerIDs.contains(composition.layers[layerIndex].id) {
             composition.layers[layerIndex].parentLayerID = group.id
