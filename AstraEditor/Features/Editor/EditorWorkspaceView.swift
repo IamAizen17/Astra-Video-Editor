@@ -1477,6 +1477,7 @@ struct EditorWorkspaceView: View {
                         currentFrame: currentFrame,
                         frameRate: activeComposition?.frameRate ?? project.frameRate,
                         layerStartFrame: layer.startFrame,
+                        viewport: $timelineViewport,
                         autoKeyframeEnabled: autoKeyframeEnabled,
                         onSeekFrame: { localFrame in
                             let fps = activeComposition?.frameRate ?? project.frameRate
@@ -1789,6 +1790,8 @@ struct EditorWorkspaceView: View {
                 keyframes: layer.keyframes,
                 currentFrame: max(currentFrame - layer.startFrame, 0),
                 frameRate: composition.frameRate,
+                layerStartFrame: layer.startFrame,
+                viewport: $timelineViewport,
                 onSeekFrame: { localFrame in
                     seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: composition.frameRate))
                 },
