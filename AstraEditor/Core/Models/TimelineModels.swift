@@ -3340,7 +3340,9 @@ enum TimelineGraphEngine {
                 let retainedClips = layer.clips.filter { !mediaIDs.contains($0.mediaID) }
                 if retainedClips != layer.clips {
                     layer.clips = retainedClips
-                    if !retainedClips.isEmpty {
+                    if retainedClips.isEmpty {
+                        layer.durationFrames = 1
+                    } else {
                         let first = retainedClips.map(\.startFrame).min() ?? 0
                         let last = retainedClips.map(\.endFrame).max() ?? first + 1
                         layer.startFrame = first
