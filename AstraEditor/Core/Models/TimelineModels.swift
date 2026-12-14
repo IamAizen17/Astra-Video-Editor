@@ -1391,7 +1391,7 @@ struct TimelineComposition: Codable, Identifiable, Equatable {
         try values.encode(frameRate, forKey: .frameRate)
         try values.encode(durationFrames, forKey: .durationFrames)
         try values.encode(minimumDurationFrames, forKey: .minimumDurationFrames)
-        try values.encodeIfPresent(userDurationFrames, forKey: .userDurationFrames)
+        try values.encode(userDurationFrames, forKey: .userDurationFrames)
         try values.encode(revision, forKey: .revision)
         try values.encode(layers, forKey: .layers)
     }
@@ -3116,10 +3116,7 @@ enum TimelineGraphEngine {
             composition.layers[layerIndex].parentLayerID = group.id
         }
         composition.layers.append(group)
-        composition.layers.sort {
-            if $0.trackIndex != $1.trackIndex { return $0.trackIndex < $1.trackIndex }
-            return $0.id.uuidString < $1.id.uuidString
-        }
+        composition.layers = TimelineComposition.stableTrackOrder(composition.layers)
         project.compositions[index] = composition
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return group.id
@@ -3229,6 +3226,7 @@ enum TimelineGraphEngine {
             }
         }
         for index in project.compositions.indices where invalidated.contains(project.compositions[index].id) {
+            project.compositions[index].recalculateDuration()
             project.compositions[index].revision += 1
         }
     }
