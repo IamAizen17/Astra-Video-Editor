@@ -80,7 +80,11 @@ struct TimelineGraphEditorPanel: View {
         self.onSeekFrame = onSeekFrame
         self.currentFrame = max(currentFrame, 0)
         self.frameRate = min(max(frameRate, 1), 240)
-        let sortedKeyframes = keyframes.sorted { $0.frame < $1.frame }
+        let sortedKeyframes = keyframes.sorted {
+            if $0.frame != $1.frame { return $0.frame < $1.frame }
+            if $0.property != $1.property { return $0.property < $1.property }
+            return $0.id.uuidString < $1.id.uuidString
+        }
         let resolvedProperty = initialProperty?.isEmpty == false ? initialProperty! : (sortedKeyframes.first?.property ?? "")
         let selectedTrackKeyframe = sortedKeyframes.first { $0.property == resolvedProperty }
         let initialSelection = sortedKeyframes.filter {
@@ -156,6 +160,7 @@ struct TimelineGraphEditorPanel: View {
             }
         }
         .background(AstraTheme.background.ignoresSafeArea())
+        .onAppear { onSelectionChange(selectedProperty, selectedKeyframeIDs) }
         .onChange(of: keyframes, perform: onPreviewChange)
         .onChange(of: selectedProperty) { _ in
             selectedDimension = 0
