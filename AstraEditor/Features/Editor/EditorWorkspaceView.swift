@@ -104,6 +104,9 @@ struct EditorWorkspaceView: View {
     @State private var isTimelineFullScreen = false
     @State private var selectedAssetID: UUID?
     @State private var selectedTimelineClipID: UUID?
+    @State private var selectedTimelineKeyframeIDs: Set<UUID> = []
+    @State private var selectedTimelineKeyframeProperty = ""
+    @State private var copiedTimelineKeyframes: [TimelineKeyframe] = []
     @State private var selectedAssetIDs: Set<UUID> = []
     @State private var isSelectionMode = false
     @State private var selectedTool: EditorTool = .select
@@ -1913,12 +1916,18 @@ struct EditorWorkspaceView: View {
                 currentFrame: max(currentFrame - layer.startFrame, 0),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
                 layerStartFrame: layer.startFrame,
+                initialProperty: selectedTimelineKeyframeProperty.isEmpty ? nil : selectedTimelineKeyframeProperty,
+                initialSelectedKeyframeIDs: selectedTimelineKeyframeIDs,
                 viewport: $timelineViewport,
                 onSeekFrame: { frame in
                     let frameRate = activeComposition?.frameRate ?? project.frameRate
                     seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + frame, frameRate: frameRate))
                 },
                 onPreviewChange: previewSelectedKeyframes,
+                onSelectionChange: { property, ids in
+                    selectedTimelineKeyframeProperty = property
+                    selectedTimelineKeyframeIDs = ids
+                },
                 onClose: { showingGraphEditor = false },
                 onApply: updateSelectedKeyframes
             )
@@ -1995,6 +2004,9 @@ struct EditorWorkspaceView: View {
             clips: timelineClips,
             selectedAssetID: $selectedAssetID,
             selectedClipID: $selectedTimelineClipID,
+            selectedKeyframeIDs: $selectedTimelineKeyframeIDs,
+            selectedKeyframeProperty: $selectedTimelineKeyframeProperty,
+            copiedTimelineKeyframes: $copiedTimelineKeyframes,
             selectedAssetIDs: $selectedAssetIDs,
             isSelectionMode: $isSelectionMode,
             isSelectedLayerLocked: layerLocked,
@@ -2013,10 +2025,11 @@ struct EditorWorkspaceView: View {
             magneticTimelineEnabled: project.editingSettings.magneticTimeline,
             showKeyframeTracks: showKeyframeTracks,
             markers: project.markers,
-            keyframes: selectedTimelineLayer?.displayKeyframes ?? [],
-            layerKeyframes: Dictionary(
-                uniqueKeysWithValues: (activeComposition?.layers ?? []).map { ($0.id, $0.displayKeyframes) }
-            ),
+            keyframes: selectedTimelineLayer?.keyframes ?? [],
+            layerKeyframes: (activeComposition?.layers ?? []).reduce(into: [:]) { result, layer in
+                result[layer.id] = layer.keyframes
+                result[layer.sourceMediaID ?? layer.id] = layer.keyframes
+            },
             waveforms: audioWaveforms,
             cacheCoverageStore: timelineCacheCoverageStore,
             currentTime: $currentTime,
@@ -2029,7 +2042,8 @@ struct EditorWorkspaceView: View {
             onScrub: scrubTimeline,
             onMoveClip: moveTimelineClip,
             onTrimClip: trimTimelineClip,
-            onReorderLayer: reorderTimelineLayer
+            onReorderLayer: reorderTimelineLayer,
+            onEditLayerKeyframes: updateTimelineLayerKeyframes
         )
     }
 
@@ -4364,6 +4378,23 @@ struct EditorWorkspaceView: View {
         }.sorted { $0.frame < $1.frame }
         project.compositions[compositionIndex].layers[layerIndex].timeRemapKeyframes = normalized?.isEmpty == false ? normalized : nil
         project.compositions[compositionIndex].layers[layerIndex].timeRemapInterpolation = normalized?.isEmpty == false ? interpolation : nil
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
+        refreshCompositionPreview(idle: false)
+    }
+
+    private func updateTimelineLayerKeyframes(_ assetID: UUID, _ keyframes: [TimelineKeyframe]) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
+                  $0.id == assetID || $0.sourceMediaID == assetID
+              }) else { return }
+        let layerID = project.compositions[compositionIndex].layers[layerIndex].id
+        guard TimelineFrameScheduler.canEditLayer(layerID, in: project.compositions[compositionIndex]) else { return }
+
+        let preferredIDs = Set(keyframes.map(\\.id))
+        project.compositions[compositionIndex].layers[layerIndex].keyframes =
+            TimelineKeyframeEditing.canonicalized(keyframes, preferring: preferredIDs)
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
