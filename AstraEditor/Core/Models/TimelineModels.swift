@@ -1948,6 +1948,10 @@ enum TimelineEngine {
         guard TimelineFrameScheduler.canEditLayer(sourceLayer.id, in: composition) else { return nil }
         let originalClip = sourceLayer.clips[clipIndex]
         guard let (leftClip, rightClip) = split(originalClip, at: frame) else { return nil }
+        let splitLocalFrame = TimelineKeyframeEditing.localFrame(
+            compositionFrame: frame,
+            layerStartFrame: sourceLayer.startFrame
+        )
 
         var updatedSource = sourceLayer
         updatedSource.clips[clipIndex] = leftClip
@@ -1985,7 +1989,7 @@ enum TimelineEngine {
                 updatedShape.operators = shape.operators?.map { operation in
                     var updatedOperation = operation
                     updatedOperation.keyframes = operation.keyframes.map {
-                        TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+                        TimelineGraphEngine.rebasedKeyframes($0, after: splitLocalFrame)
                     }
                     return updatedOperation
                 }
@@ -1996,16 +2000,16 @@ enum TimelineEngine {
             transform: sourceLayer.transform,
             keyframes: TimelineGraphEngine.rebasedKeyframes(
                 sourceLayer.keyframes,
-                after: max(frame - sourceLayer.startFrame, 0)
+                after: splitLocalFrame
             ),
             timeRemapKeyframes: sourceLayer.timeRemapKeyframes.map {
-                TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+                TimelineGraphEngine.rebasedKeyframes($0, after: splitLocalFrame)
             },
             timeRemapInterpolation: sourceLayer.timeRemapInterpolation,
             textAnimators: sourceLayer.textAnimators?.map { animator in
                 var updated = animator
                 updated.keyframes = animator.keyframes.map {
-                    TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+                    TimelineGraphEngine.rebasedKeyframes($0, after: splitLocalFrame)
                 }
                 return updated
             },
@@ -2019,21 +2023,21 @@ enum TimelineEngine {
             effects: sourceLayer.effects?.map { effect in
                 var updated = effect
                 updated.keyframes = effect.keyframes.map {
-                    TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+                    TimelineGraphEngine.rebasedKeyframes($0, after: splitLocalFrame)
                 }
                 return updated
             },
             packageEffects: sourceLayer.packageEffects?.map { effect in
                 var updated = effect
                 updated.keyframes = effect.keyframes.map {
-                    TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+                    TimelineGraphEngine.rebasedKeyframes($0, after: splitLocalFrame)
                 }
                 return updated
             },
             audioSettings: sourceLayer.audioSettings.map { settings in
                 var updated = settings
                 updated.volumeKeyframes = settings.volumeKeyframes.map {
-                    TimelineGraphEngine.rebasedKeyframes($0, after: max(frame - sourceLayer.startFrame, 0))
+                    TimelineGraphEngine.rebasedKeyframes($0, after: splitLocalFrame)
                 }
                 return updated
             },
