@@ -339,9 +339,15 @@ final class ProjectStore: ObservableObject {
         into project: EditorProject,
         duplicateDecisions: [URL: MediaImportDuplicateChoice] = [:],
         startFrame: Int = 0,
+        compositionID: UUID? = nil,
         progress: @escaping @MainActor @Sendable (MediaImportProgress) -> Void = { _ in }
     ) async -> MediaImportBatchResult {
         var updated = project
+        let targetCompositionID = compositionID ?? project.rootCompositionID
+        guard updated.compositions.contains(where: { $0.id == targetCompositionID }) else {
+            let failures = Dictionary(uniqueKeysWithValues: urls.map { ($0, "The target composition no longer exists.") })
+            return MediaImportBatchResult(project: project, importedAssets: [], reusedAssets: [], failures: failures, duplicates: [])
+        }
         var importedAssets: [MediaAsset] = []
         var reusedAssets: [MediaAsset] = []
         var failures: [URL: String] = [:]
@@ -367,13 +373,21 @@ final class ProjectStore: ObservableObject {
                     case .reuse:
                         reusedAssets.append(existing)
                         let durationFrames = TimelineTimebase.frame(for: updated.duration, frameRate: updated.frameRate)
-                        let rootTracks = Set(updated.compositions.first(where: { $0.id == updated.rootCompositionID })?.layers.map(\.trackIndex) ?? [])
-                        let existingTrack = updated.compositions.first(where: { $0.id == updated.rootCompositionID })?
-                            .layers.first(where: { $0.sourceMediaID == existing.id })?.trackIndex
-                        let track = existingTrack ?? TimelineEngine.nextAvailableTrackIndex(
-                            occupied: rootTracks.union(updated.clips.map(\.trackIndex))
+                        let clip = TimelineClip(
+                            mediaID: existing.id,
+                            trackIndex: 0,
+                            startFrame: max(startFrame, 0),
+                            durationFrames: durationFrames
                         )
-                        updated.clips.append(TimelineClip(mediaID: existing.id, trackIndex: track, startFrame: max(startFrame, 0), durationFrames: durationFrames))
+                        guard TimelineGraphEngine.insertMediaClip(
+                            clip,
+                            for: existing,
+                            into: &updated,
+                            compositionID: targetCompositionID
+                        ) else {
+                            failures[url] = "The media could not be attached to the target composition."
+                            continue
+                        }
                         continue
                     case .importAsNew:
                         break
@@ -385,11 +399,23 @@ final class ProjectStore: ObservableObject {
                 let asset = try await importer.importFile(from: url, to: mediaDirectory, progress: progress)
                 updated.media.append(asset)
                 let durationFrames = TimelineTimebase.frame(for: updated.duration, frameRate: updated.frameRate)
-                let rootTracks = Set(updated.compositions.first(where: { $0.id == updated.rootCompositionID })?.layers.map(\.trackIndex) ?? [])
-                let track = TimelineEngine.nextAvailableTrackIndex(
-                    occupied: rootTracks.union(updated.clips.map(\.trackIndex))
+                let clip = TimelineClip(
+                    mediaID: asset.id,
+                    trackIndex: 0,
+                    startFrame: max(startFrame, 0),
+                    durationFrames: durationFrames
                 )
-                updated.clips.append(TimelineClip(mediaID: asset.id, trackIndex: track, startFrame: max(startFrame, 0), durationFrames: durationFrames))
+                guard TimelineGraphEngine.insertMediaClip(
+                    clip,
+                    for: asset,
+                    into: &updated,
+                    compositionID: targetCompositionID
+                ) else {
+                    failures[url] = "The media could not be attached to the target composition."
+                    try? repository.deleteMedia(asset, from: project.id)
+                    updated.media.removeAll { $0.id == asset.id }
+                    continue
+                }
                 importedAssets.append(asset)
             } catch {
                 failures[url] = error.localizedDescription
@@ -400,7 +426,10 @@ final class ProjectStore: ObservableObject {
             return MediaImportBatchResult(project: project, importedAssets: [], reusedAssets: [], failures: failures, duplicates: duplicates)
         }
         updated.modifiedAt = Date()
-        TimelineGraphEngine.synchronizeRoot(project: &updated)
+        if targetCompositionID == updated.rootCompositionID {
+            TimelineGraphEngine.synchronizeRoot(project: &updated, incrementRevision: false)
+        }
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &updated, compositionID: targetCompositionID)
         do {
             try await repository.save(updated)
             updateSavedProject(updated)
