@@ -3504,5 +3504,214 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(incoming[0] / incoming[1], outgoing[0] / outgoing[1], accuracy: 0.0001)
     }
 
+
+    func testEnsureClipsPreservesExistingTrackIndicesAndAllocatesAfterReservedTracks() {
+        let existingAsset = MediaAsset(originalName: "Existing.mov", relativePath: "", kind: .video)
+        let importedAsset = MediaAsset(originalName: "Imported.mov", relativePath: "", kind: .video)
+        let existingClip = TimelineClip(mediaID: existingAsset.id, trackIndex: 5, startFrame: 12, sourceStartFrame: 7, durationFrames: 90)
+        let ensured = TimelineEngine.ensureClips(
+            media: [existingAsset, importedAsset],
+            existing: [existingClip],
+            frameRate: 30,
+            defaultDurationFrames: 300,
+            startFrame: 24,
+            reservedTrackIndices: [8]
+        )
+
+        XCTAssertEqual(ensured.first(where: { $0.id == existingClip.id })?.trackIndex, 5)
+        let importedClip = try! XCTUnwrap(ensured.first(where: { $0.mediaID == importedAsset.id }))
+        XCTAssertEqual(importedClip.trackIndex, 9)
+        XCTAssertEqual(importedClip.startFrame, 24)
+    }
+
+    func testRootSynchronizationUsesLayerPlacementAndMirrorsAllMediaClips() throws {
+        var project = EditorProject.make(name: "Root Synchronization")
+        let firstAsset = MediaAsset(originalName: "First.mov", relativePath: "", kind: .video)
+        let secondAsset = MediaAsset(originalName: "Second.mov", relativePath: "", kind: .audio)
+        project.media = [firstAsset, secondAsset]
+        let firstClip = TimelineClip(mediaID: firstAsset.id, trackIndex: 99, startFrame: 10, sourceStartFrame: 4, durationFrames: 80)
+        let secondClip = TimelineClip(mediaID: secondAsset.id, trackIndex: 7, startFrame: 30, sourceStartFrame: 12, durationFrames: 60)
+        project.clips = [firstClip, secondClip]
+        let shape = TimelineLayer(name: "Existing Shape", trackIndex: 0, source: .shape)
+        var firstLayer = TimelineLayer(name: "First", trackIndex: 5, source: .media, sourceMediaID: firstAsset.id, clips: [firstClip])
+        firstLayer.transform.positionX = 42
+        project.compositions[0].layers = [shape, firstLayer]
+
+        TimelineGraphEngine.synchronizeRoot(project: &project)
+
+        let root = try XCTUnwrap(project.compositions.first(where: { $0.id == project.rootCompositionID }))
+        let firstMediaLayer = try XCTUnwrap(root.layers.first(where: { $0.sourceMediaID == firstAsset.id }))
+        let secondMediaLayer = try XCTUnwrap(root.layers.first(where: { $0.sourceMediaID == secondAsset.id }))
+        XCTAssertEqual(firstMediaLayer.trackIndex, 5)
+        XCTAssertEqual(firstMediaLayer.transform.positionX, 42)
+        XCTAssertEqual(secondMediaLayer.trackIndex, 7)
+        XCTAssertEqual(firstMediaLayer.clips.map(\.id), [firstClip.id])
+        XCTAssertEqual(secondMediaLayer.clips.map(\.id), [secondClip.id])
+        XCTAssertEqual(project.clips.map(\.id), [firstClip.id, secondClip.id])
+        XCTAssertEqual(project.clips.map(\.trackIndex), [5, 7])
+        XCTAssertEqual(Set(root.layers.map(\.trackIndex)).count, root.layers.count)
+    }
+
+    func testCompositionEqualTrackIndicesPreserveStoredOrderWithoutUUIDTieBreak() {
+        let laterUUID = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
+        let earlierUUID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let firstStored = TimelineLayer(id: laterUUID, name: "First Stored", trackIndex: 4, source: .shape)
+        let secondStored = TimelineLayer(id: earlierUUID, name: "Second Stored", trackIndex: 4, source: .shape)
+        let composition = TimelineComposition(
+            name: "Stable Order",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 300,
+            layers: [firstStored, secondStored]
+        )
+
+        XCTAssertEqual(composition.layers.map(\.id), [laterUUID, earlierUUID])
+    }
+
+    func testGroupLayerUsesUniqueNonnegativeTrackIndexWhenExistingIndicesAreNegative() throws {
+        var project = EditorProject.make(name: "Group Track Allocation")
+        let first = TimelineLayer(name: "First", trackIndex: -2, source: .shape)
+        let second = TimelineLayer(name: "Second", trackIndex: -1, source: .shape)
+        project.compositions[0].layers = [first, second]
+
+        let groupID = try XCTUnwrap(TimelineGraphEngine.groupLayers(
+            in: &project,
+            selectedLayerIDs: [first.id, second.id]
+        ))
+        let group = try XCTUnwrap(project.compositions[0].layers.first(where: { $0.id == groupID }))
+
+        XCTAssertEqual(group.trackIndex, 0)
+        XCTAssertEqual(Set(project.compositions[0].layers.map(\.trackIndex)).count, project.compositions[0].layers.count)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == first.id })?.parentLayerID, groupID)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == second.id })?.parentLayerID, groupID)
+    }
+
+    func testCompositionDurationSeparatesContentMinimumAndUserDuration() {
+        var composition = TimelineComposition(
+            name: "Duration Policy",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 900,
+            minimumDurationFrames: 120,
+            userDurationFrames: 900,
+            layers: [TimelineLayer(name: "Long", trackIndex: 0, source: .shape, startFrame: 100, durationFrames: 1_100)]
+        )
+        composition.recalculateDuration()
+        XCTAssertEqual(composition.contentExtentFrames, 1_200)
+        XCTAssertEqual(composition.durationFrames, 1_200)
+
+        composition.layers.removeAll()
+        composition.recalculateDuration()
+        XCTAssertEqual(composition.contentExtentFrames, 1)
+        XCTAssertEqual(composition.durationFrames, 900)
+
+        composition.userDurationFrames = nil
+        composition.recalculateDuration()
+        XCTAssertEqual(composition.durationFrames, 120)
+    }
+
+    func testVisualAndAudioReorderSurvivesSaveCloseAndReopen() throws {
+        let rootDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraTimelineOrder-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: rootDirectory) }
+        let repository = ProjectRepository(rootDirectory: rootDirectory)
+        var project = EditorProject.make(name: "Persisted Track Order")
+        let audioAsset = MediaAsset(originalName: "Audio.m4a", relativePath: "", kind: .audio)
+        project.media = [audioAsset]
+        let audioClip = TimelineClip(mediaID: audioAsset.id, trackIndex: 0, durationFrames: 300)
+        project.clips = [audioClip]
+        let audioLayer = TimelineLayer(id: audioAsset.id, name: "Audio", trackIndex: 0, source: .media,
+            sourceMediaID: audioAsset.id, clips: [audioClip])
+        let visualBottom = TimelineLayer(name: "Visual Bottom", trackIndex: 1, source: .shape)
+        let visualTop = TimelineLayer(name: "Visual Top", trackIndex: 2, source: .shape)
+        project.compositions[0].layers = [audioLayer, visualBottom, visualTop]
+        TimelineGraphEngine.synchronizeRoot(project: &project)
+
+        let displayOrder = [visualTop.id, visualBottom.id, audioLayer.id]
+        let reordered = TimelineEngine.reorderLayers(
+            project.compositions[0].layers,
+            displayOrder: displayOrder,
+            movingLayerID: visualBottom.id,
+            toIndex: 0
+        )
+        project.compositions[0].layers = reordered
+        TimelineGraphEngine.synchronizeRoot(project: &project)
+        try repository.save(project)
+
+        let reopened = try XCTUnwrap(repository.loadProjects().projects.first(where: { $0.id == project.id }))
+        let reopenedRoot = try XCTUnwrap(reopened.compositions.first(where: { $0.id == reopened.rootCompositionID }))
+        let reopenedDisplayOrder = TimelineComposition.stableTrackOrder(reopenedRoot.layers).reversed().map(\.id)
+
+        XCTAssertEqual(reopenedDisplayOrder, [visualBottom.id, visualTop.id, audioLayer.id])
+        XCTAssertLessThan(
+            try XCTUnwrap(reopenedRoot.layers.first(where: { $0.id == audioLayer.id })).trackIndex,
+            try XCTUnwrap(reopenedRoot.layers.first(where: { $0.id == visualBottom.id })).trackIndex
+        )
+        XCTAssertEqual(reopened.clips.first?.trackIndex, reopenedRoot.layers.first(where: { $0.id == audioLayer.id })?.trackIndex)
+        XCTAssertEqual(reopenedRoot.layers.map(\.trackIndex).count, Set(reopenedRoot.layers.map(\.trackIndex)).count)
+    }
+
+    func testNestedCompositionOrderAndParentRelationshipsSurvivePersistence() throws {
+        let rootDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraNestedTimeline-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: rootDirectory) }
+        let repository = ProjectRepository(rootDirectory: rootDirectory)
+        var project = EditorProject.make(name: "Nested Persistence")
+        let parent = TimelineLayer(name: "Parent Group", trackIndex: 2, source: .group)
+        let firstChild = TimelineLayer(name: "First Child", trackIndex: 0, source: .shape, parentLayerID: parent.id)
+        let secondChild = TimelineLayer(name: "Second Child", trackIndex: 1, source: .shape, parentLayerID: parent.id)
+        project.compositions[0].layers = [parent, firstChild, secondChild]
+
+        let nestedID = try XCTUnwrap(TimelineGraphEngine.precomposeProject(
+            &project,
+            selectedLayerIDs: [parent.id, firstChild.id, secondChild.id],
+            name: "Nested"
+        ))
+        try repository.save(project)
+
+        let reopened = try XCTUnwrap(repository.loadProjects().projects.first(where: { $0.id == project.id }))
+        let nested = try XCTUnwrap(reopened.compositions.first(where: { $0.id == nestedID }))
+        XCTAssertEqual(nested.layers.map(\.id), [firstChild.id, secondChild.id, parent.id])
+        XCTAssertEqual(nested.layers.first(where: { $0.id == firstChild.id })?.parentLayerID, parent.id)
+        XCTAssertEqual(nested.layers.first(where: { $0.id == secondChild.id })?.parentLayerID, parent.id)
+        let replacement = try XCTUnwrap(reopened.compositions.first(where: { $0.id == reopened.rootCompositionID })?.layers.first(where: { $0.precompositionID == nestedID }))
+        XCTAssertEqual(replacement.source, .precomposition)
+    }
+
+    func testLegacyProjectMigrationReconstructsRootClipsOnceAndPersistsVersion() throws {
+        var legacy = EditorProject.make(name: "Legacy Timeline")
+        let asset = MediaAsset(originalName: "Legacy.mov", relativePath: "", kind: .video)
+        legacy.media = [asset]
+        legacy.clips = []
+        legacy.compositions[0].layers = []
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as? [String: Any])
+        object.removeValue(forKey: "timelineSchemaVersion")
+        var compositions = try XCTUnwrap(object["compositions"] as? [[String: Any]])
+        compositions[0].removeValue(forKey: "userDurationFrames")
+        object["compositions"] = compositions
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        var migrated = try JSONDecoder().decode(EditorProject.self, from: legacyData)
+
+        XCTAssertEqual(migrated.timelineSchemaVersion, 0)
+        XCTAssertEqual(migrated.compositions[0].userDurationFrames, migrated.compositions[0].durationFrames)
+        let clips = TimelineEngine.ensureClips(
+            media: migrated.media,
+            existing: migrated.clips,
+            frameRate: migrated.frameRate,
+            defaultDurationFrames: TimelineTimebase.frame(for: migrated.duration, frameRate: migrated.frameRate)
+        )
+        migrated.clips = clips
+        migrated.timelineSchemaVersion = 1
+        TimelineGraphEngine.synchronizeRoot(project: &migrated)
+
+        XCTAssertEqual(migrated.clips.count, 1)
+        XCTAssertEqual(migrated.compositions[0].layers.filter { $0.sourceMediaID == asset.id }.count, 1)
+        let reopened = try JSONDecoder().decode(EditorProject.self, from: JSONEncoder().encode(migrated))
+        XCTAssertEqual(reopened.timelineSchemaVersion, 1)
+        XCTAssertEqual(reopened.clips.map(\.id), migrated.clips.map(\.id))
+    }
+
 }
 
