@@ -3263,15 +3263,16 @@ struct EditorWorkspaceView: View {
         guard let rootIndex = project.compositions.firstIndex(where: { $0.id == activeID }),
               let layer = project.compositions[rootIndex].layers.first(where: { $0.id == id }) else { return }
         project.compositions[rootIndex].layers.removeAll { $0.id == id }
-        project.compositions[rootIndex].revision += 1
+        if layer.source == .media, let mediaID = layer.sourceMediaID {
+            project.clips.removeAll { $0.mediaID == mediaID }
+        }
         if let compositionID = layer.precompositionID {
             let stillReferenced = project.compositions.contains { composition in
                 composition.layers.contains { $0.precompositionID == compositionID }
             }
             if !stillReferenced { project.compositions.removeAll { $0.id == compositionID } }
         }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: activeID)
-        store.save(project)
+        persistTimelineEdit(in: activeID)
         refreshCompositionPreview(idle: false)
     }
 
