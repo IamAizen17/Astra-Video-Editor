@@ -1374,6 +1374,8 @@ struct EffectsPanel: View {
                     currentFrame: localFrame,
                     frameRate: frameRate,
                     initialProperty: property,
+                    layerStartFrame: layerStartFrame,
+                    viewport: $viewport,
                     onSeekFrame: onSeekFrame,
                     onPreviewChange: { updated in
                         updatePackage(effectID) { effect in
