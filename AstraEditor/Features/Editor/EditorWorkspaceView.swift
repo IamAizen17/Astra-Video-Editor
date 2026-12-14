@@ -2634,18 +2634,25 @@ struct EditorWorkspaceView: View {
     private func attachNewMediaToActiveComposition(previousMediaIDs: Set<UUID>) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard compositionID != project.rootCompositionID,
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
+              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return }
         let newAssets = project.media.filter { !previousMediaIDs.contains($0.id) }
         guard !newAssets.isEmpty else { return }
+
         for asset in newAssets {
-            let clip = project.clips.first(where: { $0.mediaID == asset.id }) ?? TimelineClip(
+            let sourceClip = project.clips.first(where: { $0.mediaID == asset.id }) ?? TimelineClip(
                 mediaID: asset.id,
-                trackIndex: project.compositions[compositionIndex].layers.count,
+                trackIndex: 0,
                 startFrame: currentFrame,
                 durationFrames: TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
             )
             project.clips.removeAll { $0.mediaID == asset.id }
-            let track = (project.compositions[compositionIndex].layers.map(\.trackIndex).max() ?? -1) + 1
+            project.compositions[rootIndex].layers.removeAll { $0.sourceMediaID == asset.id }
+            let track = TimelineEngine.nextAvailableTrackIndex(
+                occupied: Set(project.compositions[compositionIndex].layers.map(\\.trackIndex))
+            )
+            var clip = sourceClip
+            clip.trackIndex = track
             let layer = TimelineLayer(
                 id: asset.id,
                 name: asset.originalName,
