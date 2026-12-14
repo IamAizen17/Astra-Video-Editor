@@ -95,7 +95,7 @@ enum TimelineAudioScheduler {
                 return $0.element.trackIndex > $1.element.trackIndex
             }
             return $0.offset < $1.offset
-        }.map(\\.element)
+        }.map(\.element)
     }
 
     private static func containsLayer(
