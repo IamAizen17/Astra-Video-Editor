@@ -195,7 +195,13 @@ final class ProjectStore: ObservableObject {
         for original in source.compositions {
             var layerMap: [UUID: UUID] = [:]
             for layer in original.layers {
-                layerMap[layer.id] = UUID()
+                if layer.source == .media, includeMedia,
+                   let sourceMediaID = layer.sourceMediaID,
+                   let mappedMediaID = mediaMap[sourceMediaID] {
+                    layerMap[layer.id] = mappedMediaID
+                } else if layer.source != .media {
+                    layerMap[layer.id] = UUID()
+                }
             }
             layerMapsByComposition[original.id] = layerMap
         }
