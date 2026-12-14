@@ -2043,6 +2043,15 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         XCTAssertNil(TimelineFrameScheduler.sourceFrame(for: layer, at: 4))
     }
 
+    func testPersistentSoloIncludesNullDescendants() {
+        let null = TimelineLayer(name: "Null", trackIndex: 2, source: .null, durationFrames: 30, isSolo: true)
+        let child = TimelineLayer(name: "Child", trackIndex: 1, source: .shape, durationFrames: 30, parentLayerID: null.id)
+        let outside = TimelineLayer(name: "Outside", trackIndex: 0, source: .shape, durationFrames: 30)
+        let composition = TimelineComposition(name: "Null Solo", width: 100, height: 100,
+            frameRate: 30, durationFrames: 30, layers: [null, child, outside])
+        XCTAssertEqual(TimelineFrameScheduler.soloIncludedLayerIDs(in: composition, soloLayerID: nil), Set([null.id, child.id]))
+    }
+
     func testPersistentSoloFiltersActiveLayersAndAdjustmentSoloKeepsItsInputStack() {
         let base = TimelineLayer(name: "Base", trackIndex: 0, source: .shape, durationFrames: 30)
         let adjustment = TimelineLayer(name: "Grade", trackIndex: 2, source: .adjustment, durationFrames: 30, isSolo: true)

@@ -3269,12 +3269,18 @@ struct EditorWorkspaceView: View {
 
 
     private func parentSelectedLayers() {
-        guard let parentID = selectedAssetID, selectedAssetIDs.count > 1 else {
+        guard let composition = activeComposition,
+              let selectedParentID = selectedAssetID,
+              let parentLayer = composition.layers.first(where: { $0.id == selectedParentID || $0.sourceMediaID == selectedParentID }),
+              selectedAssetIDs.count > 1 else {
             showNotice("Select at least two layers. The primary selected layer becomes the parent.")
             return
         }
-        let children = selectedAssetIDs.subtracting([parentID])
-        guard TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: children, to: parentID, compositionID: activeCompositionID) else {
+        let children = Set(composition.layers
+            .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
+            .map(\.id)
+            .filter { $0 != parentLayer.id })
+        guard TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: children, to: parentLayer.id, compositionID: activeCompositionID) else {
             showNotice("Parenting failed: check locks, parent type and hierarchy validity.")
             return
         }
@@ -3295,10 +3301,12 @@ struct EditorWorkspaceView: View {
     }
 
     private func unparentSelectedLayers() {
-        guard !selectedAssetIDs.isEmpty,
-              let active = activeComposition,
-              TimelineFrameScheduler.canEditLayers(selectedAssetIDs, in: active) else { return }
-        TimelineGraphEngine.unparentLayers(in: &project, layerIDs: selectedAssetIDs, compositionID: activeCompositionID)
+        guard !selectedAssetIDs.isEmpty, let active = activeComposition else { return }
+        let selectedLayerIDs = Set(active.layers
+            .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
+            .map(\.id))
+        guard TimelineFrameScheduler.canEditLayers(selectedLayerIDs, in: active) else { return }
+        TimelineGraphEngine.unparentLayers(in: &project, layerIDs: selectedLayerIDs, compositionID: activeCompositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
     }
@@ -3317,7 +3325,10 @@ struct EditorWorkspaceView: View {
     }
 
     private func groupSelectedLayers() {
-        guard let groupID = TimelineGraphEngine.groupLayers(in: &project, selectedLayerIDs: selectedAssetIDs, compositionID: activeCompositionID) else {
+        let layerIDs = Set((activeComposition?.layers ?? [])
+            .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
+            .map(\.id))
+        guard let groupID = TimelineGraphEngine.groupLayers(in: &project, selectedLayerIDs: layerIDs, compositionID: activeCompositionID) else {
             showNotice("Select at least two layers to create a group.")
             return
         }
@@ -3344,7 +3355,9 @@ struct EditorWorkspaceView: View {
         let name = "Precomp \(project.compositions.count)"
         guard let compositionID = TimelineGraphEngine.precomposeProject(
             &project,
-            selectedLayerIDs: selectedAssetIDs,
+            selectedLayerIDs: Set((activeComposition?.layers ?? [])
+                .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
+                .map(\.id)),
             name: name,
             compositionID: activeCompositionID,
             matteMode: matteMode,
@@ -3844,7 +3857,7 @@ struct EditorWorkspaceView: View {
         }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         let selectedNames = activeComposition?.layers.enumerated()
-            .filter { selectedAssetIDs.contains($0.element.id) }
+            .filter { selectedAssetIDs.contains($0.element.id) || $0.element.sourceMediaID.map(selectedAssetIDs.contains) == true }
             .sorted {
                 if $0.element.trackIndex != $1.element.trackIndex {
                     return $0.element.trackIndex < $1.element.trackIndex
@@ -3853,9 +3866,16 @@ struct EditorWorkspaceView: View {
             }
             .map { $0.element.name } ?? []
         let name = selectedNames.first.map { "\($0) Precomp" } ?? "Precomposition"
-        guard let nestedID = TimelineGraphEngine.precomposeProject(
+        guard let composition = activeComposition,
+              TimelineFrameScheduler.canEditLayers(
+                Set(composition.layers.filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }.map(\.id)),
+                in: composition
+              ),
+              let nestedID = TimelineGraphEngine.precomposeProject(
             &project,
-            selectedLayerIDs: selectedAssetIDs,
+            selectedLayerIDs: Set(composition.layers
+                .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
+                .map(\.id)),
             name: name,
             compositionID: compositionID
         ) else {

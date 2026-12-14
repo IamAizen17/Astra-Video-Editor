@@ -1368,7 +1368,7 @@ The prior incremental timeline UI is now a foundation only. Rebuild around a sin
 - [x] Enforce locks in clip move, trim, reorder, delete, split, keyframe preview/commit, transform preview/commit and batch clip operations.
 - [x] Reject invalid parent types, dangling references, self-parenting and hierarchy cycles.
 - [x] Preserve child layer payloads and track order when structurally ungrouping.
-- [ ] Complete nested-precomposition, null, matte and adjustment-layer solo dependency tests, including audio scheduling.
+- [ ] Complete nested-precomposition and matte solo dependency tests, including nested audio scheduling.
 - [ ] Verify grouping/ungrouping with audio automation and non-identity group transforms.
 - [ ] Run full iOS Simulator build and test suite on `rebranding`.
 

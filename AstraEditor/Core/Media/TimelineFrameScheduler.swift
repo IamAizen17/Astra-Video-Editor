@@ -71,6 +71,7 @@ enum TimelineFrameScheduler {
     }
 
     static func hierarchyIsValid(in composition: TimelineComposition) -> Bool {
+        guard Set(composition.layers.map(\.id)).count == composition.layers.count else { return false }
         let byID = Dictionary(uniqueKeysWithValues: composition.layers.map { ($0.id, $0) })
         for layer in composition.layers {
             if let parentID = layer.parentLayerID {
