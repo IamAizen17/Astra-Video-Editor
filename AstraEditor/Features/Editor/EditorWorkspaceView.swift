@@ -1815,7 +1815,7 @@ struct EditorWorkspaceView: View {
             LayerTransformPanel(
                 transform: layer.transform,
                 keyframes: layer.keyframes,
-                currentFrame: max(currentFrame - layer.startFrame, 0),
+                currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
                 frameRate: composition.frameRate,
                 layerStartFrame: layer.startFrame,
                 viewport: $timelineViewport,
@@ -1874,7 +1874,7 @@ struct EditorWorkspaceView: View {
                 text: layer.text ?? layer.name,
                 style: layer.textStyle ?? TimelineTextStyle(),
                 animators: layer.textAnimators ?? [],
-                currentFrame: max(currentFrame - layer.startFrame, 0),
+                currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
                 layerStartFrame: layer.startFrame,
                 viewport: $timelineViewport,
@@ -1912,8 +1912,8 @@ struct EditorWorkspaceView: View {
         } else if showingGraphEditor,
                   let layer = selectedTimelineLayer {
             TimelineGraphEditorPanel(
-                keyframes: layer.keyframes,
-                currentFrame: max(currentFrame - layer.startFrame, 0),
+                keyframes: layer.displayKeyframes,
+                currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
                 initialProperty: selectedTimelineKeyframeProperty.isEmpty ? nil : selectedTimelineKeyframeProperty,
                 initialSelectedKeyframeIDs: selectedTimelineKeyframeIDs,
@@ -2025,10 +2025,10 @@ struct EditorWorkspaceView: View {
             magneticTimelineEnabled: project.editingSettings.magneticTimeline,
             showKeyframeTracks: showKeyframeTracks,
             markers: project.markers,
-            keyframes: selectedTimelineLayer?.keyframes ?? [],
+            keyframes: selectedTimelineLayer?.displayKeyframes ?? [],
             layerKeyframes: (activeComposition?.layers ?? []).reduce(into: [:]) { result, layer in
-                result[layer.id] = layer.keyframes
-                result[layer.sourceMediaID ?? layer.id] = layer.keyframes
+                result[layer.id] = layer.displayKeyframes
+                result[layer.sourceMediaID ?? layer.id] = layer.displayKeyframes
             },
             waveforms: audioWaveforms,
             cacheCoverageStore: timelineCacheCoverageStore,
@@ -2506,6 +2506,7 @@ struct EditorWorkspaceView: View {
                   TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: compositionSnapshot) else { continue }
             var copy = project.compositions[compositionIndex].layers[layerIndex]
             copy.id = UUID()
+            copy.regenerateKeyframeIDs()
             copy.name += " Copy"
             let occupiedTracks = Set(project.compositions[compositionIndex].layers.map(\.trackIndex))
             let duplicatesAudio = copy.sourceMediaID.flatMap { mediaID in
@@ -3153,14 +3154,15 @@ struct EditorWorkspaceView: View {
               }),
               TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]) else { return }
 
-        if (project.compositions[compositionIndex].layers[layerIndex].id == id ||
-            project.compositions[compositionIndex].layers[layerIndex].sourceMediaID == id),
-           project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
-            var layer = project.compositions[compositionIndex].layers[layerIndex]
+        var layer = project.compositions[compositionIndex].layers[layerIndex]
+        let originalStartFrame = layer.startFrame
+        if (layer.id == id || layer.sourceMediaID == id), layer.clips.isEmpty {
             let originalEnd = layer.endFrame
             switch edge {
             case .leading:
-                layer.startFrame = min(max(frame, 0), max(originalEnd - 1, 0))
+                let newStartFrame = min(max(frame, 0), max(originalEnd - 1, 0))
+                layer.rebaseKeyframes(from: originalStartFrame, to: newStartFrame)
+                layer.startFrame = newStartFrame
                 layer.durationFrames = max(originalEnd - layer.startFrame, 1)
             case .trailing:
                 layer.durationFrames = max(frame - layer.startFrame, 1)
@@ -3168,9 +3170,8 @@ struct EditorWorkspaceView: View {
             if layer.precompositionID != nil {
                 layer.followsPrecompositionDuration = false
             }
-            project.compositions[compositionIndex].layers[layerIndex] = layer
-        } else if let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: { $0.id == id }) {
-            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+        } else if let clipIndex = layer.clips.firstIndex(where: { $0.id == id }) {
+            let layerClips = layer.clips
             let clip = layerClips[clipIndex]
             let trimmed: TimelineClip?
             switch edge {
@@ -3180,18 +3181,19 @@ struct EditorWorkspaceView: View {
                 trimmed = TimelineEngine.trimEnd(clip, to: frame, adjacentClips: layerClips)
             }
             guard let trimmed else { return }
-            project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = trimmed
+            layer.clips[clipIndex] = trimmed
             if compositionID == project.rootCompositionID,
                let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
                 project.clips[projectClipIndex] = trimmed
             }
-            let updatedLayerClips = project.compositions[compositionIndex].layers[layerIndex].clips
-            let first = updatedLayerClips.map(\.startFrame).min() ?? 0
-            let last = updatedLayerClips.map(\.endFrame).max() ?? first + 1
-            project.compositions[compositionIndex].layers[layerIndex].startFrame = first
-            project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
+            let first = layer.clips.map(\.startFrame).min() ?? 0
+            let last = layer.clips.map(\.endFrame).max() ?? first + 1
+            layer.rebaseKeyframes(from: originalStartFrame, to: first)
+            layer.startFrame = first
+            layer.durationFrames = max(last - first, 1)
         }
 
+        project.compositions[compositionIndex].layers[layerIndex] = layer
         persistTimelineEdit(in: compositionID)
         refreshAudioMix()
         refreshCompositionPreview(idle: false)
@@ -3763,11 +3765,15 @@ struct EditorWorkspaceView: View {
             return
         }
 
-        let clips = project.compositions[compositionIndex].layers[layerIndex].clips
+        var updatedLayer = project.compositions[compositionIndex].layers[layerIndex]
+        let oldStartFrame = updatedLayer.startFrame
+        let clips = updatedLayer.clips
         let first = clips.map(\.startFrame).min() ?? 0
         let last = clips.map(\.endFrame).max() ?? first + 1
-        project.compositions[compositionIndex].layers[layerIndex].startFrame = first
-        project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
+        updatedLayer.rebaseKeyframes(from: oldStartFrame, to: first)
+        updatedLayer.startFrame = first
+        updatedLayer.durationFrames = max(last - first, 1)
+        project.compositions[compositionIndex].layers[layerIndex] = updatedLayer
         if compositionID == project.rootCompositionID {
             let updatedByID = Dictionary(uniqueKeysWithValues: clips.map { ($0.id, $0) })
             project.clips.removeAll { $0.mediaID == project.compositions[compositionIndex].layers[layerIndex].sourceMediaID && !updatedByID.keys.contains($0.id) }
@@ -4393,8 +4399,9 @@ struct EditorWorkspaceView: View {
         guard TimelineFrameScheduler.canEditLayer(layerID, in: project.compositions[compositionIndex]) else { return }
 
         let preferredIDs = Set(keyframes.map(\.id))
-        project.compositions[compositionIndex].layers[layerIndex].keyframes =
+        project.compositions[compositionIndex].layers[layerIndex].applyDisplayKeyframes(
             TimelineKeyframeEditing.canonicalized(keyframes, preferring: preferredIDs)
+        )
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
@@ -4405,7 +4412,7 @@ struct EditorWorkspaceView: View {
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }),
               TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]) else { return }
-        project.compositions[compositionIndex].layers[layerIndex].keyframes = keyframes
+        project.compositions[compositionIndex].layers[layerIndex].applyDisplayKeyframes(keyframes)
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         refreshLiveCompositionPreview()
     }
@@ -4415,9 +4422,9 @@ struct EditorWorkspaceView: View {
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }),
               TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]) else { return }
-        project.compositions[compositionIndex].layers[layerIndex].keyframes = keyframes.sorted {
-            $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame
-        }
+        project.compositions[compositionIndex].layers[layerIndex].applyDisplayKeyframes(
+            TimelineKeyframeEditing.canonicalized(keyframes, preferring: Set(keyframes.map(\.id)))
+        )
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
