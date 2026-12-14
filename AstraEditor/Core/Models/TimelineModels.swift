@@ -2934,6 +2934,43 @@ enum TimelineGraphEngine {
         return nested
     }
 
+    private static func normalizeAudioTrackOrder(
+        in composition: inout TimelineComposition,
+        audioMediaIDs: Set<UUID>
+    ) {
+        let visualMinimum = composition.layers
+            .filter { layer in !layer.sourceMediaID.map(audioMediaIDs.contains).unwrap(or: false) }
+            .map(\.trackIndex)
+            .min()
+        guard let visualMinimum else { return }
+
+        let audioLayers = composition.layers.enumerated()
+            .filter { $0.element.sourceMediaID.map(audioMediaIDs.contains) ?? false }
+            .sorted {
+                if $0.element.trackIndex != $1.element.trackIndex {
+                    return $0.element.trackIndex < $1.element.trackIndex
+                }
+                return $0.offset < $1.offset
+            }
+        guard !audioLayers.isEmpty,
+              let highestAudioTrack = audioLayers.last?.element.trackIndex,
+              highestAudioTrack >= visualMinimum,
+              visualMinimum > Int.min + audioLayers.count else { return }
+
+        let firstAudioTrack = visualMinimum - audioLayers.count
+        for (offset, entry) in audioLayers.enumerated() {
+            guard let index = composition.layers.firstIndex(where: { $0.id == entry.element.id }) else { continue }
+            let trackIndex = firstAudioTrack + offset
+            composition.layers[index].trackIndex = trackIndex
+            composition.layers[index].clips = composition.layers[index].clips.map { clip in
+                var updated = clip
+                updated.trackIndex = trackIndex
+                return updated
+            }
+        }
+        composition.layers = TimelineComposition.stableTrackOrder(composition.layers)
+    }
+
     /// Reconciles the legacy root clip list with root media layers in one deterministic operation.
     /// Root media-layer placement is authoritative once a layer exists; clip arrays are mirrored
     /// into that layer and normalized to its track index before the project snapshot is persisted.
@@ -3015,6 +3052,21 @@ enum TimelineGraphEngine {
             return unplacedMediaLayers.remove(at: index)
         }
         root.layers = TimelineComposition.stableTrackOrder(retainedOrder + unplacedMediaLayers)
+        let audioMediaIDs = Set(project.media.filter { $0.kind == .audio }.map(\.id))
+        normalizeAudioTrackOrder(in: &root, audioMediaIDs: audioMediaIDs)
+        let synchronizedTrackIndices = Dictionary(
+            root.layers.compactMap { layer -> (UUID, Int)? in
+                guard let mediaID = layer.sourceMediaID else { return nil }
+                return (mediaID, layer.trackIndex)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        synchronizedClips = synchronizedClips.map { clip in
+            guard let trackIndex = synchronizedTrackIndices[clip.mediaID] else { return clip }
+            var updated = clip
+            updated.trackIndex = trackIndex
+            return updated
+        }
         project.clips = synchronizedClips
         root.width = project.width
         root.height = project.height
