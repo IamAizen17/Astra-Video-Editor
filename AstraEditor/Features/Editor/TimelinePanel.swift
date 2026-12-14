@@ -90,6 +90,7 @@ struct TimelinePanel: View {
     let media: [MediaAsset]
     let clips: [TimelineClip]
     @Binding var selectedAssetID: UUID?
+    @Binding var selectedClipID: UUID?
     @Binding var selectedAssetIDs: Set<UUID>
     @Binding var isSelectionMode: Bool
     var isSelectedLayerLocked: Bool = false
@@ -132,7 +133,6 @@ struct TimelinePanel: View {
     @State private var draggingLayerID: UUID?
     @State private var reorderTargetLayerID: UUID?
     @State private var layerDragTranslation: CGFloat = 0
-    @State private var selectedClipID: UUID?
     @State private var draggingTrimClipID: UUID?
     @State private var draggingTrimEdge: TimelineTrimEdge?
     @State private var trimTranslation: CGFloat = 0
