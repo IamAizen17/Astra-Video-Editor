@@ -2404,7 +2404,7 @@ struct EditorWorkspaceView: View {
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
 
         for asset in assets {
-            guard let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == asset.id }) else { continue }
+            guard let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == asset.id || $0.sourceMediaID == asset.id }) else { continue }
             var copy = project.compositions[compositionIndex].layers[layerIndex]
             copy.id = UUID()
             copy.name += " Copy"
@@ -2463,7 +2463,7 @@ struct EditorWorkspaceView: View {
     private func applySelectedTimelineClips(_ operation: ([TimelineClip]) -> [TimelineClip]) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
-        let selectedLayers = project.compositions[compositionIndex].layers.filter { selectedAssetIDs.contains($0.id) }
+        let selectedLayers = project.compositions[compositionIndex].layers.filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
         let clips = selectedLayers.flatMap { layer -> [TimelineClip] in
             if layer.clips.isEmpty {
                 return [TimelineClip(id: layer.id, mediaID: layer.id, trackIndex: layer.trackIndex, startFrame: layer.startFrame, durationFrames: layer.durationFrames)]
@@ -2473,7 +2473,7 @@ struct EditorWorkspaceView: View {
         let updated = operation(clips)
         let updatedByID = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0) })
 
-        for layerIndex in project.compositions[compositionIndex].layers.indices where selectedAssetIDs.contains(project.compositions[compositionIndex].layers[layerIndex].id) {
+        for layerIndex in project.compositions[compositionIndex].layers.indices where selectedAssetIDs.contains(project.compositions[compositionIndex].layers[layerIndex].id) || project.compositions[compositionIndex].layers[layerIndex].sourceMediaID.map(selectedAssetIDs.contains) == true {
             let layerID = project.compositions[compositionIndex].layers[layerIndex].id
             if project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
                 if let synthetic = updatedByID[layerID] {
@@ -3036,11 +3036,12 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
-                  $0.id == id || $0.clips.contains(where: { $0.id == id })
+                  $0.id == id || $0.sourceMediaID == id || $0.clips.contains(where: { $0.id == id })
               }),
               !TimelineFrameScheduler.lockedLayerIDs(in: project.compositions[compositionIndex]).contains(project.compositions[compositionIndex].layers[layerIndex].id) else { return }
 
-        if project.compositions[compositionIndex].layers[layerIndex].id == id,
+        if (project.compositions[compositionIndex].layers[layerIndex].id == id ||
+            project.compositions[compositionIndex].layers[layerIndex].sourceMediaID == id),
            project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
             var layer = project.compositions[compositionIndex].layers[layerIndex]
             let originalEnd = layer.endFrame
@@ -3125,10 +3126,12 @@ struct EditorWorkspaceView: View {
                   let asset = project.media.first(where: { $0.id == mediaID }) else { return false }
             return asset.kind == .audio
         }
-        guard let sourceLayer = composition.layers.first(where: { $0.id == sourceID }),
-              let targetLayer = composition.layers.first(where: { $0.id == targetID }),
+        guard let sourceLayer = composition.layers.first(where: { $0.id == sourceID || $0.sourceMediaID == sourceID }),
+              let targetLayer = composition.layers.first(where: { $0.id == targetID || $0.sourceMediaID == targetID }),
               !TimelineFrameScheduler.lockedLayerIDs(in: composition).contains(sourceLayer.id),
               isAudioLayer(sourceLayer) == isAudioLayer(targetLayer) else { return }
+        let resolvedSourceID = sourceLayer.id
+        let resolvedTargetID = targetLayer.id
 
         let displaySortedLayers = composition.layers.enumerated().sorted {
             if $0.element.trackIndex != $1.element.trackIndex {
@@ -3141,8 +3144,8 @@ struct EditorWorkspaceView: View {
         let displayOrder = visualOrder + audioOrder
         let groupOrder = isAudioLayer(sourceLayer) ? audioOrder : visualOrder
         guard let insertionIndex = TimelineEngine.insertionIndex(
-            before: targetID,
-            movingLayerID: sourceID,
+            before: resolvedTargetID,
+            movingLayerID: resolvedSourceID,
             in: groupOrder
         ) else { return }
         let destinationIndex = isAudioLayer(sourceLayer)
@@ -3151,7 +3154,7 @@ struct EditorWorkspaceView: View {
         let reordered = TimelineEngine.reorderLayers(
             composition.layers,
             displayOrder: displayOrder,
-            movingLayerID: sourceID,
+            movingLayerID: resolvedSourceID,
             toIndex: destinationIndex
         )
         project.compositions[compositionIndex].layers = reordered
@@ -3795,13 +3798,14 @@ struct EditorWorkspaceView: View {
             }
             return $0.offset < $1.offset
         }.map(\.element)
-        guard let index = orderedLayers.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = orderedLayers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }) else { return }
+        let sourceLayerID = orderedLayers[index].id
         let targetIndex = direction > 0 ? index - 1 : index + 1
         guard orderedLayers.indices.contains(targetIndex) else { return }
         if direction > 0 {
-            reorderTimelineLayer(id, before: orderedLayers[targetIndex].id)
+            reorderTimelineLayer(sourceLayerID, before: orderedLayers[targetIndex].id)
         } else {
-            reorderTimelineLayer(orderedLayers[targetIndex].id, before: id)
+            reorderTimelineLayer(orderedLayers[targetIndex].id, before: sourceLayerID)
         }
     }
 
@@ -3948,7 +3952,7 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerID = selectedAssetID,
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }) else { return }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID || $0.sourceMediaID == layerID }) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
         guard let clipIndex = layer.clips.firstIndex(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
                 ?? layer.clips.indices.first else { return }
