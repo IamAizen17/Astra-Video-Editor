@@ -3442,8 +3442,7 @@ enum TimelineGraphEngine {
               group.blendMode == nil,
               group.audioSettings == nil else { return false }
         let children = composition.layers.filter { $0.parentLayerID == groupLayerID }
-        guard !children.isEmpty,
-              TimelineFrameScheduler.canEditLayers(Set(children.map(\.id)), in: composition) else { return false }
+        guard children.allSatisfy({ TimelineFrameScheduler.canEditLayer($0.id, in: composition) }) else { return false }
         composition.layers.removeAll { $0.id == groupLayerID }
         for i in composition.layers.indices where composition.layers[i].parentLayerID == groupLayerID {
             composition.layers[i].parentLayerID = group.parentLayerID
@@ -3513,9 +3512,12 @@ enum TimelineGraphEngine {
     }
 
     static func removeMediaAsset(_ mediaID: UUID, from project: inout EditorProject) {
-        let layerIDs = Set(project.compositions.flatMap(\.layers)
-            .filter { $0.sourceMediaID == mediaID }
-            .map(\.id))
+        let affectedLayers = project.compositions.flatMap(\.layers).filter { $0.sourceMediaID == mediaID }
+        guard !project.compositions.contains(where: { composition in
+            let affectedIDs = Set(affectedLayers.filter { layer in composition.layers.contains(where: { $0.id == layer.id }) }.map(\.id))
+            return !affectedIDs.isEmpty && !TimelineFrameScheduler.canEditLayers(affectedIDs, in: composition)
+        }) else { return }
+        let layerIDs = Set(affectedLayers.map(\.id))
         removeTimelineLayers(
             layerIDs,
             from: &project,

@@ -901,7 +901,7 @@ final class TimelineEngineTests: XCTestCase {
         XCTAssertEqual(decoded.layers.first(where: { $0.id == group.id })?.isSolo, true)
     }
 
-    func testLockedGroupAndHierarchyValidation() {
+    func testLockedGroupAndHierarchyValidation() throws {
         var composition = TimelineComposition(name: "Locks", width: 100, height: 100, frameRate: 30, durationFrames: 90)
         let group = TimelineLayer(name: "Group", trackIndex: 1, source: .group, durationFrames: 90, isLocked: true)
         let child = TimelineLayer(name: "Child", trackIndex: 0, source: .shape, durationFrames: 90, parentLayerID: group.id)
@@ -912,6 +912,9 @@ final class TimelineEngineTests: XCTestCase {
         XCTAssertFalse(TimelineFrameScheduler.hierarchyIsValid(in: composition))
         composition.layers[0].parentLayerID = UUID()
         XCTAssertFalse(TimelineFrameScheduler.hierarchyIsValid(in: composition))
+        let decoded = try JSONDecoder().decode(TimelineComposition.self, from: JSONEncoder().encode(composition))
+        XCTAssertEqual(decoded.layers.first(where: { $0.id == group.id })?.isLocked, true)
+        XCTAssertEqual(decoded.layers.first(where: { $0.id == child.id })?.parentLayerID, group.id)
     }
 
     func testGroupingCreatesParentRelationshipForSelectedLayers() throws {

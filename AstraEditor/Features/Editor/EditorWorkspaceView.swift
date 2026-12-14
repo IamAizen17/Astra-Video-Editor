@@ -1692,7 +1692,7 @@ struct EditorWorkspaceView: View {
             .accessibilityLabel("Delete layer")
             Menu {
                 Toggle("Lock Layer", isOn: Binding(
-                    get: { layerLocked },
+                    get: { selectedTimelineLayer?.isLocked ?? false },
                     set: setSelectedLayerLocked
                 ))
                 Toggle("Layer Visible", isOn: Binding(
