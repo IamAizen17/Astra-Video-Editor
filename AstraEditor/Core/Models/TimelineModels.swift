@@ -3036,6 +3036,9 @@ enum TimelineGraphEngine {
             )
             project.compositions[compositionIndex].layers.append(layer)
         }
+        project.compositions[compositionIndex].layers = TimelineComposition.stableTrackOrder(
+            project.compositions[compositionIndex].layers
+        )
 
         if compositionID == project.rootCompositionID {
             project.clips.append(clip)
@@ -3207,6 +3210,7 @@ enum TimelineGraphEngine {
             startFrame: atFrame
         )
         root.layers.append(layer)
+        root.layers = TimelineComposition.stableTrackOrder(root.layers)
         project.compositions[rootIndex] = root
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return layer.id
@@ -3233,6 +3237,7 @@ enum TimelineGraphEngine {
             durationFrames: max(composition.durationFrames - max(atFrame, 0), 1)
         )
         composition.layers.append(layer)
+        composition.layers = TimelineComposition.stableTrackOrder(composition.layers)
         project.compositions[index] = composition
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return layer.id
@@ -3337,6 +3342,7 @@ enum TimelineGraphEngine {
         let shape = TimelineShape(kind: .path, width: Double(composition.width), height: Double(composition.height), fillHex: "#57E99A", strokeHex: "#FFFFFF", strokeWidth: 5, points: points)
         let layer = TimelineLayer(name: name, trackIndex: TimelineEngine.nextAvailableTrackIndex(occupied: Set(composition.layers.map(\.trackIndex))), source: .shape, shape: shape, startFrame: max(atFrame, 0), durationFrames: max(composition.durationFrames - max(atFrame, 0), 1))
         composition.layers.append(layer)
+        composition.layers = TimelineComposition.stableTrackOrder(composition.layers)
         project.compositions[index] = composition
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return layer.id
@@ -3356,6 +3362,7 @@ enum TimelineGraphEngine {
             durationFrames: max(root.durationFrames - max(atFrame, 0), 1)
         )
         root.layers.append(layer)
+        root.layers = TimelineComposition.stableTrackOrder(root.layers)
         project.compositions[rootIndex] = root
         invalidateCompositionAndAncestors(project: &project, compositionID: targetID)
         return layer.id
