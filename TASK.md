@@ -1399,3 +1399,13 @@ The prior incremental timeline UI is now a foundation only. Rebuild around a sin
 - [ ] Add direct group-parent selection/child-selection policy tests and accessibility coverage for track controls.
 - [ ] Verify drag auto-scroll and insertion previews across long tracks, nested groups, audio boundaries, and compact split-view widths.
 - [ ] Run the full iOS Simulator build and test suite; fix all existing audio scheduling/export regressions before marking the timeline phase complete.
+
+
+## Editor launch crash investigation (2026-12-15)
+
+- [ ] Investigate the Swift runtime metadata/SwiftUI view-graph crash reported when opening a project/editor. The crash stack enters `GeometryReader.Child.updateValue()`, `DynamicViewList`, preference combiners and `NavigationStackCoordinator`; this is not an ordinary memory-pressure termination.
+- [ ] Isolate the timeline view from the editor workspace's concrete SwiftUI type and type-erase the per-keyframe marker subtree to reduce nested generic view metadata.
+- [ ] Run the full iOS Simulator build/test workflow and inspect the resulting CI logs.
+- [ ] Verify opening Home, Projects, existing projects, and newly created projects on a physical iPhone; do not mark the crash fixed until the launch path is reproduced without a crash.
+
+Implementation commits: `879c1962` (timeline marker type-erasure boundary), `0b2b93fe` (editor workspace timeline isolation). Build and runtime verification are pending.
