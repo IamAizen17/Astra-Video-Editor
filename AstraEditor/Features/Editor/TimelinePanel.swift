@@ -1435,23 +1435,41 @@ struct TimelinePanel: View {
             localFrame: proposedLocalFrame,
             layerStartFrame: layerStart
         )
+        let occupiedFrames = Set(rowKeyframes.filter {
+            $0.property == keyframe.property && !keyframeDragIDs.contains($0.id)
+        }.map {
+            TimelineKeyframeEditing.compositionFrame(localFrame: $0.frame, layerStartFrame: layerStart)
+        })
         let candidates = keyframeSnapCandidates(excluding: keyframeDragIDs, frameRate: frameRate)
+            .filter { !occupiedFrames.contains($0) }
         let snappedCompositionFrame = TimelineEngine.nearestSnapCandidateFrame(
             proposedCompositionFrame,
             candidates: candidates,
             tolerance: max(frameRate / 8, 1)
         )
+        let requestedDelta: Int
         if let snappedCompositionFrame {
             let snappedLocalFrame = TimelineKeyframeEditing.localFrame(
                 compositionFrame: snappedCompositionFrame,
                 layerStartFrame: layerStart
             )
-            keyframeDragDelta = snappedLocalFrame - baseline.frame
-            setActiveSnapFrame(snappedCompositionFrame)
+            requestedDelta = snappedLocalFrame - baseline.frame
         } else {
-            keyframeDragDelta = max(proposedLocalFrame - baseline.frame, -baseline.frame)
-            setActiveSnapFrame(nil)
+            requestedDelta = rawDelta
         }
+        keyframeDragDelta = TimelineKeyframeEditing.resolvedFrameDelta(
+            keyframeDragBaseline,
+            ids: keyframeDragIDs,
+            requestedDelta: requestedDelta
+        )
+        let actualLocalFrame = TimelineEngine.destinationFrame(startFrame: baseline.frame, offset: keyframeDragDelta)
+        let actualCompositionFrame = TimelineKeyframeEditing.compositionFrame(
+            localFrame: actualLocalFrame,
+            layerStartFrame: layerStart
+        )
+        setActiveSnapFrame(
+            snappedCompositionFrame == actualCompositionFrame ? snappedCompositionFrame : nil
+        )
     }
 
     private func finishKeyframeDrag(
