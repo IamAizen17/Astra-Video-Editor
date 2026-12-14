@@ -2989,7 +2989,7 @@ enum TimelineGraphEngine {
     /// Reconciles the legacy root clip list with root media layers in one deterministic operation.
     /// Root media-layer placement is authoritative once a layer exists; clip arrays are mirrored
     /// into that layer and normalized to its track index before the project snapshot is persisted.
-    static func synchronizeRoot(project: inout EditorProject) {
+    static func synchronizeRoot(project: inout EditorProject, incrementRevision: Bool = true) {
         guard let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return }
         var root = project.compositions[rootIndex]
         let originalRoot = root
@@ -3089,7 +3089,7 @@ enum TimelineGraphEngine {
         root.userDurationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
         root.recalculateDuration()
 
-        if root != originalRoot {
+        if incrementRevision, root != originalRoot {
             root.revision = originalRoot.revision + 1
         }
         project.compositions[rootIndex] = root
@@ -3298,7 +3298,12 @@ enum TimelineGraphEngine {
     }
 
     static func invalidateCompositionAndAncestors(project: inout EditorProject, compositionID: UUID) {
-        var invalidated = Set<UUID>([compositionID])
+        invalidateCompositionsAndAncestors(project: &project, compositionIDs: [compositionID])
+    }
+
+    static func invalidateCompositionsAndAncestors(project: inout EditorProject, compositionIDs: Set<UUID>) {
+        var invalidated = compositionIDs.intersection(Set(project.compositions.map(\.id)))
+        guard !invalidated.isEmpty else { return }
         var changed = true
         while changed {
             changed = false
