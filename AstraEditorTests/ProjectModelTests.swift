@@ -3771,6 +3771,7 @@ final class RenderQueuePersistenceTests: XCTestCase {
         root.layers = [trimmedParent, followsChild]
         root.recalculateDuration()
         project.compositions = [root, shrinkingChild, trimmedChild]
+        project.compositions[1].layers.removeAll()
 
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: shrinkingChildID)
 
@@ -3783,6 +3784,9 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(shrunkChild.revision, 1)
         XCTAssertEqual(updatedRoot.revision, 1)
 
+        project.compositions.firstIndex(where: { $0.id == trimmedChildID }).map {
+            project.compositions[$0].layers.removeAll()
+        }
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: trimmedChildID)
         let stillTrimmedRoot = try XCTUnwrap(project.compositions.first(where: { $0.id == rootID }))
         XCTAssertEqual(stillTrimmedRoot.layers.first(where: { $0.id == trimmedParent.id })?.durationFrames, 40)
