@@ -1518,7 +1518,7 @@ struct TimelinePanel: View {
 
     private func deleteTimelineKeyframes(layerID: UUID, rowKeyframes: [TimelineKeyframe], fallbackID: UUID) {
         guard !lockedAssetIDs.contains(layerID) else { return }
-        let ids = selectedKeyframeIDs.isEmpty ? [fallbackID] : selectedKeyframeIDs
+        let ids = selectedKeyframeIDs.isEmpty ? Set([fallbackID]) : selectedKeyframeIDs
         let updated = rowKeyframes.filter { !ids.contains($0.id) }
         onEditLayerKeyframes(layerID, updated)
         selectedKeyframeIDs.subtract(ids)
@@ -1592,7 +1592,7 @@ struct TimelinePanel: View {
                 Button(isKeyframeMultiSelectEnabled ? "DONE" : "MULTI") {
                     isKeyframeMultiSelectEnabled.toggle()
                     if !isKeyframeMultiSelectEnabled, selectedKeyframeIDs.count > 1 {
-                        selectedKeyframeIDs = selectedKeyframeIDs.first.map { [$0] } ?? []
+                        selectedKeyframeIDs = selectedKeyframeIDs.sorted { $0.uuidString < $1.uuidString }.first.map { Set([$0]) } ?? []
                     }
                 }
                 .font(.system(size: 6, weight: .bold, design: .monospaced))
