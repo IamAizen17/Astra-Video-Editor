@@ -81,6 +81,19 @@ struct TimelineCoordinateSpace: Equatable {
         x(forFrame: compositionFrame(forLocalFrame: localFrame, layerStartFrame: layerStartFrame), frameRate: frameRate)
     }
 
+    func centeredX(
+        forLocalFrame localFrame: Int,
+        layerStartFrame: Int,
+        frameRate: Int,
+        itemWidth: CGFloat
+    ) -> CGFloat {
+        centeredX(
+            forFrame: compositionFrame(forLocalFrame: localFrame, layerStartFrame: layerStartFrame),
+            frameRate: frameRate,
+            itemWidth: itemWidth
+        )
+    }
+
     func x(forFrame frame: Int, frameRate: Int) -> CGFloat {
         x(forSeconds: TimelineTimebase.seconds(for: frame, frameRate: frameRate))
     }
@@ -1573,6 +1586,11 @@ struct TimelinePanel: View {
     }
 
     private func selectLayer(_ id: UUID) {
+        if selectedAssetID != id {
+            selectedKeyframeLayerID = nil
+            selectedKeyframeIDs.removeAll()
+            selectedKeyframeProperty = ""
+        }
         if isSelectionMode {
             if selectedAssetIDs.contains(id) {
                 selectedAssetIDs.remove(id)
