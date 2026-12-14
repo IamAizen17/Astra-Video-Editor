@@ -27,7 +27,7 @@ struct TimelineViewportModel: Equatable {
         centerTime: Double = 0,
         zoomScale: Double = 1,
         playheadFrame: Int = 0,
-        followMode: TimelineViewportFollowMode = .centered
+        followMode: TimelineViewportFollowMode = .off
     ) {
         let safeCenter = Self.clampedTime(centerTime)
         self.centerTime = safeCenter
