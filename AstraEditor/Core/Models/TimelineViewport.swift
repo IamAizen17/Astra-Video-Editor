@@ -267,9 +267,10 @@ struct TimelineViewportTransform: Equatable {
         return Double(localLower)...Double(localUpper)
     }
 
-    func frameDelta(forTranslation translation: Double) -> Int {
+    func frameDelta(forTranslation translation: Double, frameRate overrideFrameRate: Int? = nil) -> Int {
         guard translation.isFinite else { return 0 }
-        let raw = (translation / max(pointsPerSecond, 0.001)) * Double(frameRate)
+        let fps = TimelineTimebase.normalizedFrameRate(overrideFrameRate ?? frameRate)
+        let raw = (translation / max(pointsPerSecond, 0.001)) * Double(fps)
         guard raw.isFinite else { return raw.sign == .minus ? Int.min : Int.max }
         let rounded = raw.rounded()
         if rounded >= Double(Int.max) { return Int.max }
