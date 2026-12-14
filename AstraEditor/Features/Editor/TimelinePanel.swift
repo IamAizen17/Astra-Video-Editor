@@ -129,6 +129,7 @@ struct TimelinePanel: View {
     @State private var timecodeInput = "00:00:00:00"
     @State private var gestureArbiter = TimelineGestureArbiter()
     @State private var viewportPanTransaction = TimelineGestureTransaction<TimelineViewportModel>()
+    @State private var editViewportTransaction = TimelineGestureTransaction<TimelineViewportModel>()
     @State private var rulerStartPlayheadTime: Double?
     @State private var rangeSelectionBasePrimaryID: UUID?
     @State private var rangeSelectionBaseMode = false
@@ -348,6 +349,7 @@ struct TimelinePanel: View {
             }
             .onChange(of: isClipMoveGestureActive) { active in
                 guard !active, draggingClipID != nil else { return }
+                if let original = editViewportTransaction.cancel() { viewport = original }
                 draggingClipID = nil
                 clipDragStartFrame = nil
                 clipDragTranslation = 0
@@ -356,6 +358,7 @@ struct TimelinePanel: View {
             }
             .onChange(of: isTrimGestureActive) { active in
                 guard !active, draggingTrimClipID != nil else { return }
+                if let original = editViewportTransaction.cancel() { viewport = original }
                 draggingTrimClipID = nil
                 draggingTrimEdge = nil
                 trimTranslation = 0
@@ -378,7 +381,7 @@ struct TimelinePanel: View {
                 _ = gestureArbiter.cancel(.rangeSelect)
             }
         }
-        .modifier(TimelinePinchZoomModifier(viewport: $viewport, leadingInset: Double(labelWidth), trailingInset: Double(reorderControlWidth)))
+        .modifier(TimelinePinchZoomModifier(viewport: $viewport, gestureArbiter: $gestureArbiter, leadingInset: Double(labelWidth), trailingInset: Double(reorderControlWidth)))
         .background(AstraTheme.background)
         .alert("Go to Timecode", isPresented: $showingTimecodePrompt) {
             TextField("HH:MM:SS:FF", text: $timecodeInput)
@@ -836,6 +839,7 @@ struct TimelinePanel: View {
                                       abs(value.translation.width) > abs(value.translation.height) else { return }
                                 if draggingClipID != clip.id {
                                     guard gestureArbiter.begin(.clipMove) else { return }
+                                    _ = editViewportTransaction.begin(with: viewport)
                                     draggingClipID = clip.id
                                     clipDragStartFrame = clip.startFrame
                                 }
@@ -843,13 +847,16 @@ struct TimelinePanel: View {
                                 let origin = clipDragStartFrame ?? clip.startFrame
                                 let dragX = layout.x(forFrame: clip.startFrame, frameRate: fps) + value.location.x
                                 viewport.autoScroll(pointerX: Double(dragX))
+                                editViewportTransaction.updatePreview(viewport)
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
                                 let nextSnapFrame = snapCandidateFrame(max(origin + delta, 0), excluding: clip.id, frameRate: fps)
                                 setActiveSnapFrame(nextSnapFrame)
                                 clipDragTranslation = value.translation.width
                             }
                             .onEnded { value in
-                                guard let origin = clipDragStartFrame else {
+                                guard gestureArbiter.owner == .clipMove,
+                                      draggingClipID == clip.id,
+                                      let origin = clipDragStartFrame else {
                                     draggingClipID = nil
                                     clipDragTranslation = 0
                                     activeSnapFrame = nil
@@ -859,6 +866,7 @@ struct TimelinePanel: View {
                                 let target = snappedFrame(origin + delta, excluding: clip.id, frameRate: fps)
                                 onMoveClip(clip.id, target, true)
                                 _ = gestureArbiter.commit(.clipMove)
+                                _ = editViewportTransaction.commit()
                                 emitTimelineHaptic(.medium)
                                 draggingClipID = nil
                                 clipDragStartFrame = nil
@@ -954,6 +962,10 @@ struct TimelinePanel: View {
                     .updating($isTrimGestureActive) { _, state, _ in state = true }
                     .onChanged { value in
                         guard !lockedAssetIDs.contains(clip.mediaID) else {
+                            if gestureArbiter.cancel(.trim),
+                               let original = editViewportTransaction.cancel() {
+                                viewport = original
+                            }
                             draggingTrimClipID = nil
                             draggingTrimEdge = nil
                             trimTranslation = 0
@@ -962,6 +974,7 @@ struct TimelinePanel: View {
                         }
                         if draggingTrimClipID != clip.id || draggingTrimEdge != edge {
                             guard gestureArbiter.begin(.trim) else { return }
+                            _ = editViewportTransaction.begin(with: viewport)
                             draggingTrimClipID = clip.id
                             draggingTrimEdge = edge
                         }
@@ -970,6 +983,7 @@ struct TimelinePanel: View {
                             ? layout.x(forFrame: clip.startFrame, frameRate: frameRate)
                             : layout.x(forFrame: clip.endFrame, frameRate: frameRate)
                         viewport.autoScroll(pointerX: Double(edgeOriginX + value.location.x))
+                        editViewportTransaction.updatePreview(viewport)
                         let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
                         let proposedFrame = edge == .leading ? clip.startFrame + delta : clip.endFrame + delta
                         let snapCandidate = snapCandidateFrame(proposedFrame, excluding: clip.id, frameRate: frameRate)
@@ -986,7 +1000,12 @@ struct TimelinePanel: View {
                         trimTranslation = value.translation.width
                     }
                     .onEnded { value in
+                        guard gestureArbiter.owner == .trim,
+                              draggingTrimClipID == clip.id,
+                              draggingTrimEdge == edge else { return }
                         guard !lockedAssetIDs.contains(clip.mediaID) else {
+                            _ = gestureArbiter.cancel(.trim)
+                            if let original = editViewportTransaction.cancel() { viewport = original }
                             draggingTrimClipID = nil
                             draggingTrimEdge = nil
                             trimTranslation = 0
@@ -1007,6 +1026,7 @@ struct TimelinePanel: View {
                         }
                         onTrimClip(clip.id, edge, target)
                         _ = gestureArbiter.commit(.trim)
+                        _ = editViewportTransaction.commit()
                         emitTimelineHaptic(.medium)
                         draggingTrimClipID = nil
                         draggingTrimEdge = nil
@@ -1210,28 +1230,50 @@ private struct AudioWaveformShape: Shape {
 
 private struct TimelinePinchZoomModifier: ViewModifier {
     @Binding var viewport: TimelineViewportModel
+    @Binding var gestureArbiter: TimelineGestureArbiter
     let leadingInset: Double
     let trailingInset: Double
     @State private var lastMagnification: CGFloat?
+    @State private var pinchViewportSnapshot: TimelineViewportModel?
+    @GestureState private var isMagnifying = false
 
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
-            content.simultaneousGesture(
-                MagnifyGesture()
-                    .onChanged { value in
-                        let previous = lastMagnification ?? 1
-                        let magnification = max(value.magnification, 0.01)
-                        let panelWidth = viewport.laneWidth + leadingInset + trailingInset
-                        let anchorX = Double(value.startAnchor.x) * panelWidth - leadingInset
-                        viewport.zoom(by: Double(magnification / max(previous, 0.01)), anchorX: anchorX)
-                        lastMagnification = magnification
-                    }
-                    .onEnded { _ in lastMagnification = nil }
-            )
+            content
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .updating($isMagnifying) { _, state, _ in state = true }
+                        .onChanged { value in
+                            if gestureArbiter.owner == nil {
+                                guard gestureArbiter.begin(.pinchZoom) else { return }
+                                pinchViewportSnapshot = viewport
+                            }
+                            guard gestureArbiter.owner == .pinchZoom else { return }
+                            let previous = lastMagnification ?? 1
+                            let magnification = max(value.magnification, 0.01)
+                            let panelWidth = viewport.laneWidth + leadingInset + trailingInset
+                            let anchorX = Double(value.startAnchor.x) * panelWidth - leadingInset
+                            viewport.zoom(by: Double(magnification / max(previous, 0.01)), anchorX: anchorX)
+                            lastMagnification = magnification
+                        }
+                        .onEnded { _ in
+                            _ = gestureArbiter.commit(.pinchZoom)
+                            pinchViewportSnapshot = nil
+                            lastMagnification = nil
+                        }
+                )
+                .onChange(of: isMagnifying) { active in
+                    guard !active, let snapshot = pinchViewportSnapshot else { return }
+                    viewport = snapshot
+                    pinchViewportSnapshot = nil
+                    lastMagnification = nil
+                    _ = gestureArbiter.cancel(.pinchZoom)
+                }
         } else {
             content.background {
                 TimelinePinchZoomRecognizer(
                     viewport: $viewport,
+                    gestureArbiter: $gestureArbiter,
                     leadingInset: leadingInset
                 )
                 .allowsHitTesting(false)
@@ -1242,10 +1284,11 @@ private struct TimelinePinchZoomModifier: ViewModifier {
 
 private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
     @Binding var viewport: TimelineViewportModel
+    @Binding var gestureArbiter: TimelineGestureArbiter
     let leadingInset: Double
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(viewport: $viewport, leadingInset: leadingInset)
+        Coordinator(viewport: $viewport, gestureArbiter: $gestureArbiter, leadingInset: leadingInset)
     }
 
     func makeUIView(context: Context) -> UIView {
@@ -1261,6 +1304,7 @@ private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.viewport = $viewport
+        context.coordinator.gestureArbiter = $gestureArbiter
         context.coordinator.leadingInset = leadingInset
         context.coordinator.surfaceView = uiView
         context.coordinator.attachRecognizer()
@@ -1272,14 +1316,22 @@ private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var viewport: Binding<TimelineViewportModel>
+        var gestureArbiter: Binding<TimelineGestureArbiter>
         var leadingInset: Double
         weak var surfaceView: UIView?
         weak var recognizerHost: UIView?
         private var pinchRecognizer: UIPinchGestureRecognizer?
         private var previousScale: CGFloat = 1
+        private var viewportSnapshot: TimelineViewportModel?
+        private var acquiredGesture = false
 
-        init(viewport: Binding<TimelineViewportModel>, leadingInset: Double) {
+        init(
+            viewport: Binding<TimelineViewportModel>,
+            gestureArbiter: Binding<TimelineGestureArbiter>,
+            leadingInset: Double
+        ) {
             self.viewport = viewport
+            self.gestureArbiter = gestureArbiter
             self.leadingInset = leadingInset
         }
 
@@ -1299,6 +1351,7 @@ private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
         }
 
         func detachRecognizer() {
+            cancelActivePinch()
             if let pinchRecognizer {
                 recognizerHost?.removeGestureRecognizer(pinchRecognizer)
             }
@@ -1312,8 +1365,7 @@ private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
             shouldReceive touch: UITouch
         ) -> Bool {
             guard let surfaceView else { return false }
-            let point = touch.location(in: surfaceView)
-            return surfaceView.bounds.contains(point)
+            return surfaceView.bounds.contains(touch.location(in: surfaceView))
         }
 
         func gestureRecognizer(
@@ -1327,20 +1379,47 @@ private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
             switch recognizer.state {
             case .began:
                 previousScale = 1
+                acquiredGesture = gestureArbiter.wrappedValue.begin(.pinchZoom)
+                if acquiredGesture {
+                    viewportSnapshot = viewport.wrappedValue
+                }
             case .changed:
+                guard acquiredGesture,
+                      gestureArbiter.wrappedValue.owner == .pinchZoom,
+                      factorIsValid(recognizer.scale),
+                      let surfaceView else { return }
                 let currentScale = max(recognizer.scale, 0.01)
                 let factor = currentScale / max(previousScale, 0.01)
                 previousScale = currentScale
-                guard factor.isFinite, factor > 0,
-                      let surfaceView else { return }
                 let location = recognizer.location(in: surfaceView)
-                let anchorX = Double(location.x) - leadingInset
-                viewport.wrappedValue.zoom(by: Double(factor), anchorX: anchorX)
-            case .ended, .cancelled, .failed:
+                viewport.wrappedValue.zoom(by: Double(factor), anchorX: Double(location.x) - leadingInset)
+            case .ended:
+                if acquiredGesture {
+                    _ = gestureArbiter.wrappedValue.commit(.pinchZoom)
+                    viewportSnapshot = nil
+                }
+                acquiredGesture = false
                 previousScale = 1
+            case .cancelled, .failed:
+                cancelActivePinch()
             default:
                 break
             }
+        }
+
+        private func factorIsValid(_ scale: CGFloat) -> Bool {
+            scale.isFinite && scale > 0
+        }
+
+        private func cancelActivePinch() {
+            guard acquiredGesture else { return }
+            if let viewportSnapshot {
+                viewport.wrappedValue = viewportSnapshot
+            }
+            _ = gestureArbiter.wrappedValue.cancel(.pinchZoom)
+            viewportSnapshot = nil
+            acquiredGesture = false
+            previousScale = 1
         }
     }
 }
