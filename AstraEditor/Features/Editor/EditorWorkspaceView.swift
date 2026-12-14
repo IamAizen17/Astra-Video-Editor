@@ -103,6 +103,7 @@ struct EditorWorkspaceView: View {
     @State private var timelineResizeStartHeight: CGFloat?
     @State private var isTimelineFullScreen = false
     @State private var selectedAssetID: UUID?
+    @State private var selectedTimelineClipID: UUID?
     @State private var selectedAssetIDs: Set<UUID> = []
     @State private var isSelectionMode = false
     @State private var selectedTool: EditorTool = .select
@@ -1989,25 +1990,11 @@ struct EditorWorkspaceView: View {
     }
 
     private var timelinePanel: some View {
-        let visibleMedia: [MediaAsset]
-        let visibleClips: [TimelineClip]
-        if isPropertyPanelPresented {
-            if let selectedAssetID {
-                visibleMedia = timelineMedia.filter { $0.id == selectedAssetID }
-                visibleClips = timelineClips.filter { $0.mediaID == selectedAssetID }
-            } else {
-                visibleMedia = []
-                visibleClips = []
-            }
-        } else {
-            visibleMedia = timelineMedia
-            visibleClips = timelineClips
-        }
-
         return TimelinePanel(
-            media: visibleMedia,
-            clips: visibleClips,
+            media: timelineMedia,
+            clips: timelineClips,
             selectedAssetID: $selectedAssetID,
+            selectedClipID: $selectedTimelineClipID,
             selectedAssetIDs: $selectedAssetIDs,
             isSelectionMode: $isSelectionMode,
             isSelectedLayerLocked: layerLocked,
@@ -2045,7 +2032,6 @@ struct EditorWorkspaceView: View {
             onReorderLayer: reorderTimelineLayer
         )
     }
-
 
     private var activeCompositionPreviewJitterScenario: String {
         if previewScrubDirection == "backward-scrub" { return "backward-scrub" }
