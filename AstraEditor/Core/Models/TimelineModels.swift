@@ -52,7 +52,7 @@ struct TimelineClip: Codable, Identifiable, Equatable {
         return sourceFrame(atSignedDestinationOffset: offset)
     }
 
-    private func sourcePosition(atSignedDestinationOffset offset: Int) -> (frame: Int, phase: Double)? {
+    fileprivate func sourcePosition(atSignedDestinationOffset offset: Int) -> (frame: Int, phase: Double)? {
         guard sourceStartFrame >= 0, sourceFramePhase.isFinite else { return nil }
         if holdsSourceFrame {
             guard sourceDurationFrames.map({ sourceStartFrame < $0 }) ?? true else { return nil }
