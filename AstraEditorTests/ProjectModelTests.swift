@@ -3854,5 +3854,42 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(updatedRoot.revision, 1)
     }
 
+
+    func testMediaInsertionAllocatesStableVisualAndAudioTracks() throws {
+        var project = EditorProject.make(name: "Imported Track Allocation")
+        let existingVisual = TimelineLayer(name: "Existing Visual", trackIndex: 3, source: .shape)
+        let existingAudioAsset = MediaAsset(originalName: "Existing Audio.m4a", relativePath: "", kind: .audio)
+        let existingAudioClip = TimelineClip(mediaID: existingAudioAsset.id, trackIndex: -1, durationFrames: 120)
+        let existingAudio = TimelineLayer(
+            id: existingAudioAsset.id,
+            name: "Existing Audio",
+            trackIndex: -1,
+            source: .media,
+            sourceMediaID: existingAudioAsset.id,
+            clips: [existingAudioClip]
+        )
+        project.media = [existingAudioAsset]
+        project.clips = [existingAudioClip]
+        project.compositions[0].layers = [existingAudio, existingVisual]
+
+        let visualAsset = MediaAsset(originalName: "New Visual.mov", relativePath: "", kind: .video)
+        let audioAsset = MediaAsset(originalName: "New Audio.m4a", relativePath: "", kind: .audio)
+        project.media.append(contentsOf: [visualAsset, audioAsset])
+        let visualClip = TimelineClip(mediaID: visualAsset.id, trackIndex: 0, startFrame: 10, durationFrames: 90)
+        let audioClip = TimelineClip(mediaID: audioAsset.id, trackIndex: 0, startFrame: 20, durationFrames: 90)
+        XCTAssertTrue(TimelineGraphEngine.insertMediaClip(visualClip, for: visualAsset, into: &project, compositionID: project.rootCompositionID))
+        XCTAssertTrue(TimelineGraphEngine.insertMediaClip(audioClip, for: audioAsset, into: &project, compositionID: project.rootCompositionID))
+        TimelineGraphEngine.synchronizeRoot(project: &project, incrementRevision: false)
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: project.rootCompositionID)
+
+        let root = try XCTUnwrap(project.compositions.first(where: { $0.id == project.rootCompositionID }))
+        XCTAssertEqual(root.layers.first(where: { $0.id == existingVisual.id })?.trackIndex, 3)
+        XCTAssertEqual(root.layers.first(where: { $0.id == existingAudio.id })?.trackIndex, -1)
+        XCTAssertEqual(root.layers.first(where: { $0.sourceMediaID == visualAsset.id })?.trackIndex, 4)
+        XCTAssertEqual(root.layers.first(where: { $0.sourceMediaID == audioAsset.id })?.trackIndex, -2)
+        XCTAssertEqual(project.clips.count, 3)
+        XCTAssertEqual(root.revision, 1)
+    }
+
 }
 
