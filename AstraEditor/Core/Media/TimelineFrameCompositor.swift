@@ -439,7 +439,7 @@ final class TimelineFrameCompositor {
                         image: composite,
                         effects: layer.effects ?? [],
                         astraPackageEffects: packageEffects,
-                        atFrame: max(frame - layer.startFrame, 0),
+                        atFrame: TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame),
                         textureQuality: textureQuality,
                         requestedOutputBounds: bounds
                     ).cropped(to: bounds)
@@ -449,7 +449,7 @@ final class TimelineFrameCompositor {
                 continue
             }
 
-            let localFrame = frame - layer.startFrame
+            let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame)
             guard let rendered = await image(
                 for: layer,
                 localFrame: localFrame,
@@ -509,7 +509,7 @@ final class TimelineFrameCompositor {
                       frame < matteLayer.endFrame,
                       let matteImage = await image(
                         for: matteLayer,
-                        localFrame: frame - matteLayer.startFrame,
+                        localFrame: TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: matteLayer.startFrame),
                         composition: composition,
                         project: project,
                         repository: repository,
@@ -657,7 +657,7 @@ final class TimelineFrameCompositor {
                         image: composite,
                         effects: layer.effects ?? [],
                         astraPackageEffects: packageEffects,
-                        atFrame: max(frame - layer.startFrame, 0),
+                        atFrame: TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame),
                         textureQuality: textureQuality,
                         requestedOutputBounds: bounds
                     ).cropped(to: bounds)
@@ -667,7 +667,7 @@ final class TimelineFrameCompositor {
                 continue
             }
 
-            let localFrame = frame - layer.startFrame
+            let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame)
             guard let rendered = await image(
                 for: layer,
                 localFrame: localFrame,
@@ -727,7 +727,7 @@ final class TimelineFrameCompositor {
                       frame < matteLayer.endFrame,
                       let matteImage = await image(
                         for: matteLayer,
-                        localFrame: frame - matteLayer.startFrame,
+                        localFrame: TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: matteLayer.startFrame),
                         composition: composition,
                         project: project,
                         repository: repository,
@@ -878,7 +878,7 @@ final class TimelineFrameCompositor {
         }
         defer { session.activeLayers.remove(layer.id) }
 
-        let localFrame = max(frame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame)
         let packageEffects = try await resolvedPackageEffectNodes(
             for: layer,
             inputImage: sourceImage,
@@ -1000,7 +1000,7 @@ final class TimelineFrameCompositor {
         session: EffectLayerRenderSession,
         allowTemporalFrames: Bool
     ) async throws -> [AstraEffectInstance] {
-        let localFrame = max(frame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame)
         let compositionFrameCount = TimelineEngine.timelineDurationFrames(for: composition)
         let nativePackages = installedAstraPackageSnapshot()
         let legacyPackages = installedPackageSnapshot()
@@ -2242,7 +2242,7 @@ final class TimelineFrameCompositor {
 
     private func evaluatedTransform(for layer: TimelineLayer, frame: Int) -> TimelineTransform {
         var transform = layer.transform
-        let localFrame = max(frame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame)
         let anchor = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "anchor", at: localFrame, fallback: [transform.anchorX, transform.anchorY])
         let position = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "position", at: localFrame, fallback: [transform.positionX, transform.positionY])
         let scale = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "scale", at: localFrame, fallback: [transform.scaleX, transform.scaleY])
