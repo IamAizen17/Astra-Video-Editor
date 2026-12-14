@@ -3085,27 +3085,40 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
-                  $0.id == id || $0.clips.contains(where: { $0.id == id })
+                  $0.id == id || $0.sourceMediaID == id || $0.clips.contains(where: { $0.id == id })
               }),
               !TimelineFrameScheduler.lockedLayerIDs(in: project.compositions[compositionIndex]).contains(project.compositions[compositionIndex].layers[layerIndex].id) else { return }
 
-        if project.compositions[compositionIndex].layers[layerIndex].id == id,
-           project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
-            project.compositions[compositionIndex].layers[layerIndex].startFrame = max(startFrame, 0)
+        let isLayerTarget = project.compositions[compositionIndex].layers[layerIndex].id == id ||
+            project.compositions[compositionIndex].layers[layerIndex].sourceMediaID == id
+        if isLayerTarget {
+            if project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
+                project.compositions[compositionIndex].layers[layerIndex].startFrame = max(startFrame, 0)
+            } else {
+                let currentStart = project.compositions[compositionIndex].layers[layerIndex].clips.map(\\.startFrame).min() ?? 0
+                let delta = max(startFrame, 0) - currentStart
+                project.compositions[compositionIndex].layers[layerIndex].clips = project.compositions[compositionIndex].layers[layerIndex].clips.map { clip in
+                    TimelineEngine.move(clip, to: clip.startFrame + delta)
+                }
+                if compositionID == project.rootCompositionID {
+                    let updatedByID = Dictionary(uniqueKeysWithValues: project.compositions[compositionIndex].layers[layerIndex].clips.map { ($0.id, $0) })
+                    project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
+                }
+            }
         } else if let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: { $0.id == id }) {
-            var clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
-            clip = TimelineEngine.move(clip, to: startFrame)
-            project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = clip
+            let clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
+            let moved = TimelineEngine.move(clip, to: startFrame)
+            project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = moved
             if compositionID == project.rootCompositionID,
                let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
-                project.clips[projectClipIndex] = clip
+                project.clips[projectClipIndex] = moved
             }
         }
 
         let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
         if !layerClips.isEmpty {
-            let first = layerClips.map(\.startFrame).min() ?? 0
-            let last = layerClips.map(\.endFrame).max() ?? first + 1
+            let first = layerClips.map(\\.startFrame).min() ?? 0
+            let last = layerClips.map(\\.endFrame).max() ?? first + 1
             project.compositions[compositionIndex].layers[layerIndex].startFrame = first
             project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
         }
@@ -3535,7 +3548,7 @@ struct EditorWorkspaceView: View {
     private func editSelectedClip(_ action: String) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }),
               let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: {
                   currentFrame >= $0.startFrame && currentFrame <= $0.endFrame
               }) else {
