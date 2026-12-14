@@ -130,4 +130,3 @@ enum TimelineKeyframeEditing {
         return canonicalized(updated, preferring: movingIDs)
     }
 }
-}
