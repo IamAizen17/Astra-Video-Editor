@@ -174,6 +174,14 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertFalse(transaction.isActive)
     }
 
+    func testSharedTransformFrameDeltaSaturatesAtIntegerLimits() {
+        var viewport = TimelineViewportModel(centerTime: 10)
+        viewport.updateGeometry(laneWidth: 400, frameRate: 30, duration: 180)
+        let transform = viewport.makeTransform(frameRate: 30)
+        XCTAssertEqual(transform.frameDelta(forTranslation: Double.greatestFiniteMagnitude), Int.max)
+        XCTAssertEqual(transform.frameDelta(forTranslation: -Double.greatestFiniteMagnitude), Int.min)
+    }
+
     func testSharedViewportTransformAlignsTimelineAndGraphCoordinates() {
         var viewport = TimelineViewportModel(centerTime: 18, zoomScale: 1.7)
         viewport.updateGeometry(laneWidth: 420, frameRate: 30, duration: 180)
