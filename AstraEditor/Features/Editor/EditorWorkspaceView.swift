@@ -1167,8 +1167,14 @@ struct EditorWorkspaceView: View {
         let replacementTarget = oldAsset ?? pendingReplacementAsset
         if let replacementTarget { pendingReplacementAsset = replacementTarget }
         Task { @MainActor in
-            let previousIDs = Set(project.media.map(\.id))
-            let result = await store.importMedia(from: urls, into: project, duplicateDecisions: decisions, startFrame: currentFrame) { progress in
+            let targetCompositionID = activeCompositionID ?? project.rootCompositionID
+            let result = await store.importMedia(
+                from: urls,
+                into: project,
+                duplicateDecisions: decisions,
+                startFrame: currentFrame,
+                compositionID: targetCompositionID
+            ) { progress in
                 importProgress = progress
             }
             if let replacementTarget {
@@ -1177,7 +1183,6 @@ struct EditorWorkspaceView: View {
                 frameCache.removeAll()
             }
             project = result.project
-            attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
             if project.previewSettings.useVideoProxies { generateMissingPreviewProxies(for: result.importedAssets + result.reusedAssets) }
             if let replacementTarget, let replacement = result.importedAssets.first ?? result.reusedAssets.first {
                 if replacement.id != replacementTarget.id {
@@ -2614,9 +2619,11 @@ struct EditorWorkspaceView: View {
             .flatMap { $0.layers.compactMap(\.sourceMediaID) })
         let representedMediaIDs = Set(project.clips.map(\.mediaID))
             .union(root?.layers.compactMap(\.sourceMediaID) ?? [])
-        let rootMedia = project.media.filter {
-            !nestedMediaIDs.contains($0.id) &&
-                (isLegacyTimeline || representedMediaIDs.contains($0.id))
+        let rootMedia = project.media.filter { asset in
+            if isLegacyTimeline {
+                return !nestedMediaIDs.contains(asset.id)
+            }
+            return representedMediaIDs.contains(asset.id)
         }
         var authoritativeRootClips = project.clips
         for layer in root?.layers ?? [] where layer.source == .media {
@@ -2652,44 +2659,6 @@ struct EditorWorkspaceView: View {
         store.save(project)
     }
 
-    private func attachNewMediaToActiveComposition(previousMediaIDs: Set<UUID>) {
-        let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard compositionID != project.rootCompositionID,
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let rootIndex = project.compositions.firstIndex(where: { $0.id == project.rootCompositionID }) else { return }
-        let newAssets = project.media.filter { !previousMediaIDs.contains($0.id) }
-        guard !newAssets.isEmpty else { return }
-
-        for asset in newAssets {
-            let sourceClip = project.clips.first(where: { $0.mediaID == asset.id }) ?? TimelineClip(
-                mediaID: asset.id,
-                trackIndex: 0,
-                startFrame: currentFrame,
-                durationFrames: TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
-            )
-            project.clips.removeAll { $0.mediaID == asset.id }
-            project.compositions[rootIndex].layers.removeAll { $0.sourceMediaID == asset.id }
-            let occupiedTracks = Set(project.compositions[compositionIndex].layers.map(\.trackIndex))
-            let track = asset.kind == .audio
-                ? TimelineEngine.nextAvailableAudioTrackIndex(occupied: occupiedTracks)
-                : TimelineEngine.nextAvailableTrackIndex(occupied: occupiedTracks)
-            var clip = sourceClip
-            clip.trackIndex = track
-            let layer = TimelineLayer(
-                id: asset.id,
-                name: asset.originalName,
-                trackIndex: track,
-                source: .media,
-                sourceMediaID: asset.id,
-                clips: [clip],
-                startFrame: clip.startFrame,
-                durationFrames: clip.durationFrames
-            )
-            project.compositions[compositionIndex].layers.append(layer)
-        }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
-    }
 
     private func importPhotos(_ items: [PhotosPickerItem]) {
         Task { @MainActor in
