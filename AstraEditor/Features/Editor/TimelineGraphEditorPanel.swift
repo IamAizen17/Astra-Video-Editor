@@ -1721,14 +1721,6 @@ struct TimelineGraphEditorPanel: View {
     private var frameRange: ClosedRange<Double> {
         if graphMode == .curve { return 0...1 }
         return viewport.localFrameRange(relativeTo: layerStartFrame, frameRate: frameRate)
-        let frames = propertyKeyframes.map { Double($0.frame) }
-        let contentLower = max((frames.min() ?? 0) - 8, 0)
-        let contentUpper = max((frames.max() ?? 1) + 8, contentLower + 16)
-        let baseSpan = max(contentUpper - contentLower, 16)
-        let visibleSpan = max(baseSpan / graphZoom, 8)
-        let center = min(max(Double(currentFrame) + graphPanFrames, contentLower), contentUpper)
-        let lower = max(center - visibleSpan * 0.5, 0)
-        return lower...(lower + visibleSpan)
     }
 
     private var speedSamples: [(frame: Double, speed: Double)] {
