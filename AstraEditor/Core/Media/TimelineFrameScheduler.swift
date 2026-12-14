@@ -87,7 +87,7 @@ enum TimelineFrameScheduler {
                 }
                 return $0.offset < $1.offset
             }
-            .map(\\.element)
+            .map(\.element)
     }
 
     static func sourceFrame(for layer: TimelineLayer, at compositionFrame: Int) -> Int? {
