@@ -539,7 +539,7 @@ struct EditorWorkspaceView: View {
     }
 
     private var workspaceSheetGroupOne: some View {
-        workspaceBase
+        AnyView(workspaceBase
         .fullScreenCover(isPresented: $showingFullscreenComposition) {
             fullscreenCompositionPreview
         }
@@ -590,11 +590,11 @@ struct EditorWorkspaceView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
-        }
+        })
     }
 
     private var workspaceSheetGroupTwo: some View {
-        workspaceSheetGroupOne
+        AnyView(workspaceSheetGroupOne
         .sheet(isPresented: $showingAudioSettings) {
             AudioLayerSettingsPanel(
             settings: selectedTimelineLayer?.audioSettings ?? TimelineAudioSettings(),
@@ -628,10 +628,11 @@ struct EditorWorkspaceView: View {
                 .presentationDragIndicator(.visible)
             }
         }
-        }
+        })
+    }
 
     private var workspaceSheetGroupThree: some View {
-        workspaceSheetGroupTwo
+        AnyView(workspaceSheetGroupTwo
         .sheet(isPresented: $showingSpeedSettings) {
             if let clip = selectedTimelineClips.first(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
             ?? selectedTimelineClips.first {
@@ -655,7 +656,7 @@ struct EditorWorkspaceView: View {
         }
         .sheet(isPresented: $showingMore) {
             moreToolsSheet
-        }
+        })
     }
     private var importStatusOverlay: some View {
         Group {
@@ -686,7 +687,7 @@ struct EditorWorkspaceView: View {
     }
 
     var body: some View {
-        workspaceSheetGroupThree
+        AnyView(workspaceSheetGroupThree
         .overlay(alignment: .top) { importStatusOverlay }
         .confirmationDialog("Duplicate media detected", isPresented: $showingDuplicateImportDialog, titleVisibility: .visible) {
             Button("Reuse existing asset") { resolveNextDuplicate(.reuse) }
@@ -702,7 +703,7 @@ struct EditorWorkspaceView: View {
                 Text("\(duplicate.sourceURL.lastPathComponent) matches existing asset \(duplicate.existingAsset.originalName).")
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar))
         .sheet(item: $editingMarker) { marker in
             TimelineMarkerEditorPanel(
                 marker: marker,
