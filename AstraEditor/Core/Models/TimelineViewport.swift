@@ -217,7 +217,7 @@ struct TimelineViewportModel: Equatable {
     }
 }
 
-enum TimelineGestureOwner: String, CaseIterable {
+enum TimelineGestureOwner: String, CaseIterable, Equatable {
     case viewportPan
     case rulerScrub
     case clipMove
