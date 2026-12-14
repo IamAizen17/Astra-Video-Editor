@@ -3446,6 +3446,11 @@ enum TimelineGraphEngine {
               group.matteSourceLayerID == nil,
               group.matteMode == nil,
               group.shape == nil,
+              group.text == nil,
+              group.sourceMediaID == nil,
+              group.precompositionID == nil,
+              group.clips.isEmpty,
+              group.timeRemapInterpolation == nil,
               group.textStyle == nil else { return false }
         let children = composition.layers.filter { $0.parentLayerID == groupLayerID }
         guard children.allSatisfy({ TimelineFrameScheduler.canEditLayer($0.id, in: composition) }) else { return false }

@@ -48,7 +48,7 @@ enum TimelineFrameScheduler {
         var included = descendantLayerIDs(in: composition, of: roots)
         if includeAdjustmentDependencies {
             let adjustmentTrackIndices = composition.layers
-                .filter { roots.contains($0.id) && $0.source == .adjustment }
+                .filter { included.contains($0.id) && $0.source == .adjustment }
                 .map(\.trackIndex)
             for layer in composition.layers where adjustmentTrackIndices.contains(where: { layer.trackIndex < $0 }) {
                 included.insert(layer.id)

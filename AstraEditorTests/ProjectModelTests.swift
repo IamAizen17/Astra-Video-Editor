@@ -2073,10 +2073,14 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         var project = EditorProject.make(name: "Nested Group")
         let parent = TimelineLayer(name: "Parent", trackIndex: 4, source: .group, durationFrames: 90)
         let keys = [TimelineKeyframe(frame: 5, property: "position", values: [20, 0])]
+        let effect = TimelineEffect(kind: .brightnessContrast)
         let first = TimelineLayer(name: "First", trackIndex: 1, source: .shape,
-            transform: TimelineTransform(positionX: 20), keyframes: keys, durationFrames: 60, parentLayerID: parent.id)
-        let second = TimelineLayer(name: "Second", trackIndex: 0, source: .media,
-            durationFrames: 45, parentLayerID: parent.id,
+            transform: TimelineTransform(positionX: 20), keyframes: keys, durationFrames: 60, parentLayerID: parent.id,
+            effects: [effect])
+        let audioMediaID = UUID()
+        let audioClip = TimelineClip(mediaID: audioMediaID, trackIndex: 0, startFrame: 12, sourceStartFrame: 3, durationFrames: 20)
+        let second = TimelineLayer(name: "Second", trackIndex: 0, source: .media, sourceMediaID: audioMediaID,
+            clips: [audioClip], startFrame: 12, durationFrames: 20, parentLayerID: parent.id,
             audioSettings: TimelineAudioSettings(volume: 0.4, volumeKeyframes: [
                 TimelineKeyframe(frame: 0, property: "audioVolume", values: [0.4])
             ]))
@@ -2088,8 +2092,12 @@ final class TimelineFrameSchedulerTests: XCTestCase {
         XCTAssertTrue(TimelineGraphEngine.ungroupLayers(in: &project, groupLayerID: groupID))
         XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == first.id })?.transform, firstBefore?.transform)
         XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == first.id })?.keyframes, firstBefore?.keyframes)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == first.id })?.effects, firstBefore?.effects)
         XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == first.id })?.parentLayerID, parent.id)
         XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == second.id })?.audioSettings, secondBefore?.audioSettings)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == second.id })?.clips, secondBefore?.clips)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == second.id })?.startFrame, secondBefore?.startFrame)
+        XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == second.id })?.durationFrames, secondBefore?.durationFrames)
         XCTAssertEqual(project.compositions[0].layers.first(where: { $0.id == second.id })?.parentLayerID, parent.id)
     }
 
