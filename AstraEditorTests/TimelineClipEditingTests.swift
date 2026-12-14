@@ -1,0 +1,103 @@
+import XCTest
+@testable import AstraEditor
+
+final class TimelineClipEditingTests: XCTestCase {
+    func testSourceFrameMappingAcrossPlaybackModesAndRates() {
+        let mediaID = UUID()
+        let cases: [(String, TimelineClip, [Int], [Int?])] = [
+            ("forward", TimelineClip(mediaID: mediaID, trackIndex: 0, sourceStartFrame: 10, durationFrames: 8, sourceDurationFrames: 100), [0, 1, 3], [10, 11, 13]),
+            ("reverse", TimelineClip(mediaID: mediaID, trackIndex: 0, sourceStartFrame: 20, durationFrames: 8, isReversed: true, sourceDurationFrames: 100), [0, 1, 3], [20, 19, 17]),
+            ("hold", TimelineClip(mediaID: mediaID, trackIndex: 0, sourceStartFrame: 7, durationFrames: 8, isHoldFrame: true, sourceDurationFrames: 100), [0, 3, 7], [7, 7, 7]),
+            ("half-rate", TimelineClip(mediaID: mediaID, trackIndex: 0, sourceStartFrame: 10, durationFrames: 8, playbackRate: 0.5, sourceDurationFrames: 100), [0, 1, 2, 3], [10, 11, 11, 12]),
+            ("double-rate", TimelineClip(mediaID: mediaID, trackIndex: 0, sourceStartFrame: 10, durationFrames: 8, playbackRate: 2, sourceDurationFrames: 100), [0, 1, 2, 3], [10, 12, 14, 16])
+        ]
+        for (name, clip, offsets, expected) in cases {
+            XCTAssertEqual(offsets.map { clip.sourceFrame(atDestinationOffset: $0) }, expected, name)
+        }
+    }
+
+    func testLeadingTrimExtendsWithinSourceBoundsInBothDirections() throws {
+        let forward = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 20, durationFrames: 10, sourceDurationFrames: 100)
+        let reverse = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 50, durationFrames: 10, isReversed: true, sourceDurationFrames: 100)
+        let forwardExtended = try XCTUnwrap(TimelineEngine.trimStart(forward, to: 5))
+        XCTAssertEqual(forwardExtended.startFrame, 5)
+        XCTAssertEqual(forwardExtended.sourceStartFrame, 15)
+        XCTAssertEqual(forwardExtended.durationFrames, 15)
+        let reverseExtended = try XCTUnwrap(TimelineEngine.trimStart(reverse, to: 5))
+        XCTAssertEqual(reverseExtended.startFrame, 5)
+        XCTAssertEqual(reverseExtended.sourceStartFrame, 55)
+        XCTAssertEqual(reverseExtended.durationFrames, 15)
+
+        let forwardAtBoundary = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 3, durationFrames: 10, sourceDurationFrames: 100)
+        XCTAssertNil(TimelineEngine.trimStart(forwardAtBoundary, to: 6))
+        let reverseAtBoundary = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 95, durationFrames: 10, isReversed: true, sourceDurationFrames: 100)
+        XCTAssertNil(TimelineEngine.trimStart(reverseAtBoundary, to: 5))
+    }
+
+    func testTrailingTrimCapsForwardAndReverseRetimedClips() throws {
+        let forward = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 20, durationFrames: 5, playbackRate: 2, sourceDurationFrames: 30)
+        let reverse = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 5, durationFrames: 5, playbackRate: 2, isReversed: true, sourceDurationFrames: 30)
+        let forwardExtended = try XCTUnwrap(TimelineEngine.trimEnd(forward, to: 40))
+        XCTAssertEqual(forwardExtended.durationFrames, 5)
+        XCTAssertEqual(forwardExtended.endFrame, 15)
+        let reverseExtended = try XCTUnwrap(TimelineEngine.trimEnd(reverse, to: 40))
+        XCTAssertEqual(reverseExtended.durationFrames, 3)
+        XCTAssertEqual(reverseExtended.endFrame, 13)
+        XCTAssertNil(TimelineEngine.trimEnd(forward, to: 10))
+    }
+
+    func testHoldFrameCanExtendWithoutReadingPastItsSourceFrame() throws {
+        let hold = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 7, durationFrames: 5, isHoldFrame: true, sourceDurationFrames: 8)
+        let extended = try XCTUnwrap(TimelineEngine.trimEnd(hold, to: 100))
+        XCTAssertEqual(extended.durationFrames, 90)
+        XCTAssertEqual(extended.sourceFrame(atDestinationOffset: 89), 7)
+        let invalidHold = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 8, durationFrames: 5, isHoldFrame: true, sourceDurationFrames: 8)
+        XCTAssertNil(TimelineEngine.trimEnd(invalidHold, to: 20))
+    }
+
+    func testUnknownDurationUsesOnlyProvableSourceBounds() throws {
+        let forward = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 20, durationFrames: 10)
+        XCTAssertNil(TimelineEngine.trimEnd(forward, to: 30))
+        let forwardLeading = try XCTUnwrap(TimelineEngine.trimStart(forward, to: 5))
+        XCTAssertEqual(forwardLeading.sourceStartFrame, 15)
+
+        let reverse = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 5, durationFrames: 3, isReversed: true)
+        let reverseTrailing = try XCTUnwrap(TimelineEngine.trimEnd(reverse, to: 30))
+        XCTAssertEqual(reverseTrailing.durationFrames, 6)
+        XCTAssertEqual(reverseTrailing.sourceFrame(atDestinationOffset: 5), 0)
+        XCTAssertNil(TimelineEngine.trimStart(reverse, to: 5))
+    }
+
+    func testMoveAndSplitPreserveSourceMapping() throws {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 2, startFrame: 10, sourceStartFrame: 40, durationFrames: 20, playbackRate: 1.5, sourceDurationFrames: 100)
+        let moved = TimelineEngine.move(clip, to: 30)
+        XCTAssertEqual(moved.sourceStartFrame, clip.sourceStartFrame)
+        XCTAssertEqual((0..<clip.durationFrames).map { moved.sourceFrame(atDestinationOffset: $0) },
+                       (0..<clip.durationFrames).map { clip.sourceFrame(atDestinationOffset: $0) })
+        let (left, right) = try XCTUnwrap(TimelineEngine.split(clip, at: 20))
+        XCTAssertEqual(left.endFrame, right.startFrame)
+        XCTAssertEqual(left.sourceFrame(atDestinationOffset: 9), clip.sourceFrame(atDestinationOffset: 9))
+        XCTAssertEqual(right.sourceStartFrame, clip.sourceFrame(atDestinationOffset: 10))
+        XCTAssertEqual(right.endFrame, clip.endFrame)
+    }
+
+    func testTrimRespectsAdjacentClipBoundariesUnlessOverlapIsExplicit() throws {
+        let first = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 0, sourceStartFrame: 0, durationFrames: 10, sourceDurationFrames: 100)
+        let second = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 20, durationFrames: 10, sourceDurationFrames: 100)
+        let third = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 30, sourceStartFrame: 40, durationFrames: 10, sourceDurationFrames: 100)
+        let firstExtended = try XCTUnwrap(TimelineEngine.trimEnd(first, to: 25, adjacentClips: [first, second, third]))
+        XCTAssertEqual(firstExtended.endFrame, second.startFrame)
+        let secondLeading = try XCTUnwrap(TimelineEngine.trimStart(second, to: 5, adjacentClips: [first, second, third]))
+        XCTAssertEqual(secondLeading.startFrame, first.endFrame)
+        let explicitOverlap = try XCTUnwrap(TimelineEngine.trimEnd(first, to: 25, adjacentClips: [first, second], allowsOverlap: true))
+        XCTAssertEqual(explicitOverlap.endFrame, 25)
+    }
+
+    func testFrameZeroAndIntegerOverflowAreClamped() {
+        let clip = TimelineClip(mediaID: UUID(), trackIndex: 0, startFrame: 10, sourceStartFrame: 10, durationFrames: 5, sourceDurationFrames: 100)
+        XCTAssertEqual(TimelineEngine.move(clip, to: Int.min).startFrame, 0)
+        XCTAssertEqual(TimelineEngine.move(clip, by: Int.max).startFrame, Int.max)
+        XCTAssertEqual(TimelineEngine.destinationFrame(startFrame: Int.max - 1, offset: 10), Int.max)
+        XCTAssertEqual(TimelineEngine.trimEnd(clip, to: Int.max)?.durationFrames, 90)
+    }
+}

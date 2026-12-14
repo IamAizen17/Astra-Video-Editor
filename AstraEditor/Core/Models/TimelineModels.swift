@@ -19,17 +19,44 @@ struct TimelineClip: Codable, Identifiable, Equatable {
         return overflow ? Int.max : end
     }
 
+    private var safePlaybackRate: Double {
+        guard playbackRate.isFinite, playbackRate > 0 else { return 1 }
+        return min(max(playbackRate, 0.05), 16)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, mediaID, trackIndex, startFrame, sourceStartFrame, durationFrames
+        case playbackRate, isReversed, isHoldFrame, sourceDurationFrames
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        mediaID = try values.decode(UUID.self, forKey: .mediaID)
+        trackIndex = try values.decodeIfPresent(Int.self, forKey: .trackIndex) ?? 0
+        startFrame = max(try values.decodeIfPresent(Int.self, forKey: .startFrame) ?? 0, 0)
+        sourceStartFrame = max(try values.decodeIfPresent(Int.self, forKey: .sourceStartFrame) ?? 0, 0)
+        durationFrames = max(try values.decodeIfPresent(Int.self, forKey: .durationFrames) ?? 1, 1)
+        let decodedRate = try values.decodeIfPresent(Double.self, forKey: .playbackRate) ?? 1
+        playbackRate = decodedRate.isFinite ? min(max(decodedRate, 0.05), 16) : 1
+        isReversed = try values.decodeIfPresent(Bool.self, forKey: .isReversed)
+        isHoldFrame = try values.decodeIfPresent(Bool.self, forKey: .isHoldFrame)
+        sourceDurationFrames = try values.decodeIfPresent(Int.self, forKey: .sourceDurationFrames).map { max($0, 1) }
+    }
+
     func sourceFrame(atDestinationOffset offset: Int) -> Int? {
         guard offset >= 0 else { return nil }
         return sourceFrame(atSignedDestinationOffset: offset)
     }
 
     func sourceFrame(atSignedDestinationOffset offset: Int) -> Int? {
+        guard sourceStartFrame >= 0 else { return nil }
         if holdsSourceFrame {
             guard sourceDurationFrames.map({ sourceStartFrame < $0 }) ?? true else { return nil }
             return sourceStartFrame
         }
-        let scaledOffset = (Double(offset) * playbackRate).rounded()
+        guard playbackRate.isFinite, playbackRate > 0 else { return nil }
+        let scaledOffset = (Double(offset) * safePlaybackRate).rounded()
         guard scaledOffset.isFinite,
               scaledOffset > -Double(Int.max),
               scaledOffset < Double(Int.max) else { return nil }
@@ -51,7 +78,8 @@ struct TimelineClip: Codable, Identifiable, Equatable {
         var lower = 0
         var upper = startFrame
         while lower < upper {
-            let midpoint = lower + (upper - lower + 1) / 2
+            let distance = upper - lower
+            let midpoint = lower + distance / 2 + distance % 2
             if sourceFrame(atSignedDestinationOffset: -midpoint) != nil {
                 lower = midpoint
             } else {
@@ -85,21 +113,27 @@ struct TimelineClip: Codable, Identifiable, Equatable {
     }
 
     var maximumSourceBoundedDurationFrames: Int {
-        guard let sourceDurationFrames else { return max(durationFrames, 0) }
         if holdsSourceFrame {
-            return sourceFrame(atDestinationOffset: 0) == nil ? 0 : max(durationFrames, 0)
+            guard sourceFrame(atDestinationOffset: 0) != nil else { return 0 }
+            return Int.max - max(startFrame, 0)
         }
+        guard playbackRate.isFinite, playbackRate > 0 else { return 0 }
+
         let availableSourceFrames: Int
         if reversesPlayback {
+            if let sourceDurationFrames, sourceStartFrame >= sourceDurationFrames { return 0 }
             let (available, overflow) = sourceStartFrame.addingReportingOverflow(1)
-            guard !overflow else { return max(durationFrames, 0) }
+            guard !overflow else { return 0 }
             availableSourceFrames = available
         } else {
+            guard let sourceDurationFrames else { return max(durationFrames, 0) }
+            guard sourceStartFrame < sourceDurationFrames else { return 0 }
             availableSourceFrames = sourceDurationFrames - sourceStartFrame
         }
+
         guard availableSourceFrames > 0 else { return 0 }
-        let estimate = ceil(Double(availableSourceFrames) / playbackRate) + 2
-        guard estimate.isFinite, estimate < Double(Int.max) else { return max(durationFrames, 0) }
+        let estimate = ceil(Double(availableSourceFrames) / safePlaybackRate) + 2
+        guard estimate.isFinite, estimate < Double(Int.max) else { return 0 }
         var boundedClip = self
         boundedClip.durationFrames = max(Int(estimate), 1)
         return boundedClip.maximumPlayableDurationFrames
@@ -1556,14 +1590,33 @@ enum TimelineEngine {
         }.sorted { $0.trackIndex < $1.trackIndex }
     }
 
+    static func destinationFrame(startFrame: Int, offset: Int) -> Int {
+        let (result, overflow) = max(startFrame, 0).addingReportingOverflow(offset)
+        if overflow { return offset >= 0 ? Int.max : 0 }
+        return max(result, 0)
+    }
+
     static func move(_ clip: TimelineClip, to startFrame: Int) -> TimelineClip {
         var moved = clip
         moved.startFrame = max(startFrame, 0)
         return moved
     }
 
-    static func trimStart(_ clip: TimelineClip, to frame: Int) -> TimelineClip? {
-        let newStartFrame = max(frame, 0)
+    static func move(_ clip: TimelineClip, by offset: Int) -> TimelineClip {
+        move(clip, to: destinationFrame(startFrame: clip.startFrame, offset: offset))
+    }
+
+    static func trimStart(
+        _ clip: TimelineClip,
+        to frame: Int,
+        adjacentClips: [TimelineClip] = [],
+        allowsOverlap: Bool = false
+    ) -> TimelineClip? {
+        let previousBoundary = allowsOverlap ? 0 : (adjacentClips
+            .filter { $0.id != clip.id && $0.startFrame < clip.startFrame }
+            .map(\.endFrame)
+            .max() ?? 0)
+        let newStartFrame = max(max(frame, 0), previousBoundary)
         guard newStartFrame >= clip.minimumStartFrame,
               newStartFrame < clip.endFrame else { return nil }
         let destinationDelta = newStartFrame - clip.startFrame
@@ -1588,30 +1641,42 @@ enum TimelineEngine {
         return trimmed
     }
 
-    static func trimEnd(_ clip: TimelineClip, to frame: Int) -> TimelineClip? {
-        let newDuration = frame - clip.startFrame
-        guard newDuration > 0 else { return nil }
-        if newDuration > clip.durationFrames, clip.sourceDurationFrames == nil {
-            return nil
-        }
+    static func trimEnd(
+        _ clip: TimelineClip,
+        to frame: Int,
+        adjacentClips: [TimelineClip] = [],
+        allowsOverlap: Bool = false
+    ) -> TimelineClip? {
+        let nextBoundary = allowsOverlap ? Int.max : (adjacentClips
+            .filter { $0.id != clip.id && $0.startFrame > clip.startFrame }
+            .map(\.startFrame)
+            .min() ?? Int.max)
+        let boundedFrame = min(frame, nextBoundary)
+        let (newDuration, overflow) = boundedFrame.subtractingReportingOverflow(max(clip.startFrame, 0))
+        guard !overflow, newDuration > 0 else { return nil }
+
+        let boundedDuration = min(newDuration, clip.maximumSourceBoundedDurationFrames)
+        guard boundedDuration > 0 else { return nil }
         var trimmed = clip
-        trimmed.durationFrames = newDuration
-        trimmed.durationFrames = min(newDuration, trimmed.maximumSourceBoundedDurationFrames)
-        guard trimmed.durationFrames > 0 else { return nil }
+        trimmed.durationFrames = boundedDuration
         return trimmed
     }
 
     static func split(_ clip: TimelineClip, at frame: Int) -> (TimelineClip, TimelineClip)? {
         guard frame > clip.startFrame, frame < clip.endFrame else { return nil }
-        let leftDuration = frame - clip.startFrame
+        let (leftDuration, overflow) = frame.subtractingReportingOverflow(max(clip.startFrame, 0))
+        guard !overflow, leftDuration > 0,
+              leftDuration <= clip.maximumPlayableDurationFrames,
+              let rightSourceStart = clip.sourceFrame(atDestinationOffset: leftDuration) else { return nil }
+
         var left = clip
         left.durationFrames = leftDuration
         var right = clip
-        guard let rightSourceStart = clip.sourceFrame(atDestinationOffset: leftDuration) else { return nil }
         right.id = UUID()
         right.startFrame = frame
         right.sourceStartFrame = rightSourceStart
-        right.durationFrames = min(clip.durationFrames - leftDuration, right.maximumPlayableDurationFrames)
+        let remainingDuration = max(clip.durationFrames - leftDuration, 0)
+        right.durationFrames = min(remainingDuration, right.maximumPlayableDurationFrames)
         guard right.durationFrames > 0 else { return nil }
         return (left, right)
     }
@@ -3079,10 +3144,6 @@ enum TimelineGraphEngine {
             let trackIndex: Int
             if let existingLayer {
                 trackIndex = existingLayer.trackIndex
-            } else if let candidate = sourceClips.first?.trackIndex,
-                      !existingLayerTracks.contains(candidate),
-                      !usedMediaTracks.contains(candidate) {
-                trackIndex = candidate
             } else {
                 trackIndex = TimelineEngine.nextAvailableTrackIndex(occupied: occupiedTracks.union(usedMediaTracks))
             }

@@ -2422,7 +2422,10 @@ struct EditorWorkspaceView: View {
             copy.trackIndex = duplicatesAudio
                 ? TimelineEngine.nextAvailableAudioTrackIndex(occupied: occupiedTracks)
                 : TimelineEngine.nextAvailableTrackIndex(occupied: occupiedTracks)
-            copy.startFrame += max(project.frameRate, 1)
+            copy.startFrame = TimelineEngine.destinationFrame(
+                startFrame: copy.startFrame,
+                offset: max(project.frameRate, 1)
+            )
 
             if copy.source == .media, let sourceID = copy.sourceMediaID,
                let source = project.media.first(where: { $0.id == sourceID }) {
@@ -2437,7 +2440,7 @@ struct EditorWorkspaceView: View {
                     segment.id = UUID()
                     segment.mediaID = duplicate.id
                     segment.trackIndex = copy.trackIndex
-                    segment.startFrame += max(project.frameRate, 1)
+                    segment = TimelineEngine.move(segment, by: max(project.frameRate, 1))
                     return segment
                 }
                 if compositionID == project.rootCompositionID {
@@ -2448,7 +2451,7 @@ struct EditorWorkspaceView: View {
                     var segment = clip
                     segment.id = UUID()
                     segment.trackIndex = copy.trackIndex
-                    segment.startFrame += max(project.frameRate, 1)
+                    segment = TimelineEngine.move(segment, by: max(project.frameRate, 1))
                     return segment
                 }
             }
@@ -3064,11 +3067,14 @@ struct EditorWorkspaceView: View {
             }
             project.compositions[compositionIndex].layers[layerIndex] = layer
         } else if let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: { $0.id == id }) {
-            let clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
+            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+            let clip = layerClips[clipIndex]
             let trimmed: TimelineClip?
             switch edge {
-            case .leading: trimmed = TimelineEngine.trimStart(clip, to: frame)
-            case .trailing: trimmed = TimelineEngine.trimEnd(clip, to: frame)
+            case .leading:
+                trimmed = TimelineEngine.trimStart(clip, to: frame, adjacentClips: layerClips)
+            case .trailing:
+                trimmed = TimelineEngine.trimEnd(clip, to: frame, adjacentClips: layerClips)
             }
             guard let trimmed else { return }
             project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = trimmed
@@ -3105,7 +3111,7 @@ struct EditorWorkspaceView: View {
                 let currentStart = project.compositions[compositionIndex].layers[layerIndex].clips.map(\.startFrame).min() ?? 0
                 let delta = max(startFrame, 0) - currentStart
                 project.compositions[compositionIndex].layers[layerIndex].clips = project.compositions[compositionIndex].layers[layerIndex].clips.map { clip in
-                    TimelineEngine.move(clip, to: clip.startFrame + delta)
+                    TimelineEngine.move(clip, by: delta)
                 }
                 if compositionID == project.rootCompositionID {
                     let updatedByID = Dictionary(uniqueKeysWithValues: project.compositions[compositionIndex].layers[layerIndex].clips.map { ($0.id, $0) })
@@ -3563,16 +3569,17 @@ struct EditorWorkspaceView: View {
             return
         }
 
-        let clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
+        let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+        let clip = layerClips[clipIndex]
         switch action {
         case "Cut From Left":
-            guard let trimmed = TimelineEngine.trimStart(clip, to: currentFrame) else {
+            guard let trimmed = TimelineEngine.trimStart(clip, to: currentFrame, adjacentClips: layerClips) else {
                 showNotice("The playhead must be inside the clip to trim its start.")
                 return
             }
             project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = trimmed
         case "Cut From Right":
-            guard let trimmed = TimelineEngine.trimEnd(clip, to: currentFrame) else {
+            guard let trimmed = TimelineEngine.trimEnd(clip, to: currentFrame, adjacentClips: layerClips) else {
                 showNotice("The playhead must be after the clip's first frame.")
                 return
             }
