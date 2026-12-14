@@ -212,8 +212,22 @@ struct EditorWorkspaceView: View {
 
     private var timelineLayerStartFrames: [UUID: Int] {
         (activeComposition?.layers ?? []).reduce(into: [:]) { result, layer in
-            result[layer.sourceMediaID ?? layer.id] = layer.startFrame
+            result[layer.id] = layer.startFrame
+            if let mediaID = layer.sourceMediaID { result[mediaID] = layer.startFrame }
         }
+    }
+
+    private var timelineVisibleAssetIDs: Set<UUID> {
+        guard let activeComposition else { return Set(timelineMedia.map(\.id)) }
+        return Set(activeComposition.layers.filter(\.isVisible).map { $0.sourceMediaID ?? $0.id })
+    }
+
+    private var timelineSoloAssetIDs: Set<UUID> {
+        Set((activeComposition?.layers ?? []).filter { $0.isSolo == true }.map { $0.sourceMediaID ?? $0.id })
+    }
+
+    private var timelineMutedAudioAssetIDs: Set<UUID> {
+        Set((activeComposition?.layers ?? []).filter { $0.audioSettings?.isMuted == true }.map { $0.sourceMediaID ?? $0.id })
     }
 
     private var timelineLayerParentIDs: [UUID: UUID] {
@@ -990,41 +1004,50 @@ struct EditorWorkspaceView: View {
         layerDockExpanded = false
     }
 
-    private func setSelectedLayerVisible(_ isVisible: Bool) {
+    private func updateTimelineLayer(_ id: UUID, mutation: (inout TimelineLayer) -> Void, refreshAudio: Bool = false) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let layerID = selectedAssetID,
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID || $0.sourceMediaID == layerID }) else { return }
-        project.compositions[compositionIndex].layers[layerIndex].isVisible = isVisible
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }) else { return }
+        mutation(&project.compositions[compositionIndex].layers[layerIndex])
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
-        refreshAudioMix()
+        if refreshAudio { refreshAudioMix() }
         refreshCompositionPreview(idle: false)
+    }
+
+    private func setSelectedLayerVisible(_ isVisible: Bool) {
+        guard let selectedAssetID else { return }
+        setTimelineLayerVisible(selectedAssetID, isVisible)
+    }
+
+    private func setTimelineLayerVisible(_ id: UUID, _ isVisible: Bool) {
+        updateTimelineLayer(id) { $0.isVisible = isVisible } refreshAudio: true
     }
 
     private func setSelectedLayerSolo(_ isSolo: Bool) {
-        let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let layerID = selectedAssetID,
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID || $0.sourceMediaID == layerID }) else { return }
-        project.compositions[compositionIndex].layers[layerIndex].isSolo = isSolo ? true : nil
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
-        refreshAudioMix()
-        refreshCompositionPreview(idle: false)
+        guard let selectedAssetID else { return }
+        setTimelineLayerSolo(selectedAssetID, isSolo)
+    }
+
+    private func setTimelineLayerSolo(_ id: UUID, _ isSolo: Bool) {
+        updateTimelineLayer(id) { $0.isSolo = isSolo ? true : nil } refreshAudio: true
     }
 
     private func setSelectedLayerLocked(_ isLocked: Bool) {
-        let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let layerID = selectedAssetID,
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID || $0.sourceMediaID == layerID }) else {
-            return
-        }
-        project.compositions[compositionIndex].layers[layerIndex].isLocked = isLocked
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
-        refreshCompositionPreview(idle: false)
+        guard let selectedAssetID else { return }
+        setTimelineLayerLocked(selectedAssetID, isLocked)
+    }
+
+    private func setTimelineLayerLocked(_ id: UUID, _ isLocked: Bool) {
+        updateTimelineLayer(id) { $0.isLocked = isLocked }
+    }
+
+    private func setTimelineAudioMuted(_ id: UUID, _ isMuted: Bool) {
+        updateTimelineLayer(id) {
+            var settings = $0.audioSettings ?? TimelineAudioSettings()
+            settings.isMuted = isMuted
+            $0.audioSettings = settings
+        } refreshAudio: true
     }
 
     private func handleMediaChange(_ media: [MediaAsset]) {
@@ -1989,6 +2012,13 @@ struct EditorWorkspaceView: View {
             isSelectionMode: $isSelectionMode,
             isSelectedLayerLocked: layerLocked,
             lockedAssetIDs: timelineLockedAssetIDs,
+            visibleAssetIDs: timelineVisibleAssetIDs,
+            soloAssetIDs: timelineSoloAssetIDs,
+            mutedAudioAssetIDs: timelineMutedAudioAssetIDs,
+            onSetLayerVisible: setTimelineLayerVisible,
+            onSetLayerSolo: setTimelineLayerSolo,
+            onSetLayerLocked: setTimelineLayerLocked,
+            onSetAudioMuted: setTimelineAudioMuted,
             layerStartFrames: timelineLayerStartFrames,
             layerParentIDs: timelineLayerParentIDs,
             onSelectMarker: { marker in editingMarker = marker },
@@ -2006,6 +2036,7 @@ struct EditorWorkspaceView: View {
             playbackState: playbackDriver.state,
             viewport: $timelineViewport,
             duration: timelineDuration,
+            compositionName: activeComposition?.name ?? project.name,
             frameRate: activeComposition?.frameRate ?? project.frameRate,
             onSeek: { seekTimeline(to: $0) },
             onScrub: scrubTimeline,
