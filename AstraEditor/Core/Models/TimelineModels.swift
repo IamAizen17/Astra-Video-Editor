@@ -1724,7 +1724,7 @@ enum TimelineEngine {
         }
         composition.layers[sourceIndex] = updatedSource
         composition.layers.append(splitLayer)
-        composition.layers.sort { $0.trackIndex < $1.trackIndex }
+        composition.layers = TimelineComposition.stableTrackOrder(composition.layers)
         return newLayerID
     }
 
