@@ -1157,7 +1157,7 @@ struct TimelinePanel: View {
                         }
                         Button(isKeyframeMultiSelectEnabled ? "Toggle Keyframe Selection" : "Enable Multi-Select") {
                             isKeyframeMultiSelectEnabled = true
-                            selectTimelineKeyframe(keyframe, layerID: asset.id)
+                            selectTimelineKeyframe(keyframe, layerID: asset.id, forceAdd: true)
                         }
                         Divider()
                         Button("Copy Selected Keyframes") {
@@ -1375,13 +1375,15 @@ struct TimelinePanel: View {
             }
     }
 
-    private func selectTimelineKeyframe(_ keyframe: TimelineKeyframe, layerID: UUID) {
+    private func selectTimelineKeyframe(_ keyframe: TimelineKeyframe, layerID: UUID, forceAdd: Bool = false) {
         if selectedKeyframeProperty != keyframe.property || selectedKeyframeLayerID != layerID {
             selectedKeyframeIDs.removeAll()
         }
         selectedKeyframeLayerID = layerID
         selectedKeyframeProperty = keyframe.property
-        if isKeyframeMultiSelectEnabled {
+        if forceAdd {
+            selectedKeyframeIDs.insert(keyframe.id)
+        } else if isKeyframeMultiSelectEnabled {
             if selectedKeyframeIDs.contains(keyframe.id) {
                 selectedKeyframeIDs.remove(keyframe.id)
             } else {
