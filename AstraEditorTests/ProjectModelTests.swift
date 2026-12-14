@@ -2508,6 +2508,28 @@ final class TimelineAudioSchedulerTests: XCTestCase {
 
 
 final class TimelineAudioMixSignatureTests: XCTestCase {
+    func testNestedCompositionPersistentSoloFiltersNestedAudioTracks() {
+        var project = EditorProject.make(name: "Nested Solo")
+        let rootID = project.rootCompositionID
+        let nestedID = UUID()
+        let firstID = UUID()
+        let secondID = UUID()
+        let first = TimelineLayer(name: "Nested A", trackIndex: 0, source: .media, sourceMediaID: firstID, durationFrames: 60)
+        let second = TimelineLayer(name: "Nested B", trackIndex: 1, source: .media, sourceMediaID: secondID, durationFrames: 60, isSolo: true)
+        let nested = TimelineComposition(id: nestedID, name: "Nested", width: 100, height: 100, frameRate: 30, durationFrames: 60, layers: [first, second])
+        let precomp = TimelineLayer(name: "Precomp", trackIndex: 0, source: .precomposition, precompositionID: nestedID, durationFrames: 60)
+        var root = project.compositions.first(where: { $0.id == rootID })!
+        root.durationFrames = 60
+        root.layers = [precomp]
+        project.compositions = [root, nested]
+        project.media = [
+            MediaAsset(id: firstID, originalName: "a.m4a", relativePath: "a.m4a", kind: .audio),
+            MediaAsset(id: secondID, originalName: "b.m4a", relativePath: "b.m4a", kind: .audio)
+        ]
+        let segments = TimelineAudioScheduler.segments(in: root, project: project)
+        XCTAssertEqual(segments.map(\.layerID), [second.id])
+    }
+
     func testAudioSchedulerRespectsTransientSoloAndHiddenLayerSelection() {
         let firstID = UUID()
         let secondID = UUID()

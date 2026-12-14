@@ -3440,12 +3440,21 @@ enum TimelineGraphEngine {
               group.border == nil,
               group.shadow == nil,
               group.blendMode == nil,
-              group.audioSettings == nil else { return false }
+              group.audioSettings == nil,
+              group.timeRemapKeyframes?.isEmpty != false,
+              group.textAnimators?.isEmpty != false,
+              group.matteSourceLayerID == nil,
+              group.matteMode == nil,
+              group.shape == nil,
+              group.textStyle == nil else { return false }
         let children = composition.layers.filter { $0.parentLayerID == groupLayerID }
         guard children.allSatisfy({ TimelineFrameScheduler.canEditLayer($0.id, in: composition) }) else { return false }
         composition.layers.removeAll { $0.id == groupLayerID }
         for i in composition.layers.indices where composition.layers[i].parentLayerID == groupLayerID {
             composition.layers[i].parentLayerID = group.parentLayerID
+            if !group.isVisible { composition.layers[i].isVisible = false }
+            if group.isSolo == true { composition.layers[i].isSolo = true }
+            if group.isShy == true { composition.layers[i].isShy = true }
         }
         composition.layers = TimelineComposition.stableTrackOrder(composition.layers)
         guard TimelineFrameScheduler.hierarchyIsValid(in: composition) else { return false }
