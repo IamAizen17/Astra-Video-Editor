@@ -106,5 +106,45 @@ final class TimelineAudioAutomationTests: XCTestCase {
         XCTAssertEqual(frames.last, 240)
         XCTAssertLessThanOrEqual(zip(frames, frames.dropFirst()).map { $1 - $0 }.max() ?? 0, 6)
     }
+
+    func testAudioAutomationKeyframesMapFromLayerLocalToCompositionFrames() throws {
+        var project = EditorProject.make(name: "Audio automation local time")
+        let media = MediaAsset(
+            originalName: "Audio",
+            relativePath: "Media/audio.m4a",
+            kind: .audio
+        )
+        let clip = TimelineClip(
+            mediaID: media.id,
+            trackIndex: 0,
+            startFrame: 120,
+            sourceStartFrame: 0,
+            durationFrames: 60,
+            sourceDurationFrames: 120
+        )
+        let layer = TimelineLayer(
+            id: media.id,
+            name: media.originalName,
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: media.id,
+            clips: [clip],
+            startFrame: 120,
+            durationFrames: 60,
+            audioSettings: TimelineAudioSettings(volumeKeyframes: [
+                TimelineKeyframe(frame: 0, property: "audioVolume", values: [0.25]),
+                TimelineKeyframe(frame: 30, property: "audioVolume", values: [1])
+            ])
+        )
+        project.media = [media]
+        project.compositions[0].durationFrames = 240
+        project.compositions[0].layers = [layer]
+        let composition = try XCTUnwrap(project.compositions.first(where: { $0.id == project.rootCompositionID }))
+
+        let segment = try XCTUnwrap(TimelineAudioScheduler.segments(in: composition, project: project).first)
+
+        XCTAssertEqual(segment.volumeKeyframes.map(\.frame), [120, 150])
+        XCTAssertEqual(segment.volumeKeyframes.map(\.values), [[0.25], [1]])
+    }
 }
 
