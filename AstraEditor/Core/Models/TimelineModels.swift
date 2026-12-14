@@ -3144,7 +3144,9 @@ enum TimelineGraphEngine {
         root.width = project.width
         root.height = project.height
         root.frameRate = TimelineTimebase.normalizedFrameRate(project.frameRate)
-        root.userDurationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
+        if root.userDurationFrames == nil {
+            root.userDurationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
+        }
         root.recalculateDuration()
 
         if incrementRevision, root != originalRoot {
