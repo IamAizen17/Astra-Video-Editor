@@ -1337,16 +1337,230 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
                 return displayKeyframe
             }
         }
-        let effectKeyframes = (packageEffects ?? []).flatMap { effect in
+        let packageEffectKeyframes = (packageEffects ?? []).flatMap { effect in
             (effect.keyframes ?? []).map { keyframe in
                 var displayKeyframe = keyframe
                 displayKeyframe.property = "effect:\(effect.id.uuidString):\(effect.packageID):\(keyframe.property)"
                 return displayKeyframe
             }
         }
-        return (keyframes + builtInEffectKeyframes + effectKeyframes).sorted {
-            if $0.frame == $1.frame { return $0.property < $1.property }
-            return $0.frame < $1.frame
+        let remapKeyframes = (timeRemapKeyframes ?? []).map { keyframe in
+            var displayKeyframe = keyframe
+            displayKeyframe.property = "timeRemap:\(keyframe.property)"
+            return displayKeyframe
+        }
+        let audioKeyframes = (audioSettings?.volumeKeyframes ?? []).map { keyframe in
+            var displayKeyframe = keyframe
+            displayKeyframe.property = "audio:\(keyframe.property)"
+            return displayKeyframe
+        }
+        let animatorKeyframes = (textAnimators ?? []).flatMap { animator in
+            (animator.keyframes ?? []).map { keyframe in
+                var displayKeyframe = keyframe
+                displayKeyframe.property = "textAnimator:\(animator.id.uuidString):\(keyframe.property)"
+                return displayKeyframe
+            }
+        }
+        let shapeKeyframes = (shape?.operators ?? []).flatMap { operation in
+            (operation.keyframes ?? []).map { keyframe in
+                var displayKeyframe = keyframe
+                displayKeyframe.property = "shapeOperator:\(operation.id.uuidString):\(keyframe.property)"
+                return displayKeyframe
+            }
+        }
+        return (
+            keyframes
+                + builtInEffectKeyframes
+                + packageEffectKeyframes
+                + remapKeyframes
+                + audioKeyframes
+                + animatorKeyframes
+                + shapeKeyframes
+        ).sorted {
+            if $0.frame != $1.frame { return $0.frame < $1.frame }
+            if $0.property != $1.property { return $0.property < $1.property }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+    }
+
+    mutating func applyDisplayKeyframes(_ displayKeyframes: [TimelineKeyframe]) {
+        var base: [TimelineKeyframe] = []
+        var remap: [TimelineKeyframe] = []
+        var audio: [TimelineKeyframe] = []
+        var builtInEffects: [UUID: [TimelineKeyframe]] = [:]
+        var packageEffectsByID: [UUID: [TimelineKeyframe]] = [:]
+        var animators: [UUID: [TimelineKeyframe]] = [:]
+        var shapeOperators: [UUID: [TimelineKeyframe]] = [:]
+
+        for displayKeyframe in displayKeyframes {
+            let parts = displayKeyframe.property.split(separator: ":", omittingEmptySubsequences: false)
+            if parts.count >= 4, parts[0] == "effect",
+               let effectID = UUID(uuidString: String(parts[1])) {
+                var keyframe = displayKeyframe
+                keyframe.property = parts.dropFirst(3).joined(separator: ":")
+                if (effects ?? []).contains(where: { $0.id == effectID }) {
+                    builtInEffects[effectID, default: []].append(keyframe)
+                } else if (packageEffects ?? []).contains(where: { $0.id == effectID }) {
+                    packageEffectsByID[effectID, default: []].append(keyframe)
+                }
+            } else if parts.count >= 2, parts[0] == "timeRemap" {
+                var keyframe = displayKeyframe
+                keyframe.property = parts.dropFirst().joined(separator: ":")
+                remap.append(keyframe)
+            } else if parts.count >= 2, parts[0] == "audio" {
+                var keyframe = displayKeyframe
+                keyframe.property = parts.dropFirst().joined(separator: ":")
+                audio.append(keyframe)
+            } else if parts.count >= 3, parts[0] == "textAnimator",
+                      let animatorID = UUID(uuidString: String(parts[1])) {
+                var keyframe = displayKeyframe
+                keyframe.property = parts.dropFirst(2).joined(separator: ":")
+                animators[animatorID, default: []].append(keyframe)
+            } else if parts.count >= 3, parts[0] == "shapeOperator",
+                      let operatorID = UUID(uuidString: String(parts[1])) {
+                var keyframe = displayKeyframe
+                keyframe.property = parts.dropFirst(2).joined(separator: ":")
+                shapeOperators[operatorID, default: []].append(keyframe)
+            } else {
+                base.append(displayKeyframe)
+            }
+        }
+
+        func ordered(_ values: [TimelineKeyframe]) -> [TimelineKeyframe] {
+            values.sorted {
+                if $0.frame != $1.frame { return $0.frame < $1.frame }
+                if $0.property != $1.property { return $0.property < $1.property }
+                return $0.id.uuidString < $1.id.uuidString
+            }
+        }
+
+        keyframes = ordered(base)
+        timeRemapKeyframes = remap.isEmpty ? nil : ordered(remap)
+        timeRemapInterpolation = remap.isEmpty ? nil : (timeRemapInterpolation ?? .nearest)
+
+        if audioSettings != nil || !audio.isEmpty {
+            var settings = audioSettings ?? TimelineAudioSettings()
+            settings.volumeKeyframes = audio.isEmpty ? nil : ordered(audio)
+            audioSettings = settings
+        }
+
+        effects = effects?.map { effect in
+            var updated = effect
+            let values = builtInEffects[effect.id] ?? []
+            updated.keyframes = values.isEmpty ? nil : ordered(values)
+            return updated
+        }
+        packageEffects = packageEffects?.map { effect in
+            var updated = effect
+            let values = packageEffectsByID[effect.id] ?? []
+            updated.keyframes = values.isEmpty ? nil : ordered(values)
+            return updated
+        }
+        textAnimators = textAnimators?.map { animator in
+            var updated = animator
+            let values = animators[animator.id] ?? []
+            updated.keyframes = values.isEmpty ? nil : ordered(values)
+            return updated
+        }
+        if var updatedShape = shape {
+            updatedShape.operators = updatedShape.operators?.map { operation in
+                var updated = operation
+                let values = shapeOperators[operation.id] ?? []
+                updated.keyframes = values.isEmpty ? nil : ordered(values)
+                return updated
+            }
+            shape = updatedShape
+        }
+    }
+
+    mutating func rebaseKeyframes(from oldStartFrame: Int, to newStartFrame: Int) {
+        let localFrameDelta = oldStartFrame - newStartFrame
+        guard localFrameDelta != 0 else { return }
+
+        func rebase(_ values: [TimelineKeyframe]?) -> [TimelineKeyframe]? {
+            guard let values, !values.isEmpty else { return values }
+            if localFrameDelta > 0 {
+                return values.map { keyframe in
+                    var updated = keyframe
+                    updated.frame = TimelineEngine.destinationFrame(startFrame: keyframe.frame, offset: localFrameDelta)
+                    return updated
+                }.sorted {
+                    if $0.frame != $1.frame { return $0.frame < $1.frame }
+                    if $0.property != $1.property { return $0.property < $1.property }
+                    return $0.id.uuidString < $1.id.uuidString
+                }
+            }
+            return TimelineGraphEngine.rebasedKeyframes(values, after: -localFrameDelta)
+        }
+
+        keyframes = rebase(keyframes) ?? []
+        timeRemapKeyframes = rebase(timeRemapKeyframes)
+        textAnimators = textAnimators?.map { animator in
+            var updated = animator
+            updated.keyframes = rebase(animator.keyframes)
+            return updated
+        }
+        effects = effects?.map { effect in
+            var updated = effect
+            updated.keyframes = rebase(effect.keyframes)
+            return updated
+        }
+        packageEffects = packageEffects?.map { effect in
+            var updated = effect
+            updated.keyframes = rebase(effect.keyframes)
+            return updated
+        }
+        if var settings = audioSettings {
+            settings.volumeKeyframes = rebase(settings.volumeKeyframes)
+            audioSettings = settings
+        }
+        if var updatedShape = shape {
+            updatedShape.operators = updatedShape.operators?.map { operation in
+                var updated = operation
+                updated.keyframes = rebase(operation.keyframes)
+                return updated
+            }
+            shape = updatedShape
+        }
+    }
+
+    mutating func regenerateKeyframeIDs() {
+        func regenerated(_ values: [TimelineKeyframe]?) -> [TimelineKeyframe]? {
+            values?.map { keyframe in
+                var updated = keyframe
+                updated.id = UUID()
+                return updated
+            }
+        }
+
+        keyframes = regenerated(keyframes) ?? []
+        timeRemapKeyframes = regenerated(timeRemapKeyframes)
+        textAnimators = textAnimators?.map { animator in
+            var updated = animator
+            updated.keyframes = regenerated(animator.keyframes)
+            return updated
+        }
+        effects = effects?.map { effect in
+            var updated = effect
+            updated.keyframes = regenerated(effect.keyframes)
+            return updated
+        }
+        packageEffects = packageEffects?.map { effect in
+            var updated = effect
+            updated.keyframes = regenerated(effect.keyframes)
+            return updated
+        }
+        if var settings = audioSettings {
+            settings.volumeKeyframes = regenerated(settings.volumeKeyframes)
+            audioSettings = settings
+        }
+        if var updatedShape = shape {
+            updatedShape.operators = updatedShape.operators?.map { operation in
+                var updated = operation
+                updated.keyframes = regenerated(operation.keyframes)
+                return updated
+            }
+            shape = updatedShape
         }
     }
 
@@ -1759,7 +1973,7 @@ enum TimelineEngine {
         var right = rightClip
         right.mediaID = newLayerID
         right.trackIndex = newTrackIndex
-        let splitLayer = TimelineLayer(
+        var splitLayer = TimelineLayer(
             id: newLayerID,
             name: "\(sourceLayer.name) Split",
             trackIndex: newTrackIndex,
@@ -1828,6 +2042,7 @@ enum TimelineEngine {
             border: sourceLayer.border,
             shadow: sourceLayer.shadow
         )
+        splitLayer.regenerateKeyframeIDs()
 
         updatedSource.clips = updatedSource.clips.map { clip in
             var updated = clip
