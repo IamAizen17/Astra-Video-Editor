@@ -122,6 +122,7 @@ struct TimelinePanel: View {
     @State private var draggingTrimEdge: TimelineTrimEdge?
     @State private var trimTranslation: CGFloat = 0
     @State private var activeSnapFrame: Int?
+    @State private var lastFrameBoundaryHaptic: Int?
     @State private var rangeSelectionAnchorIndex: Int?
     @State private var rangeSelectionBaseIDs: Set<UUID> = []
     @State private var collapsedLayerIDs: Set<UUID> = []
@@ -360,6 +361,7 @@ struct TimelinePanel: View {
                 viewport.seek(to: TimelineTimebase.frame(for: startTime, frameRate: frameRate))
                 rulerStartPlayheadTime = nil
                 rulerStartTime = nil
+                lastFrameBoundaryHaptic = nil
                 _ = gestureArbiter.cancel(.rulerScrub)
             }
             .onChange(of: isClipMoveGestureActive) { active in
@@ -540,16 +542,20 @@ struct TimelinePanel: View {
                         if rulerStartTime == nil {
                             guard gestureArbiter.begin(.rulerScrub) else { return }
                             rulerStartPlayheadTime = playheadTime
+                            lastFrameBoundaryHaptic = nil
                             rulerStartTime = layout.viewportCenterTime + Double(value.startLocation.x - layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
                         }
                         guard gestureArbiter.owner == .rulerScrub else { return }
                         let delta = Double(value.translation.width) / Double(max(layout.pointsPerSecond, 0.001))
-                        onScrub(frameAlignedTime(max((rulerStartTime ?? layout.viewportCenterTime) - delta, 0)))
+                        let targetTime = frameAlignedTime(max((rulerStartTime ?? layout.viewportCenterTime) - delta, 0))
+                        emitFrameBoundaryHaptic(TimelineTimebase.frame(for: targetTime, frameRate: frameRate), frameRate: frameRate)
+                        onScrub(targetTime)
                     }
                     .onEnded { _ in
                         guard gestureArbiter.commit(.rulerScrub) else { return }
                         rulerStartTime = nil
                         rulerStartPlayheadTime = nil
+                        lastFrameBoundaryHaptic = nil
                         onSeek(playheadTime)
                     }
             )
@@ -860,6 +866,7 @@ struct TimelinePanel: View {
                                 if draggingClipID != clip.id {
                                     guard gestureArbiter.begin(.clipMove) else { return }
                                     _ = editViewportTransaction.begin(with: viewport)
+                                    lastFrameBoundaryHaptic = nil
                                     draggingClipID = clip.id
                                     clipDragStartFrame = clip.startFrame
                                 }
@@ -869,7 +876,9 @@ struct TimelinePanel: View {
                                 viewport.autoScroll(pointerX: Double(dragX))
                                 editViewportTransaction.updatePreview(viewport)
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
-                                let nextSnapFrame = snapCandidateFrame(max(origin + delta, 0), excluding: clip.id, frameRate: fps)
+                                let candidateFrame = max(origin + delta, 0)
+                                emitFrameBoundaryHaptic(candidateFrame, frameRate: fps)
+                                let nextSnapFrame = snapCandidateFrame(candidateFrame, excluding: clip.id, frameRate: fps)
                                 setActiveSnapFrame(nextSnapFrame)
                                 clipDragTranslation = value.translation.width
                             }
@@ -892,6 +901,7 @@ struct TimelinePanel: View {
                                 clipDragStartFrame = nil
                                 clipDragTranslation = 0
                                 activeSnapFrame = nil
+                                lastFrameBoundaryHaptic = nil
                             }
                     )
                     .accessibilityLabel("\(asset.originalName) clip")
@@ -1011,6 +1021,7 @@ struct TimelinePanel: View {
                         if draggingTrimClipID != clip.id || draggingTrimEdge != edge {
                             guard gestureArbiter.begin(.trim) else { return }
                             _ = editViewportTransaction.begin(with: viewport)
+                            lastFrameBoundaryHaptic = nil
                             draggingTrimClipID = clip.id
                             draggingTrimEdge = edge
                         }
@@ -1022,6 +1033,7 @@ struct TimelinePanel: View {
                         editViewportTransaction.updatePreview(viewport)
                         let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
                         let proposedFrame = edge == .leading ? clip.startFrame + delta : clip.endFrame + delta
+                        emitFrameBoundaryHaptic(proposedFrame, frameRate: frameRate)
                         let snapCandidate = snapCandidateFrame(proposedFrame, excluding: clip.id, frameRate: frameRate)
                         switch edge {
                         case .leading:
@@ -1068,6 +1080,7 @@ struct TimelinePanel: View {
                         draggingTrimEdge = nil
                         trimTranslation = 0
                         activeSnapFrame = nil
+                        lastFrameBoundaryHaptic = nil
                     }
             )
             .accessibilityLabel(edge == .leading ? "Trim clip start" : "Trim clip end")
@@ -1213,6 +1226,15 @@ struct TimelinePanel: View {
         }
         let wholeSeconds = max(Int(seconds.rounded()), 0)
         return String(format: "%02d:%02d", wholeSeconds / 60, wholeSeconds % 60)
+    }
+
+    private func emitFrameBoundaryHaptic(_ frame: Int, frameRate: Int) {
+        let fps = TimelineTimebase.normalizedFrameRate(frameRate)
+        guard frame >= 0, frame % fps == 0, frame != lastFrameBoundaryHaptic else { return }
+        lastFrameBoundaryHaptic = frame
+        let generator = UISelectionFeedbackGenerator()
+        generator.prepare()
+        generator.selectionChanged()
     }
 
     private func setActiveSnapFrame(_ frame: Int?) {
