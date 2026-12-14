@@ -149,8 +149,18 @@ struct ProjectSettingsPanel: View {
                     Spacer()
                     Text(durationLabel).font(.system(size: 12, weight: .semibold, design: .monospaced))
                 }
-                AstraRulerSlider(title: "Duration", value: $project.duration, range: 5...600, step: 1, suffix: "s", tickCount: 25)
-                Text("Duration expands automatically when the timeline contains content beyond this range.")
+                AstraRulerSlider(
+                    title: "Duration",
+                    value: Binding(
+                        get: { project.duration },
+                        set: { TimelineGraphEngine.setRootCompositionDuration(project: &project, seconds: $0) }
+                    ),
+                    range: 5...600,
+                    step: 1,
+                    suffix: "s",
+                    tickCount: 25
+                )
+                Text("This is the configured minimum duration. Timeline content can extend beyond it, but deleting or trimming content will not reduce your configured duration.")
                     .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
             }
             sectionTitle("BACKGROUND")
