@@ -499,11 +499,11 @@ final class ProjectStore: ObservableObject {
                 }
                 lastError = nil
             } catch {
-                lastError = "Layers removed, but unused media files could not be fully cleaned up: \\(error.localizedDescription)"
+                lastError = "Layers removed, but unused media files could not be fully cleaned up: \(error.localizedDescription)"
             }
             return updated
         } catch {
-            lastError = "Unable to remove timeline layers: \\(error.localizedDescription)"
+            lastError = "Unable to remove timeline layers: \(error.localizedDescription)"
             return project
         }
     }
