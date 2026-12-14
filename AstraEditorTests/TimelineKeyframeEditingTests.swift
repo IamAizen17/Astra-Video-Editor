@@ -351,4 +351,48 @@ final class TimelineKeyframeEditingTests: XCTestCase {
         XCTAssertEqual(layer.audioSettings?.volumeKeyframes?.first?.frame, 0)
         XCTAssertEqual(layer.timeRemapKeyframes?.first?.frame, 0)
     }
+
+    func testGraphEvaluationChoosesDeterministicWinnerForDuplicateFrames() {
+        var first = TimelineKeyframe(frame: 12, property: "opacity", values: [20])
+        first.id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        var second = TimelineKeyframe(frame: 12, property: "opacity", values: [80])
+        second.id = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+
+        let value = TimelineGraphEngine.evaluate(
+            keyframes: [second, first],
+            property: "opacity",
+            at: 12,
+            fallback: [0]
+        )
+
+        XCTAssertEqual(value, [20])
+    }
+
+    func testExactTrimBoundaryPreservesTemporalAndSpatialBezierMetadata() {
+        var boundary = TimelineKeyframe(
+            frame: 30,
+            property: "position",
+            values: [30, 60],
+            spatialInTangent: [-4, -8],
+            spatialOutTangent: [6, 12],
+            spatialBezierMode: .independent
+        )
+        boundary.setEase(dimension: 0, incomingSpeed: 2.5, incomingInfluence: 0.25)
+        boundary.setEase(dimension: 0, outgoingSpeed: 5.5, outgoingInfluence: 0.4)
+
+        let rebased = TimelineGraphEngine.rebasedKeyframes(
+            [TimelineKeyframe(frame: 0, property: "position", values: [0, 0]), boundary],
+            after: 30
+        )
+        let result = rebased.first { $0.frame == 0 }
+
+        XCTAssertEqual(result?.id, boundary.id)
+        XCTAssertEqual(result?.easeInSpeed, boundary.easeInSpeed)
+        XCTAssertEqual(result?.easeInInfluence, boundary.easeInInfluence)
+        XCTAssertEqual(result?.easeOutSpeed, boundary.easeOutSpeed)
+        XCTAssertEqual(result?.easeOutInfluence, boundary.easeOutInfluence)
+        XCTAssertEqual(result?.spatialInTangent, boundary.spatialInTangent)
+        XCTAssertEqual(result?.spatialOutTangent, boundary.spatialOutTangent)
+        XCTAssertEqual(result?.spatialBezierMode, boundary.spatialBezierMode)
+    }
 }
