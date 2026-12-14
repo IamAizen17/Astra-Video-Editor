@@ -87,13 +87,15 @@ enum TimelineAudioScheduler {
             ancestors: &visited,
             into: &result
         )
-        return result.sorted {
-            if $0.destinationStartFrame != $1.destinationStartFrame {
-                return $0.destinationStartFrame < $1.destinationStartFrame
+        return result.enumerated().sorted {
+            if $0.element.destinationStartFrame != $1.element.destinationStartFrame {
+                return $0.element.destinationStartFrame < $1.element.destinationStartFrame
             }
-            if $0.trackIndex != $1.trackIndex { return $0.trackIndex > $1.trackIndex }
-            return $0.id.uuidString < $1.id.uuidString
-        }
+            if $0.element.trackIndex != $1.element.trackIndex {
+                return $0.element.trackIndex > $1.element.trackIndex
+            }
+            return $0.offset < $1.offset
+        }.map(\\.element)
     }
 
     private static func containsLayer(
