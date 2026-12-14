@@ -157,6 +157,7 @@ struct EditorWorkspaceView: View {
     @State private var playbackClipID: UUID?
     @State private var playbackDriver = CompositionPlaybackDriver()
     @State private var currentTime: Double = 0
+    @State private var timelineViewport = TimelineViewportModel()
     @State private var selectedAssetHasAudio = false
     @State private var loopEnabled = false
     @State private var showGrid = false
@@ -1822,6 +1823,7 @@ struct EditorWorkspaceView: View {
                 shape: shape,
                 currentFrame: max(currentFrame - layer.startFrame, 0),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
+                visibleFrameRange: timelineViewport.localFrameRange(relativeTo: layer.startFrame, frameRate: activeComposition?.frameRate ?? project.frameRate),
                 onSeekFrame: { localFrame in
                     let fps = activeComposition?.frameRate ?? project.frameRate
                     seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
@@ -1990,6 +1992,7 @@ struct EditorWorkspaceView: View {
             cacheCoverageStore: timelineCacheCoverageStore,
             currentTime: $currentTime,
             playbackState: playbackDriver.state,
+            viewport: $timelineViewport,
             duration: timelineDuration,
             frameRate: activeComposition?.frameRate ?? project.frameRate,
             onSeek: { seekTimeline(to: $0) },

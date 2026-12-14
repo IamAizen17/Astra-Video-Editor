@@ -31,6 +31,7 @@ struct TimelineGraphEditorPanel: View {
     private let currentFrame: Int
     private let frameRate: Int
     private let initialKeyframes: [TimelineKeyframe]
+    private let sharedVisibleFrameRange: ClosedRange<Double>?
     @Environment(\.dismiss) private var dismiss
     @State private var keyframes: [TimelineKeyframe]
     @State private var selectedProperty: String
@@ -54,6 +55,7 @@ struct TimelineGraphEditorPanel: View {
         currentFrame: Int = 0,
         frameRate: Int = 30,
         initialProperty: String? = nil,
+        visibleFrameRange: ClosedRange<Double>? = nil,
         onSeekFrame: ((Int) -> Void)? = nil,
         onPreviewChange: @escaping ([TimelineKeyframe]) -> Void = { _ in },
         onClose: (() -> Void)? = nil,
@@ -70,6 +72,7 @@ struct TimelineGraphEditorPanel: View {
         let selectedTrackKeyframe = sortedKeyframes.first { $0.property == resolvedProperty }
         let firstID = selectedTrackKeyframe?.id
         self.initialKeyframes = sortedKeyframes
+        self.sharedVisibleFrameRange = visibleFrameRange
         _keyframes = State(initialValue: sortedKeyframes)
         _selectedProperty = State(initialValue: resolvedProperty)
         _graphMode = State(initialValue: isSpatialTimelineProperty(resolvedProperty) ? .speed : .value)
@@ -1712,6 +1715,7 @@ struct TimelineGraphEditorPanel: View {
 
     private var frameRange: ClosedRange<Double> {
         if graphMode == .curve { return 0...1 }
+        if let sharedVisibleFrameRange { return sharedVisibleFrameRange }
         let frames = propertyKeyframes.map { Double($0.frame) }
         let contentLower = max((frames.min() ?? 0) - 8, 0)
         let contentUpper = max((frames.max() ?? 1) + 8, contentLower + 16)

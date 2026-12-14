@@ -85,6 +85,14 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertGreaterThan(viewport.visibleTimeRange.upperBound, viewport.visibleTimeRange.lowerBound)
     }
 
+    func testSharedVisibleRangeMapsIntoLayerLocalGraphTime() {
+        var viewport = TimelineViewportModel(centerTime: 10)
+        viewport.fit(range: 8...12, duration: 30, laneWidth: 340)
+        let localRange = viewport.localFrameRange(relativeTo: 120, frameRate: 30)
+        XCTAssertEqual(localRange.lowerBound, 120)
+        XCTAssertEqual(localRange.upperBound, 240)
+    }
+
     func testVeryLongTimelineAndIntegerOverflowRemainBounded() {
         var viewport = TimelineViewportModel(centerTime: Double(Int.max), playheadFrame: Int.max)
         viewport.updateGeometry(laneWidth: 500, frameRate: 240, duration: Double(Int.max))

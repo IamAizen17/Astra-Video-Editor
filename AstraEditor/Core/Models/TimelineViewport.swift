@@ -127,6 +127,15 @@ struct TimelineViewportModel: Equatable {
         }
     }
 
+    func localFrameRange(relativeTo layerStartFrame: Int, frameRate: Int) -> ClosedRange<Double> {
+        let lower = TimelineTimebase.frame(for: visibleTimeRange.lowerBound, frameRate: frameRate)
+        let upper = TimelineTimebase.frame(for: visibleTimeRange.upperBound, frameRate: frameRate)
+        let safeStart = max(layerStartFrame, 0)
+        let localLower = max(lower - safeStart, 0)
+        let localUpper = max(upper - safeStart, localLower + 1)
+        return Double(localLower)...Double(localUpper)
+    }
+
     func frame(atX x: Double, frameRate: Int) -> Int {
         let time = offset + x / max(pointsPerSecond, 0.001)
         return TimelineTimebase.frame(for: time, frameRate: frameRate)

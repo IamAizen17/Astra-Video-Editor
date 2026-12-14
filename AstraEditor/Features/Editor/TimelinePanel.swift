@@ -88,7 +88,7 @@ struct TimelinePanel: View {
     var onTrimClip: (UUID, TimelineTrimEdge, Int) -> Void
     var onReorderLayer: (UUID, UUID) -> Void
 
-    @State private var viewport = TimelineViewportModel()
+    @Binding var viewport: TimelineViewportModel
     @State private var panLastTranslation: CGFloat = 0
     @State private var rulerStartTime: Double?
     @State private var draggingClipID: UUID?
