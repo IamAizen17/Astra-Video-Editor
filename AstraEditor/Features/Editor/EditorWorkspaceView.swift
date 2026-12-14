@@ -236,7 +236,7 @@ struct EditorWorkspaceView: View {
 
     private var layerLocked: Bool {
         guard let activeComposition, let selectedAssetID else { return false }
-        return TimelineFrameScheduler.lockedLayerIDs(in: activeComposition).contains(selectedAssetID)
+        return selectedTimelineLayer.map { TimelineFrameScheduler.lockedLayerIDs(in: activeComposition).contains($0.id) } ?? false
     }
 
     private var timelineMedia: [MediaAsset] {
@@ -283,6 +283,10 @@ struct EditorWorkspaceView: View {
     }
 
     private var selectedAsset: MediaAsset? { timelineMedia.first { $0.id == selectedAssetID } }
+    private var selectedTimelineLayer: TimelineLayer? {
+        guard let selectedAssetID, let activeComposition else { return nil }
+        return activeComposition.layers.first { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }
+    }
     private var selectedAssets: [MediaAsset] { timelineMedia.filter { selectedAssetIDs.contains($0.id) } }
     private var primarySelectedAssetID: UUID? {
         if let selectedAssetID, selectedAssetIDs.contains(selectedAssetID) { return selectedAssetID }
@@ -471,7 +475,7 @@ struct EditorWorkspaceView: View {
     private var selectedTimelineClips: [TimelineClip] {
         guard let selectedAssetID else { return [] }
         if let activeComposition,
-           let layer = activeComposition.layers.first(where: { $0.id == selectedAssetID }) {
+           let layer = selectedTimelineLayer {
             return layer.clips
         }
         return project.clips.filter { $0.mediaID == selectedAssetID }
@@ -520,7 +524,7 @@ struct EditorWorkspaceView: View {
         }
         
         .sheet(isPresented: $showingTimeRemapEditor) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+            if let layer = selectedTimelineLayer {
                 let orderedClips = layer.clips.sorted { $0.startFrame < $1.startFrame }
                 let firstClip = orderedClips.first
                 let lastClip = orderedClips.last
@@ -4094,7 +4098,7 @@ struct EditorWorkspaceView: View {
     private func applyLayerPreset(_ preset: TimelineLayerPreset) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
         layer.transform = preset.transform
         layer.border = preset.border
