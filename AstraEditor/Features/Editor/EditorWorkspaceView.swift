@@ -1022,7 +1022,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func setTimelineLayerVisible(_ id: UUID, _ isVisible: Bool) {
-        updateTimelineLayer(id) { $0.isVisible = isVisible } refreshAudio: true
+        updateTimelineLayer(id, mutation: { $0.isVisible = isVisible }, refreshAudio: true)
     }
 
     private func setSelectedLayerSolo(_ isSolo: Bool) {
@@ -1031,7 +1031,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func setTimelineLayerSolo(_ id: UUID, _ isSolo: Bool) {
-        updateTimelineLayer(id) { $0.isSolo = isSolo ? true : nil } refreshAudio: true
+        updateTimelineLayer(id, mutation: { $0.isSolo = isSolo ? true : nil }, refreshAudio: true)
     }
 
     private func setSelectedLayerLocked(_ isLocked: Bool) {
@@ -1044,11 +1044,11 @@ struct EditorWorkspaceView: View {
     }
 
     private func setTimelineAudioMuted(_ id: UUID, _ isMuted: Bool) {
-        updateTimelineLayer(id) {
+        updateTimelineLayer(id, mutation: {
             var settings = $0.audioSettings ?? TimelineAudioSettings()
             settings.isMuted = isMuted
             $0.audioSettings = settings
-        } refreshAudio: true
+        }, refreshAudio: true)
     }
 
     private func handleMediaChange(_ media: [MediaAsset]) {
