@@ -84,22 +84,22 @@ final class TimelineKeyframeEditingTests: XCTestCase {
 
     func testDisplayKeyframesIncludeEveryAnimatedStorageTrack() {
         let layer = makeAnimatedLayer()
-        let properties = Set(layer.displayKeyframes.map(\\.property))
+        let properties = Set(layer.displayKeyframes.map(\.property))
 
         XCTAssertTrue(properties.contains("position"))
         XCTAssertTrue(properties.contains("opacity"))
         XCTAssertTrue(properties.contains("timeRemap:timeRemap"))
         XCTAssertTrue(properties.contains("audio:audioVolume"))
-        XCTAssertTrue(properties.contains("textAnimator:\\(layer.textAnimators![0].id.uuidString):opacity"))
-        XCTAssertTrue(properties.contains("shapeOperator:\\(layer.shape!.operators![0].id.uuidString):trimStart"))
-        XCTAssertTrue(properties.contains("effect:\\(layer.effects![0].id.uuidString):brightnessContrast:brightness"))
-        XCTAssertTrue(properties.contains("effect:\\(layer.packageEffects![0].id.uuidString):com.test.glow:amount"))
+        XCTAssertTrue(properties.contains("textAnimator:\(layer.textAnimators![0].id.uuidString):opacity"))
+        XCTAssertTrue(properties.contains("shapeOperator:\(layer.shape!.operators![0].id.uuidString):trimStart"))
+        XCTAssertTrue(properties.contains("effect:\(layer.effects![0].id.uuidString):brightnessContrast:brightness"))
+        XCTAssertTrue(properties.contains("effect:\(layer.packageEffects![0].id.uuidString):com.test.glow:amount"))
     }
 
     func testDisplayKeyframeEditsRouteBackToOriginalAnimationStorage() {
         var layer = makeAnimatedLayer()
         let display = layer.displayKeyframes
-        let moved = TimelineKeyframeEditing.moving(display, ids: Set(display.map(\\.id)), by: 3)
+        let moved = TimelineKeyframeEditing.moving(display, ids: Set(display.map(\.id)), by: 3)
 
         layer.applyDisplayKeyframes(moved)
 
@@ -154,10 +154,10 @@ final class TimelineKeyframeEditingTests: XCTestCase {
         XCTAssertNotNil(splitLayerID)
         let splitLayer = composition.layers.first { $0.id == splitLayerID }
         XCTAssertEqual(splitLayer?.startFrame, 30)
-        XCTAssertEqual(splitLayer?.displayKeyframes.map(\\.frame).min(), 0)
-        XCTAssertEqual(splitLayer?.displayKeyframes.map(\\.frame).max(), 30)
-        let originalIDs = Set(composition.layers.first { $0.id == layer.id }?.displayKeyframes.map(\\.id) ?? [])
-        let splitIDs = Set(splitLayer?.displayKeyframes.map(\\.id) ?? [])
+        XCTAssertEqual(splitLayer?.displayKeyframes.map(\.frame).min(), 0)
+        XCTAssertEqual(splitLayer?.displayKeyframes.map(\.frame).max(), 30)
+        let originalIDs = Set(composition.layers.first { $0.id == layer.id }?.displayKeyframes.map(\.id) ?? [])
+        let splitIDs = Set(splitLayer?.displayKeyframes.map(\.id) ?? [])
         XCTAssertTrue(originalIDs.isDisjoint(with: splitIDs))
     }
 
@@ -174,17 +174,17 @@ final class TimelineKeyframeEditingTests: XCTestCase {
             if $0.property != $1.property { return $0.property < $1.property }
             return $0.frame < $1.frame
         }
-        XCTAssertEqual(before.map(\\.frame), after.map(\\.frame))
-        XCTAssertEqual(before.map(\\.property), after.map(\\.property))
-        XCTAssertEqual(before.map(\\.values), after.map(\\.values))
-        XCTAssertTrue(Set(before.map(\\.id)).isDisjoint(with: Set(after.map(\\.id))))
+        XCTAssertEqual(before.map(\.frame), after.map(\.frame))
+        XCTAssertEqual(before.map(\.property), after.map(\.property))
+        XCTAssertEqual(before.map(\.values), after.map(\.values))
+        XCTAssertTrue(Set(before.map(\.id)).isDisjoint(with: Set(after.map(\.id))))
     }
 
     func testGroupingAndPrecomposingKeepLayerLocalKeyframeTimes() {
         let first = makeAnimatedLayer(startFrame: 12)
         let second = makeAnimatedLayer(startFrame: 24)
         let originalFrames = Dictionary(uniqueKeysWithValues: [first, second].map {
-            ($0.id, $0.displayKeyframes.map(\\.frame))
+            ($0.id, $0.displayKeyframes.map(\.frame))
         })
         let compositionID = UUID()
         let composition = TimelineComposition(
@@ -217,7 +217,7 @@ final class TimelineKeyframeEditingTests: XCTestCase {
         )
         XCTAssertNotNil(groupID)
         for layer in project.compositions.first(where: { $0.id == compositionID })?.layers ?? [] where layer.id == first.id || layer.id == second.id {
-            XCTAssertEqual(layer.displayKeyframes.map(\\.frame), originalFrames[layer.id])
+            XCTAssertEqual(layer.displayKeyframes.map(\.frame), originalFrames[layer.id])
             XCTAssertEqual(layer.parentLayerID, groupID)
         }
 
@@ -229,7 +229,7 @@ final class TimelineKeyframeEditingTests: XCTestCase {
         )
         XCTAssertNotNil(nested)
         for layer in nested?.layers ?? [] {
-            XCTAssertEqual(layer.displayKeyframes.map(\\.frame), originalFrames[layer.id])
+            XCTAssertEqual(layer.displayKeyframes.map(\.frame), originalFrames[layer.id])
         }
     }
 
