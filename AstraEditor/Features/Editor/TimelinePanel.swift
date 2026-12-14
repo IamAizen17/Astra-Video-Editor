@@ -1156,8 +1156,12 @@ struct TimelinePanel: View {
                             selectTimelineKeyframe(keyframe, layerID: asset.id)
                         }
                         Button(isKeyframeMultiSelectEnabled ? "Toggle Keyframe Selection" : "Enable Multi-Select") {
-                            isKeyframeMultiSelectEnabled = true
-                            selectTimelineKeyframe(keyframe, layerID: asset.id, forceAdd: true)
+                            if isKeyframeMultiSelectEnabled {
+                                selectTimelineKeyframe(keyframe, layerID: asset.id)
+                            } else {
+                                isKeyframeMultiSelectEnabled = true
+                                selectTimelineKeyframe(keyframe, layerID: asset.id, forceAdd: true)
+                            }
                         }
                         Divider()
                         Button("Copy Selected Keyframes") {
