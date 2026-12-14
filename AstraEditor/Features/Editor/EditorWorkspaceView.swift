@@ -3048,6 +3048,9 @@ struct EditorWorkspaceView: View {
             case .trailing:
                 layer.durationFrames = max(frame - layer.startFrame, 1)
             }
+            if layer.precompositionID != nil {
+                layer.followsPrecompositionDuration = false
+            }
             project.compositions[compositionIndex].layers[layerIndex] = layer
         } else if let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: { $0.id == id }) {
             let clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
