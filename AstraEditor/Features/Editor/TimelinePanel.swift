@@ -88,9 +88,8 @@ struct TimelinePanel: View {
     var onTrimClip: (UUID, TimelineTrimEdge, Int) -> Void
     var onReorderLayer: (UUID, UUID) -> Void
 
-    @State private var panStartViewportTime: Double?
-    @State private var viewportCenterTime: Double?
-    @State private var followsPlayhead = true
+    @State private var viewport = TimelineViewportModel()
+    @State private var panLastTranslation: CGFloat = 0
     @State private var rulerStartTime: Double?
     @State private var draggingClipID: UUID?
     @State private var clipDragStartFrame: Int?
@@ -104,14 +103,14 @@ struct TimelinePanel: View {
     @State private var rangeSelectionAnchorIndex: Int?
     @State private var rangeSelectionBaseIDs: Set<UUID> = []
     @State private var collapsedLayerIDs: Set<UUID> = []
-    @State private var zoomStartScale: CGFloat?
-    @State private var zoomScale: CGFloat = 1
+    @State private var showingTimecodePrompt = false
+    @State private var timecodeInput = "00:00:00:00"
 
     private let labelWidth: CGFloat = 72
     private let reorderControlWidth: CGFloat = 24
     private let rowHeight: CGFloat = 38
     private let basePointsPerSecond: CGFloat = 34.0
-    private var pointsPerSecond: CGFloat { basePointsPerSecond * zoomScale }
+    private var pointsPerSecond: CGFloat { basePointsPerSecond * CGFloat(viewport.zoomScale) }
     private var playheadTime: Double {
         playbackState.isPlaying
             ? TimelineTimebase.seconds(for: playbackState.frame, frameRate: frameRate)
@@ -190,7 +189,7 @@ struct TimelinePanel: View {
             let layout = TimelineCoordinateSpace(
                 laneWidth: laneWidth,
                 pointsPerSecond: pointsPerSecond,
-                viewportCenterTime: viewportCenterTime ?? playheadTime
+                viewportCenterTime: viewport.centerTime
             )
             let safeDuration = max(duration.isFinite ? duration : 60, 1)
             let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
@@ -234,15 +233,12 @@ struct TimelinePanel: View {
                                 guard draggingClipID == nil,
                                       draggingTrimClipID == nil,
                                       abs(value.translation.width) > abs(value.translation.height) else { return }
-                                if panStartViewportTime == nil {
-                                    panStartViewportTime = layout.viewportCenterTime
-                                }
-                                followsPlayhead = false
-                                let delta = value.translation.width / max(layout.pointsPerSecond, 0.001)
-                                viewportCenterTime = max((panStartViewportTime ?? layout.viewportCenterTime) - Double(delta), 0)
+                                let delta = value.translation.width - panLastTranslation
+                                viewport.pan(horizontalPoints: Double(delta))
+                                panLastTranslation = value.translation.width
                             }
                             .onEnded { _ in
-                                panStartViewportTime = nil
+                                panLastTranslation = 0
                             }
                     )
                 }
@@ -266,32 +262,92 @@ struct TimelinePanel: View {
                         .accessibilityHidden(true)
                 }
             }
+            .onAppear {
+                viewport.seek(to: TimelineTimebase.frame(for: playheadTime, frameRate: frameRate))
+                viewport.updateGeometry(laneWidth: Double(laneWidth), frameRate: frameRate, duration: duration)
+                viewport.setFollowMode(.centered, frameRate: frameRate)
+            }
+            .onChange(of: geometry.size.width) { _ in
+                viewport.updateGeometry(laneWidth: Double(laneWidth), frameRate: frameRate, duration: duration)
+            }
+            .onChange(of: playbackState.frame) { frame in
+                viewport.updatePlayback(frame: frame, frameRate: frameRate)
+            }
+            .onChange(of: currentTime) { time in
+                viewport.seek(to: TimelineTimebase.frame(for: time, frameRate: frameRate))
+            }
         }
-        .simultaneousGesture(
-            MagnificationGesture()
-                .onChanged { magnification in
-                    if zoomStartScale == nil { zoomStartScale = zoomScale }
-                    let start = zoomStartScale ?? zoomScale
-                    zoomScale = min(max(start * max(CGFloat(magnification), 0.01), 0.25), 8)
-                }
-                .onEnded { _ in zoomStartScale = nil }
-        )
+        .modifier(TimelinePinchZoomModifier(viewport: $viewport))
         .background(AstraTheme.background)
+        .alert("Go to Timecode", isPresented: $showingTimecodePrompt) {
+            TextField("HH:MM:SS:FF", text: $timecodeInput)
+            Button("Go") {
+                if let frame = TimelineViewportModel.frame(fromTimecode: timecodeInput, frameRate: frameRate) {
+                    viewport.seek(to: frame)
+                    onSeek(TimelineTimebase.seconds(for: frame, frameRate: frameRate))
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Enter hours, minutes, seconds and frames.")
+        }
     }
 
     private func ruler(layout: TimelineCoordinateSpace, duration: Double) -> some View {
         HStack(spacing: 0) {
             Button {
-                followsPlayhead = true
-                viewportCenterTime = nil
+                viewport.setFollowMode(.centered, frameRate: frameRate)
             } label: {
                 Image(systemName: "scope")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(followsPlayhead ? AstraTheme.accent : AstraTheme.secondaryText)
+                    .foregroundStyle(viewport.followMode == .off ? AstraTheme.secondaryText : AstraTheme.accent)
                     .frame(width: labelWidth, alignment: .center)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Center timeline on playhead")
+            .contextMenu {
+                Button("Fit Composition") {
+                    viewport.fitComposition(duration: duration, laneWidth: Double(layout.laneWidth))
+                }
+                Button("Fit Selection") {
+                    let selectedIDs = selectedAssetIDs.isEmpty
+                        ? Set(selectedAssetID.map { [$0] } ?? [])
+                        : selectedAssetIDs
+                    let selectedClips = clips.filter { selectedIDs.contains($0.mediaID) }
+                    if let first = selectedClips.map(\.startFrame).min(),
+                       let last = selectedClips.map(\.endFrame).max() {
+                        let range = TimelineTimebase.seconds(for: first, frameRate: frameRate)
+                            ...TimelineTimebase.seconds(for: last, frameRate: frameRate)
+                        viewport.fit(range: range, duration: duration, laneWidth: Double(layout.laneWidth))
+                    }
+                }
+                Button("Previous Frame") {
+                    viewport.stepFrames(-1)
+                    onSeek(TimelineTimebase.seconds(for: viewport.playheadFrame, frameRate: frameRate))
+                }
+                Button("Next Frame") {
+                    viewport.stepFrames(1)
+                    onSeek(TimelineTimebase.seconds(for: viewport.playheadFrame, frameRate: frameRate))
+                }
+                Button("Previous Second") {
+                    viewport.stepSeconds(-1, frameRate: frameRate)
+                    onSeek(TimelineTimebase.seconds(for: viewport.playheadFrame, frameRate: frameRate))
+                }
+                Button("Next Second") {
+                    viewport.stepSeconds(1, frameRate: frameRate)
+                    onSeek(TimelineTimebase.seconds(for: viewport.playheadFrame, frameRate: frameRate))
+                }
+                Button("Go to Timecode…") { showingTimecodePrompt = true }
+                Button("Follow Playhead (Center)") {
+                    viewport.setFollowMode(.centered, frameRate: frameRate)
+                }
+                Button("Follow Playhead (Edge)") {
+                    viewport.setFollowMode(.edge, frameRate: frameRate)
+                }
+                Button("Stop Following") {
+                    viewport.setFollowMode(.off, frameRate: frameRate)
+                }
+            }
 
             let tickInterval = rulerTickInterval(for: layout.pointsPerSecond)
             let visibleHalfSpan = Double(layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
@@ -664,6 +720,8 @@ struct TimelinePanel: View {
                                     clipDragStartFrame = clip.startFrame
                                 }
                                 let origin = clipDragStartFrame ?? clip.startFrame
+                                let dragX = layout.x(forFrame: clip.startFrame, frameRate: fps) + value.location.x
+                                viewport.autoScroll(pointerX: Double(dragX))
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
                                 activeSnapFrame = snapCandidateFrame(max(origin + delta, 0), excluding: clip.id, frameRate: fps)
                                 clipDragTranslation = value.translation.width
@@ -773,6 +831,10 @@ struct TimelinePanel: View {
                             draggingTrimClipID = clip.id
                             draggingTrimEdge = edge
                         }
+                        let edgeOriginX = edge == .leading
+                            ? layout.x(forFrame: clip.startFrame, frameRate: frameRate)
+                            : layout.x(forFrame: clip.endFrame, frameRate: frameRate)
+                        viewport.autoScroll(pointerX: Double(edgeOriginX + value.location.x))
                         let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
                         let proposedFrame = edge == .leading ? clip.startFrame + delta : clip.endFrame + delta
                         let snapCandidate = snapCandidateFrame(proposedFrame, excluding: clip.id, frameRate: frameRate)
@@ -992,5 +1054,37 @@ private struct AudioWaveformShape: Shape {
             path.addLine(to: CGPoint(x: x, y: rect.midY + amplitude))
         }
         return path
+    }
+}
+
+
+private struct TimelinePinchZoomModifier: ViewModifier {
+    @Binding var viewport: TimelineViewportModel
+    @State private var lastMagnification: CGFloat?
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.simultaneousGesture(
+                MagnifyGesture()
+                    .onChanged { value in
+                        let previous = lastMagnification ?? 1
+                        let magnification = max(value.magnification, 0.01)
+                        let anchorX = Double(value.startAnchor.x) * viewport.laneWidth
+                        viewport.zoom(by: Double(magnification / max(previous, 0.01)), anchorX: anchorX)
+                        lastMagnification = magnification
+                    }
+                    .onEnded { _ in lastMagnification = nil }
+            )
+        } else {
+            content.simultaneousGesture(
+                MagnificationGesture()
+                    .onChanged { value in
+                        let previous = lastMagnification ?? 1
+                        viewport.zoom(by: Double(max(value, 0.01) / max(previous, 0.01)), anchorX: viewport.laneWidth / 2)
+                        lastMagnification = value
+                    }
+                    .onEnded { _ in lastMagnification = nil }
+            )
+        }
     }
 }

@@ -1372,3 +1372,10 @@ The prior incremental timeline UI is now a foundation only. Rebuild around a sin
 - [ ] Verify grouping/ungrouping with audio automation and non-identity group transforms.
 - [ ] Run full iOS Simulator build and test suite on `rebranding`.
 
+
+
+## Timeline viewport implementation (2026-12-14)
+
+- [ ] Complete shared viewport integration across ruler, clip lanes, keyframe lanes, cache strip and Graph Editor; the new viewport model and timeline panel wiring are an in-progress foundation, not a completed P1 phase.
+- [ ] Verify anchor-preserving pinch zoom, follow modes, programmatic seek, frame/timecode navigation, fit-composition/selection, edge auto-scroll and responsive geometry with Simulator tests and interaction coverage.
+- [ ] Run the full iOS Simulator build/test workflow and resolve all failures before checking off P1 acceptance items.
