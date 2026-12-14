@@ -157,7 +157,8 @@ struct TimelinePanel: View {
     @GestureState private var isRangeSelectionGestureActive = false
 
     private let labelWidth: CGFloat = 148
-    private let trackNameWidth: CGFloat = 76
+    private let trackNameWidth: CGFloat = 62
+    private let hierarchyControlWidth: CGFloat = 14
     private let trackControlWidth: CGFloat = 72
     private let reorderControlWidth: CGFloat = 40
     private let rowHeight: CGFloat = 38
@@ -408,6 +409,7 @@ struct TimelinePanel: View {
             .onChange(of: isTrackReorderGestureActive) { active in
                 guard !active, draggingLayerID != nil else { return }
                 draggingLayerID = nil
+                reorderTargetLayerID = nil
                 layerDragTranslation = 0
                 _ = gestureArbiter.cancel(.trackReorder)
             }
@@ -786,11 +788,6 @@ struct TimelinePanel: View {
                     Image(systemName: icon(for: asset.kind))
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(selected ? tint : AstraTheme.secondaryText)
-                    if hasChildren(asset.id) {
-                        Image(systemName: collapsedLayerIDs.contains(asset.id) ? "chevron.right" : "chevron.down")
-                            .font(.system(size: 6, weight: .bold))
-                            .foregroundStyle(AstraTheme.subtleText)
-                    }
                     Text(asset.originalName)
                         .font(.system(size: 7, weight: .medium))
                         .foregroundStyle(selected ? AstraTheme.primaryText : AstraTheme.secondaryText)
@@ -814,9 +811,6 @@ struct TimelinePanel: View {
                 }
             }
             .buttonStyle(.plain)
-            .onTapGesture(count: 2) {
-                if hasChildren(asset.id) { toggleCollapsedLayer(asset.id) }
-            }
             .contextMenu {
                 Button { selectLayer(asset.id) } label: { Label(selected ? "Deselect Layer" : "Select Layer", systemImage: "cursorarrow") }
                 Button {
@@ -872,6 +866,21 @@ struct TimelinePanel: View {
             .accessibilityHint("Swipe vertically in the layer column to select a range")
             .accessibilityAction(named: Text("Select Layer")) {
                 selectLayer(asset.id)
+            }
+
+            if hasChildren(asset.id) {
+                Button { toggleCollapsedLayer(asset.id) } label: {
+                    Image(systemName: collapsedLayerIDs.contains(asset.id) ? "chevron.right" : "chevron.down")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(AstraTheme.secondaryText)
+                        .frame(width: hierarchyControlWidth, height: rowHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(collapsedLayerIDs.contains(asset.id) ? "Expand child layers" : "Collapse child layers")
+            } else {
+                Color.clear.frame(width: hierarchyControlWidth, height: rowHeight)
+                    .accessibilityHidden(true)
             }
 
             trackControls(for: asset)
@@ -959,7 +968,7 @@ struct TimelinePanel: View {
                                 endFraction: endFraction,
                                 reversed: clip.reversesPlayback
                             )
-                            .stroke(tint.opacity(selected ? 0.95 : 0.72), lineWidth: 0.8)
+                            .stroke(tint.opacity(clipSelected ? 0.95 : 0.72), lineWidth: 0.8)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                         }
@@ -979,7 +988,7 @@ struct TimelinePanel: View {
                                 .lineLimit(1)
                             Spacer(minLength: 4)
                         }
-                        .foregroundStyle(selected ? tint : AstraTheme.primaryText)
+                        .foregroundStyle(clipSelected ? tint : AstraTheme.primaryText)
                         .padding(.horizontal, 6)
                     }
                     .frame(width: visibleWidth, height: 32)
@@ -1175,7 +1184,7 @@ struct TimelinePanel: View {
                         let edgeOriginX = edge == .leading
                             ? layout.x(forFrame: clip.startFrame, frameRate: frameRate)
                             : layout.x(forFrame: clip.endFrame, frameRate: frameRate)
-                        viewport.autoScroll(pointerX: Double(edgeOriginX + value.location.x))
+                        viewport.autoScroll(pointerX: Double(edgeOriginX + value.startLocation.x + value.translation.width))
                         editViewportTransaction.updatePreview(viewport)
                         let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
                         let proposedFrame = edge == .leading
