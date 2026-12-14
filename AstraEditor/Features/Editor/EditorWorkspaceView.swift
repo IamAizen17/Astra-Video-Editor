@@ -474,8 +474,7 @@ struct EditorWorkspaceView: View {
 
     private var selectedTimelineClips: [TimelineClip] {
         guard let selectedAssetID else { return [] }
-        if let activeComposition,
-           let layer = selectedTimelineLayer {
+        if let layer = selectedTimelineLayer {
             return layer.clips
         }
         return project.clips.filter { $0.mediaID == selectedAssetID }
@@ -1437,8 +1436,7 @@ struct EditorWorkspaceView: View {
     private var effectsSheet: some View {
         GeometryReader { geometry in
             ZStack {
-                if let selectedAssetID,
-                   let layer = selectedTimelineLayer {
+                if let layer = selectedTimelineLayer {
                     EffectsPanel(
                         effects: layer.effects ?? [],
                         packageEffects: layer.packageEffects ?? [],
@@ -1697,7 +1695,12 @@ struct EditorWorkspaceView: View {
                 Divider()
                 Button { replaceSelectedMedia() } label: { Label("Replace Media", systemImage: "arrow.triangle.2.circlepath") }
                 Button { showMediaInformation() } label: { Label("Media Information", systemImage: "info.circle") }
-                Button { extractAudioFromSelectedVideo() } label: { Label("Extract Audio", systemImage: "waveform.badge.plus") }.disabled(selectedAsset?.kind != .video)
+                Button {
+                    if let selectedAsset { extractAudioFromSelectedVideo(selectedAsset) }
+                } label: {
+                    Label("Extract Audio", systemImage: "waveform.badge.plus")
+                }
+                .disabled(selectedAsset?.kind != .video)
                 Button { pullSelectedClipsToPlayhead(preserveSpacing: false) } label: { Label("Pull Layer to Playhead", systemImage: "arrow.down.to.line") }
                 Divider()
             } label: {
