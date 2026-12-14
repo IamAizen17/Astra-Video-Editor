@@ -152,7 +152,15 @@ struct EditorProject: Codable, Identifiable, Equatable {
         let resolvedRootID = rootCompositionID ?? compositions.first?.id ?? UUID()
         self.rootCompositionID = resolvedRootID
         if compositions.isEmpty {
-            self.compositions = [TimelineComposition(id: resolvedRootID, name: name, width: width, height: height, frameRate: frameRate, durationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate))]
+            self.compositions = [TimelineComposition(
+                id: resolvedRootID,
+                name: name,
+                width: width,
+                height: height,
+                frameRate: frameRate,
+                durationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate),
+                userDurationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate)
+            )]
         } else {
             self.compositions = compositions
         }
