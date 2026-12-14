@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum TimelineTrimEdge: Equatable {
     case leading
@@ -1087,15 +1088,118 @@ private struct TimelinePinchZoomModifier: ViewModifier {
                     .onEnded { _ in lastMagnification = nil }
             )
         } else {
-            content.simultaneousGesture(
-                MagnificationGesture()
-                    .onChanged { value in
-                        let previous = lastMagnification ?? 1
-                        viewport.zoom(by: Double(max(value, 0.01) / max(previous, 0.01)), anchorX: viewport.laneWidth / 2)
-                        lastMagnification = value
-                    }
-                    .onEnded { _ in lastMagnification = nil }
-            )
+            content.background {
+                TimelinePinchZoomRecognizer(
+                    viewport: $viewport,
+                    leadingInset: leadingInset
+                )
+                .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
+    @Binding var viewport: TimelineViewportModel
+    let leadingInset: Double
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(viewport: $viewport, leadingInset: leadingInset)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        context.coordinator.surfaceView = view
+        DispatchQueue.main.async {
+            context.coordinator.attachRecognizer()
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.viewport = $viewport
+        context.coordinator.leadingInset = leadingInset
+        context.coordinator.surfaceView = uiView
+        context.coordinator.attachRecognizer()
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.detachRecognizer()
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var viewport: Binding<TimelineViewportModel>
+        var leadingInset: Double
+        weak var surfaceView: UIView?
+        weak var recognizerHost: UIView?
+        private var pinchRecognizer: UIPinchGestureRecognizer?
+        private var previousScale: CGFloat = 1
+
+        init(viewport: Binding<TimelineViewportModel>, leadingInset: Double) {
+            self.viewport = viewport
+            self.leadingInset = leadingInset
+        }
+
+        func attachRecognizer() {
+            guard let surfaceView, let host = surfaceView.superview else { return }
+            guard recognizerHost !== host else { return }
+            detachRecognizer()
+
+            let recognizer = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+            recognizer.delegate = self
+            recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesBegan = false
+            recognizer.delaysTouchesEnded = false
+            host.addGestureRecognizer(recognizer)
+            pinchRecognizer = recognizer
+            recognizerHost = host
+        }
+
+        func detachRecognizer() {
+            if let pinchRecognizer {
+                recognizerHost?.removeGestureRecognizer(pinchRecognizer)
+            }
+            pinchRecognizer = nil
+            recognizerHost = nil
+            previousScale = 1
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldReceive touch: UITouch
+        ) -> Bool {
+            guard let surfaceView else { return false }
+            let point = touch.location(in: surfaceView)
+            return surfaceView.bounds.contains(point)
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+
+        @objc private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
+            switch recognizer.state {
+            case .began:
+                previousScale = 1
+            case .changed:
+                let currentScale = max(recognizer.scale, 0.01)
+                let factor = currentScale / max(previousScale, 0.01)
+                previousScale = currentScale
+                guard factor.isFinite, factor > 0,
+                      let surfaceView else { return }
+                let location = recognizer.location(in: surfaceView)
+                let anchorX = Double(location.x) - leadingInset
+                viewport.wrappedValue.zoom(by: Double(factor), anchorX: anchorX)
+            case .ended, .cancelled, .failed:
+                previousScale = 1
+            default:
+                break
+            }
         }
     }
 }
