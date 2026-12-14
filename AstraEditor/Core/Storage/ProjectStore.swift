@@ -191,10 +191,18 @@ final class ProjectStore: ObservableObject {
         }
 
         let compositionMap = Dictionary(uniqueKeysWithValues: source.compositions.map { ($0.id, UUID()) })
-        let layerMap = Dictionary(uniqueKeysWithValues: source.compositions.flatMap(\.layers).map { ($0.id, UUID()) })
+        var layerMapsByComposition: [UUID: [UUID: UUID]] = [:]
+        for original in source.compositions {
+            var layerMap: [UUID: UUID] = [:]
+            for layer in original.layers {
+                layerMap[layer.id] = UUID()
+            }
+            layerMapsByComposition[original.id] = layerMap
+        }
         var importedCompositions: [TimelineComposition] = []
 
         for original in source.compositions {
+            let layerMap = layerMapsByComposition[original.id] ?? [:]
             var composition = original
             composition.id = compositionMap[original.id] ?? UUID()
             composition.name = "\(source.name) · \(original.name)"
