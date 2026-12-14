@@ -158,6 +158,7 @@ struct TimelinePanel: View {
     @State private var rangeSelectionBaseIDs: Set<UUID> = []
     @State private var collapsedLayerIDs: Set<UUID> = []
     @State private var isKeyframeMultiSelectEnabled = false
+    @State private var selectedKeyframeLayerID: UUID?
     @State private var draggingKeyframeID: UUID?
     @State private var keyframeDragLayerID: UUID?
     @State private var keyframeDragBaseline: [TimelineKeyframe] = []
@@ -1362,9 +1363,10 @@ struct TimelinePanel: View {
     }
 
     private func selectTimelineKeyframe(_ keyframe: TimelineKeyframe, layerID: UUID) {
-        if selectedKeyframeProperty != keyframe.property {
+        if selectedKeyframeProperty != keyframe.property || selectedKeyframeLayerID != layerID {
             selectedKeyframeIDs.removeAll()
         }
+        selectedKeyframeLayerID = layerID
         selectedKeyframeProperty = keyframe.property
         if isKeyframeMultiSelectEnabled {
             if selectedKeyframeIDs.contains(keyframe.id) {
@@ -1391,9 +1393,17 @@ struct TimelinePanel: View {
         guard !lockedAssetIDs.contains(layerID) else { return }
         if draggingKeyframeID != keyframe.id || keyframeDragLayerID != layerID {
             guard gestureArbiter.begin(.keyframeMove) else { return }
-            if selectedKeyframeProperty != keyframe.property || !selectedKeyframeIDs.contains(keyframe.id) {
+            if selectedKeyframeProperty != keyframe.property || selectedKeyframeLayerID != layerID {
+                selectedKeyframeIDs.removeAll()
                 selectedKeyframeProperty = keyframe.property
-                selectedKeyframeIDs = [keyframe.id]
+                selectedKeyframeLayerID = layerID
+            }
+            if !selectedKeyframeIDs.contains(keyframe.id) {
+                if isKeyframeMultiSelectEnabled {
+                    selectedKeyframeIDs.insert(keyframe.id)
+                } else {
+                    selectedKeyframeIDs = [keyframe.id]
+                }
             }
             keyframeDragLayerID = layerID
             keyframeDragBaseline = rowKeyframes
