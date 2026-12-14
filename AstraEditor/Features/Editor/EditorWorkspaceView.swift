@@ -2016,7 +2016,7 @@ struct EditorWorkspaceView: View {
     }
 
     private var timelinePanel: some View {
-        return TimelinePanel(
+        return AnyView(TimelinePanel(
             media: timelineMedia,
             clips: timelineClips,
             selectedAssetID: $selectedAssetID,
@@ -2061,7 +2061,7 @@ struct EditorWorkspaceView: View {
             onTrimClip: trimTimelineClip,
             onReorderLayer: reorderTimelineLayer,
             onEditLayerKeyframes: updateTimelineLayerKeyframes
-        )
+        ))
     }
 
     private var activeCompositionPreviewJitterScenario: String {
