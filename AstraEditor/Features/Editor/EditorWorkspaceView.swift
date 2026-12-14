@@ -2386,16 +2386,10 @@ struct EditorWorkspaceView: View {
     }
 
     private func deleteSelectedLayers() {
-        for asset in selectedAssets {
-            if ![.video, .image, .audio, .unknown].contains(asset.kind) {
-                removeGraphLayer(asset.id)
-            } else {
-                removeGraphLayer(asset.id)
-                if let source = project.media.first(where: { $0.id == asset.id }) {
-                    project = store.removeMedia(source, from: project)
-                }
-            }
-        }
+        guard !selectedAssetIDs.isEmpty else { return }
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        TimelineGraphEngine.removeTimelineLayers(selectedAssetIDs, from: &project, compositionID: compositionID)
+        store.save(project)
         clearLayerSelection()
     }
 
@@ -3273,22 +3267,12 @@ struct EditorWorkspaceView: View {
     }
 
     private func removeGraphLayer(_ id: UUID) {
-        let activeID = activeCompositionID ?? project.rootCompositionID
-        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == activeID }),
-              let layer = project.compositions[rootIndex].layers.first(where: { $0.id == id }) else { return }
-        project.compositions[rootIndex].layers.removeAll { $0.id == id }
-        if layer.source == .media, let mediaID = layer.sourceMediaID {
-            project.clips.removeAll { $0.mediaID == mediaID }
-        }
-        if let compositionID = layer.precompositionID {
-            let stillReferenced = project.compositions.contains { composition in
-                composition.layers.contains { $0.precompositionID == compositionID }
-            }
-            if !stillReferenced { project.compositions.removeAll { $0.id == compositionID } }
-        }
-        persistTimelineEdit(in: activeID)
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        TimelineGraphEngine.removeTimelineLayers([id], from: &project, compositionID: compositionID)
+        store.save(project)
         refreshCompositionPreview(idle: false)
     }
+
 
     private func refreshCompositionPreview(idle: Bool = true) {
         os_signpost(
