@@ -273,12 +273,15 @@ struct TimelinePanel: View {
                                         && laneStartX <= Double(max(startX, endX) + 14)
                                 }
                                 if abs(value.translation.width) <= abs(value.translation.height) {
-                                    if value.startLocation.x >= labelWidth, !beganOnClip {
+                                    if value.startLocation.x >= labelWidth,
+                                       value.startLocation.x <= geometry.size.width - reorderControlWidth {
                                         _ = gestureArbiter.begin(.verticalScroll)
                                     }
                                     return
                                 }
-                                guard !beganOnClip,
+                                guard value.startLocation.x >= labelWidth,
+                                      value.startLocation.x <= geometry.size.width - reorderControlWidth,
+                                      !beganOnClip,
                                       draggingClipID == nil,
                                       draggingTrimClipID == nil else { return }
                                 if gestureArbiter.owner == nil {
