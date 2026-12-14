@@ -460,27 +460,50 @@ final class ProjectStore: ObservableObject {
     }
 
     func removeMedia(_ asset: MediaAsset, from project: EditorProject) -> EditorProject {
+        removeTimelineLayers(
+            [],
+            from: project,
+            compositionID: project.rootCompositionID,
+            mediaIDsToRemove: [asset.id]
+        )
+    }
+
+    func removeTimelineLayers(
+        _ layerIDs: Set<UUID>,
+        from project: EditorProject,
+        compositionID: UUID,
+        mediaIDsToRemove: Set<UUID> = []
+    ) -> EditorProject {
         var updated = project
-        TimelineGraphEngine.removeMediaAsset(asset.id, from: &updated)
+        let selectedMediaIDs = Set(
+            updated.compositions.first(where: { $0.id == compositionID })?.layers
+                .filter { layerIDs.contains($0.id) && $0.source == .media }
+                .compactMap(\\.sourceMediaID) ?? []
+        )
+        let removedMediaIDs = mediaIDsToRemove.union(selectedMediaIDs)
+        let removedAssets = updated.media.filter { removedMediaIDs.contains($0.id) }
+        TimelineGraphEngine.removeTimelineLayers(
+            layerIDs,
+            from: &updated,
+            compositionID: compositionID,
+            mediaIDsToRemove: removedMediaIDs
+        )
         updated.modifiedAt = Date()
         do {
             try repository.save(updated)
-            if let index = projects.firstIndex(where: { $0.id == updated.id }) {
-                projects[index] = updated
-                projects.sort { $0.modifiedAt > $1.modifiedAt }
-            }
+            updateSavedProject(updated)
             do {
-                if !asset.relativePath.isEmpty,
-                   !updated.media.contains(where: { $0.relativePath == asset.relativePath }) {
+                for asset in removedAssets where !asset.relativePath.isEmpty &&
+                    !updated.media.contains(where: { $0.relativePath == asset.relativePath }) {
                     try repository.deleteMedia(asset, from: project.id)
                 }
                 lastError = nil
             } catch {
-                lastError = "Layer removed, but its unused media file could not be cleaned up: \(error.localizedDescription)"
+                lastError = "Layers removed, but unused media files could not be fully cleaned up: \\(error.localizedDescription)"
             }
             return updated
         } catch {
-            lastError = "Unable to remove layer media: \(error.localizedDescription)"
+            lastError = "Unable to remove timeline layers: \\(error.localizedDescription)"
             return project
         }
     }
