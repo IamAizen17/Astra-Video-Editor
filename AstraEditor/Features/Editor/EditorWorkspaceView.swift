@@ -3880,7 +3880,6 @@ struct EditorWorkspaceView: View {
         audioAsset.originalName = (videoAsset.originalName as NSString).deletingPathExtension + " Audio.m4a"
         audioAsset.kind = .audio
         audioAsset.relativePath = videoAsset.relativePath
-        audioAsset.fileSize = videoAsset.fileSize
         project.media.append(audioAsset)
 
         let sourceClips = videoLayer.clips.isEmpty
