@@ -18,6 +18,11 @@ enum TimelineLayerSelection {
         let target = min(max(targetIndex, 0), layerIDs.count - 1)
         return existing.union(layerIDs[min(anchor, target)...max(anchor, target)])
     }
+
+    static func primarySelection(layerIDs: [UUID], selectedIDs: Set<UUID>, preferredID: UUID? = nil) -> UUID? {
+        if let preferredID, selectedIDs.contains(preferredID), layerIDs.contains(preferredID) { return preferredID }
+        return layerIDs.first(where: { selectedIDs.contains($0) })
+    }
 }
 
 struct TimelineCoordinateSpace: Equatable {
@@ -117,7 +122,9 @@ struct TimelinePanel: View {
     @State private var clipDragStartFrame: Int?
     @State private var clipDragTranslation: CGFloat = 0
     @State private var draggingLayerID: UUID?
+    @State private var reorderTargetLayerID: UUID?
     @State private var layerDragTranslation: CGFloat = 0
+    @State private var selectedClipID: UUID?
     @State private var draggingTrimClipID: UUID?
     @State private var draggingTrimEdge: TimelineTrimEdge?
     @State private var trimTranslation: CGFloat = 0
@@ -246,10 +253,10 @@ struct TimelinePanel: View {
                                     audioSectionHeader
                                 }
                                 let assetClips = (clipsByMediaID[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
-                                if !assetClips.isEmpty {
+                                if !assetClips.isEmpty || asset.kind == .group {
                                     trackRow(
                                         asset,
-                                        clips: assetClips,
+                                        clips: asset.kind == .group ? [] : assetClips,
                                         index: rowIndices[asset.id] ?? 0,
                                         isPrimary: asset.id == primaryID,
                                         layout: layout
@@ -654,6 +661,7 @@ struct TimelinePanel: View {
         layout: TimelineCoordinateSpace
     ) -> some View {
         let selected = selectedAssetIDs.contains(asset.id) || selectedAssetID == asset.id
+        let isGroup = asset.kind == .group
         let tint = color(for: asset.labelColor)
         let rowKeyframes = layerKeyframes[asset.id] ?? []
         let fps = TimelineTimebase.normalizedFrameRate(frameRate)
@@ -771,6 +779,7 @@ struct TimelinePanel: View {
                     let durationSeconds = Double(clip.durationFrames) / Double(fps)
                     let clipWidth = max(CGFloat(durationSeconds) * layout.pointsPerSecond, 10)
                     let moving = draggingClipID == clip.id
+                    let clipSelected = selectedClipID == clip.id
                     let moveDeltaFrames = moving
                         ? layout.frameDelta(forTranslation: clipDragTranslation, frameRate: fps)
                         : 0
@@ -821,7 +830,7 @@ struct TimelinePanel: View {
 
                     ZStack(alignment: .leading) {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(selected ? tint.opacity(0.28) : tint.opacity(0.16))
+                            .fill(clipSelected ? tint.opacity(0.30) : tint.opacity(0.16))
                         if asset.kind == .audio, let waveform = waveforms[asset.id] {
                             let startFraction = min(max(Double(clip.sourceStartFrame) / Double(fps) / max(waveform.durationSeconds, 0.001), 0), 1)
                             let sourceDuration = Double(clip.durationFrames) * clip.playbackRate / Double(fps)
@@ -856,7 +865,7 @@ struct TimelinePanel: View {
                         .padding(.horizontal, 6)
                     }
                     .frame(width: visibleWidth, height: 32)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? tint : tint.opacity(0.42), lineWidth: selected ? 1.5 : 0.8))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(clipSelected ? tint : tint.opacity(0.42), lineWidth: clipSelected ? 1.8 : 0.8))
                     .overlay(alignment: .leading) {
                         trimHandle(clip: clip, edge: .leading, layout: layout)
                     }
@@ -865,7 +874,7 @@ struct TimelinePanel: View {
                     }
                     .offset(x: max(visibleOffset, layout.x(forFrame: 0, frameRate: fps)), y: 4)
                     .contentShape(Rectangle())
-                    .onTapGesture { selectLayer(asset.id) }
+                    .onTapGesture { selectedClipID = clip.id }
                     .gesture(
                         DragGesture(minimumDistance: 5)
                             .updating($isClipMoveGestureActive) { _, state, _ in state = true }
@@ -882,7 +891,8 @@ struct TimelinePanel: View {
                                 }
                                 guard gestureArbiter.owner == .clipMove else { return }
                                 let origin = clipDragStartFrame ?? clip.startFrame
-                                let dragX = layout.x(forFrame: clip.startFrame, frameRate: fps) + value.location.x
+                                let dragX = layout.x(forFrame: clip.startFrame, frameRate: fps)
+                                    + value.startLocation.x + value.translation.width
                                 viewport.autoScroll(pointerX: Double(dragX))
                                 editViewportTransaction.updatePreview(viewport)
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
@@ -946,6 +956,11 @@ struct TimelinePanel: View {
             reorderHandle(for: asset, selected: selected, isPrimary: isPrimary)
         }
         .overlay(alignment: .bottom) { Rectangle().fill(AstraTheme.separator).frame(height: 1) }
+        .overlay(alignment: .top) {
+            if reorderTargetLayerID == asset.id, draggingLayerID != asset.id {
+                Rectangle().fill(AstraTheme.accent).frame(height: 2).padding(.leading, labelWidth)
+            }
+        }
         .offset(y: draggingLayerID == asset.id ? layerDragTranslation : 0)
     }
 
@@ -978,6 +993,7 @@ struct TimelinePanel: View {
                         guard gestureArbiter.owner == .trackReorder else { return }
                         draggingLayerID = asset.id
                         layerDragTranslation = value.translation.height
+                        reorderTargetLayerID = reorderTargetID(for: asset, translationY: value.translation.height)
                     }
                     .onEnded { value in
                         if gestureArbiter.owner == .trackReorder,
@@ -988,6 +1004,7 @@ struct TimelinePanel: View {
                         }
                         _ = gestureArbiter.commit(.trackReorder)
                         draggingLayerID = nil
+                        reorderTargetLayerID = nil
                         layerDragTranslation = 0
                     }
             )
@@ -1009,9 +1026,10 @@ struct TimelinePanel: View {
     ) -> some View {
         Rectangle()
             .fill(Color.white.opacity(0.96))
-            .frame(width: 3, height: 25)
+            .frame(width: 3, height: 27)
             .overlay(Capsule().stroke(Color.black.opacity(0.25), lineWidth: 0.5))
-            .frame(width: 14, height: 36)
+            .frame(width: 5, height: 28)
+            .frame(width: 24, height: 44)
             .contentShape(Rectangle())
             .highPriorityGesture(
                 DragGesture(minimumDistance: 2)
@@ -1128,11 +1146,16 @@ struct TimelinePanel: View {
                 .filter { $0.id != clipID }
                 .flatMap { [$0.startFrame, $0.endFrame] }
         }
+        if clipSnappingEnabled {
+            candidates += layerKeyframes.values.flatMap { $0.map(\.frame) }
+        }
         if magneticTimelineEnabled {
             candidates += markers.map(\.frame)
             candidates.append(TimelineTimebase.frame(for: playheadTime, frameRate: frameRate))
+            candidates.append(0)
+            candidates.append(max(TimelineTimebase.frame(for: duration, frameRate: frameRate), 0))
         }
-        return candidates
+        return Array(Set(candidates)).sorted()
     }
 
     private func snapCandidateFrame(_ proposedFrame: Int, excluding clipID: UUID, frameRate: Int) -> Int? {
@@ -1158,9 +1181,11 @@ struct TimelinePanel: View {
             } else {
                 selectedAssetIDs.insert(id)
             }
-            selectedAssetID = selectedAssetIDs.contains(id)
-                ? id
-                : orderedMedia.first(where: { selectedAssetIDs.contains($0.id) })?.id
+            selectedAssetID = TimelineLayerSelection.primarySelection(
+                layerIDs: orderedMedia.map(\.id),
+                selectedIDs: selectedAssetIDs,
+                preferredID: selectedAssetID == id ? nil : id
+            )
         } else {
             let isCurrent = selectedAssetID == id
             selectedAssetID = isCurrent ? nil : id
