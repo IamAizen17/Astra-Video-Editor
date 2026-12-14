@@ -1855,7 +1855,7 @@ struct EditorWorkspaceView: View {
                   let shape = layer.shape {
             ShapeSettingsPanel(
                 shape: shape,
-                currentFrame: max(currentFrame - layer.startFrame, 0),
+                currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
                 layerStartFrame: layer.startFrame,
                 viewport: $timelineViewport,
@@ -1921,7 +1921,7 @@ struct EditorWorkspaceView: View {
                 viewport: $timelineViewport,
                 onSeekFrame: { frame in
                     let frameRate = activeComposition?.frameRate ?? project.frameRate
-                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + frame, frameRate: frameRate))
+                    seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: frame, layerStartFrame: layer.startFrame), frameRate: frameRate))
                 },
                 onPreviewChange: previewSelectedKeyframes,
                 onSelectionChange: { property, ids in
