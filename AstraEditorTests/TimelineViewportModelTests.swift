@@ -173,4 +173,38 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertEqual(transaction.commit(), preview)
         XCTAssertFalse(transaction.isActive)
     }
+
+    func testSharedViewportTransformAlignsTimelineAndGraphCoordinates() {
+        var viewport = TimelineViewportModel(centerTime: 18, zoomScale: 1.7)
+        viewport.updateGeometry(laneWidth: 420, frameRate: 30, duration: 180)
+
+        let transform = viewport.makeTransform(frameRate: 30)
+        let timelineLayout = TimelineCoordinateSpace(
+            viewport: viewport,
+            laneWidth: 420,
+            frameRate: 30
+        )
+
+        for frame in [0, 30, 240, 540, 1_200] {
+            let sharedX = transform.x(forFrame: frame)
+            let timelineX = Double(timelineLayout.x(forFrame: frame, frameRate: 30))
+            XCTAssertEqual(timelineX, sharedX, accuracy: 0.0001)
+            XCTAssertEqual(transform.frame(atX: sharedX), frame)
+        }
+
+        XCTAssertEqual(
+            transform.localFrameRange(relativeTo: 120),
+            viewport.localFrameRange(relativeTo: 120, frameRate: 30)
+        )
+    }
+
+    func testPinchZoomGestureHasExclusiveOwnershipAndCancellation() {
+        var arbiter = TimelineGestureArbiter()
+        XCTAssertTrue(arbiter.begin(.pinchZoom))
+        XCTAssertFalse(arbiter.begin(.viewportPan))
+        XCTAssertFalse(arbiter.begin(.clipMove))
+        XCTAssertTrue(arbiter.cancel(.pinchZoom))
+        XCTAssertNil(arbiter.owner)
+        XCTAssertEqual(arbiter.phase, .cancelled)
+    }
 }
