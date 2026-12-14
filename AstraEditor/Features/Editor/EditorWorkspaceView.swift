@@ -2618,9 +2618,15 @@ struct EditorWorkspaceView: View {
             !nestedMediaIDs.contains($0.id) &&
                 (isLegacyTimeline || representedMediaIDs.contains($0.id))
         }
+        var authoritativeRootClips = project.clips
+        for layer in root?.layers ?? [] where layer.source == .media {
+            guard let mediaID = layer.sourceMediaID, !layer.clips.isEmpty else { continue }
+            authoritativeRootClips.removeAll { $0.mediaID == mediaID }
+            authoritativeRootClips.append(contentsOf: layer.clips)
+        }
         let clips = TimelineEngine.ensureClips(
             media: rootMedia,
-            existing: project.clips,
+            existing: authoritativeRootClips,
             frameRate: project.frameRate,
             defaultDurationFrames: TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate),
             startFrame: currentFrame,
@@ -2640,10 +2646,9 @@ struct EditorWorkspaceView: View {
 
     private func persistTimelineEdit(in compositionID: UUID) {
         if compositionID == project.rootCompositionID {
-            TimelineGraphEngine.synchronizeRoot(project: &project)
-        } else {
-            TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+            TimelineGraphEngine.synchronizeRoot(project: &project, incrementRevision: false)
         }
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
     }
 
