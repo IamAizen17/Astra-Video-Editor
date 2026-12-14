@@ -108,7 +108,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var propertyKeyframes: [TimelineKeyframe] {
-        keyframes.filter { $0.property == selectedProperty }.sorted { $0.frame < $1.frame }
+        TimelineKeyframeEditing.canonicalized(keyframes.filter { $0.property == selectedProperty })
     }
 
     private var dimensionCount: Int {
@@ -1910,7 +1910,16 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private func propertyDisplayName(_ property: String) -> String {
-        property.split(separator: ":").last.map(String.init)?.replacingOccurrences(of: "_", with: " ").capitalized ?? property.capitalized
+        let parts = property.split(separator: ":", omittingEmptySubsequences: false)
+        let value = parts.last.map(String.init)?.replacingOccurrences(of: "_", with: " ").capitalized ?? property.capitalized
+        switch parts.first {
+        case "audio": return "Audio Volume"
+        case "timeRemap": return "Time Remap"
+        case "effect": return "\(value) Effect"
+        case "textAnimator": return "Text Animator · \(value)"
+        case "shapeOperator": return "Shape · \(value)"
+        default: return value
+        }
     }
 
     private func dimensionName(_ index: Int) -> String {
