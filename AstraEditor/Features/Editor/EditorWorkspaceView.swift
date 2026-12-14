@@ -2393,8 +2393,7 @@ struct EditorWorkspaceView: View {
     private func deleteSelectedLayers() {
         guard !selectedAssetIDs.isEmpty else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        TimelineGraphEngine.removeTimelineLayers(selectedAssetIDs, from: &project, compositionID: compositionID)
-        store.save(project)
+        project = store.removeTimelineLayers(selectedAssetIDs, from: project, compositionID: compositionID)
         clearLayerSelection()
     }
 
@@ -3248,8 +3247,7 @@ struct EditorWorkspaceView: View {
 
     private func removeGraphLayer(_ id: UUID) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        TimelineGraphEngine.removeTimelineLayers([id], from: &project, compositionID: compositionID)
-        store.save(project)
+        project = store.removeTimelineLayers([id], from: project, compositionID: compositionID)
         refreshCompositionPreview(idle: false)
     }
 
