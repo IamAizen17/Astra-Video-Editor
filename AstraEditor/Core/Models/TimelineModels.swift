@@ -3426,10 +3426,32 @@ enum TimelineGraphEngine {
             }
         }
 
-        let referencedPrecompositionIDs = Set(project.compositions.flatMap(\.layers).compactMap(\.precompositionID))
-        project.compositions.removeAll {
-            removedPrecompositionIDs.contains($0.id) && !referencedPrecompositionIDs.contains($0.id)
+        let allCompositionIDs = Set(project.compositions.map(\.id))
+        var candidateCompositionIDs = removedPrecompositionIDs.intersection(allCompositionIDs)
+        while !candidateCompositionIDs.isEmpty {
+            let survivingIDs = allCompositionIDs.subtracting(candidateCompositionIDs)
+            let referencedBySurvivors = Set(project.compositions
+                .filter { survivingIDs.contains($0.id) }
+                .flatMap { $0.layers.compactMap(\.precompositionID) })
+            let newlyRemovable = candidateCompositionIDs.subtracting(referencedBySurvivors)
+            guard !newlyRemovable.isEmpty else { break }
+            let childIDs = Set(project.compositions
+                .filter { newlyRemovable.contains($0.id) }
+                .flatMap { $0.layers.compactMap(\.precompositionID) })
+                .intersection(allCompositionIDs)
+            let nextCandidates = childIDs.subtracting(candidateCompositionIDs)
+            if nextCandidates.isEmpty {
+                candidateCompositionIDs = newlyRemovable
+                break
+            }
+            candidateCompositionIDs.formUnion(nextCandidates)
         }
+        let survivingCompositionIDs = allCompositionIDs.subtracting(candidateCompositionIDs)
+        let referencedBySurvivors = Set(project.compositions
+            .filter { survivingCompositionIDs.contains($0.id) }
+            .flatMap { $0.layers.compactMap(\.precompositionID) })
+        let removableCompositionIDs = candidateCompositionIDs.subtracting(referencedBySurvivors)
+        project.compositions.removeAll { removableCompositionIDs.contains($0.id) }
 
         let rootBeforeSynchronization = project.compositions.first(where: { $0.id == project.rootCompositionID })
         synchronizeRoot(project: &project, incrementRevision: false)
