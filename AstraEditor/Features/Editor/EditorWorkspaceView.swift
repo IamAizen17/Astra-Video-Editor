@@ -545,6 +545,8 @@ struct EditorWorkspaceView: View {
                 TimelineTimeRemapPanel(
                     durationFrames: max(layer.endFrame - layer.startFrame, layer.durationFrames),
                     frameRate: activeComposition?.frameRate ?? project.frameRate,
+                    layerStartFrame: layer.startFrame,
+                    viewport: $timelineViewport,
                     onSeekFrame: { localFrame in
                         let fps = activeComposition?.frameRate ?? project.frameRate
                         seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
@@ -1842,6 +1844,8 @@ struct EditorWorkspaceView: View {
                 animators: layer.textAnimators ?? [],
                 currentFrame: max(currentFrame - layer.startFrame, 0),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
+                layerStartFrame: layer.startFrame,
+                viewport: $timelineViewport,
                 onSeekFrame: { localFrame in
                     let fps = activeComposition?.frameRate ?? project.frameRate
                     seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
