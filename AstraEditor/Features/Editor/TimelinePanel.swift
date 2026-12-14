@@ -80,6 +80,7 @@ struct TimelinePanel: View {
     @ObservedObject var cacheCoverageStore: TimelineCacheCoverageStore
     @Binding var currentTime: Double
     @ObservedObject var playbackState: CompositionPlaybackState
+    @Binding var viewport: TimelineViewportModel
     var duration: Double
     var frameRate: Int
     var onSeek: (Double) -> Void
@@ -88,7 +89,6 @@ struct TimelinePanel: View {
     var onTrimClip: (UUID, TimelineTrimEdge, Int) -> Void
     var onReorderLayer: (UUID, UUID) -> Void
 
-    @Binding var viewport: TimelineViewportModel
     @State private var panLastTranslation: CGFloat = 0
     @State private var rulerStartTime: Double?
     @State private var draggingClipID: UUID?
