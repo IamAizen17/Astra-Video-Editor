@@ -73,6 +73,8 @@ struct EditorWorkspaceView: View {
     @State private var timelineHistory = TimelineProjectHistory()
     @State private var lastHistoryProject: EditorProject
     @State private var isApplyingHistory = false
+    @State private var isPreviewingGraphKeyframeEdit = false
+    @State private var graphKeyframeEditSnapshot: EditorProject?
     @State private var activeCompositionID: UUID?
     @State private var player: AVPlayer?
     @State private var videoOutput: AVPlayerItemVideoOutput?
@@ -524,6 +526,13 @@ struct EditorWorkspaceView: View {
         }
         .background(AstraTheme.background.ignoresSafeArea())
         .modifier(EditorProjectChangeObserver(project: project, action: handleProjectHistoryChange))
+        .onChange(of: showingGraphEditor) { isShowing in
+            if isShowing {
+                beginGraphKeyframeEdit()
+            } else {
+                cancelGraphKeyframeEdit()
+            }
+        }
         .task(id: activeCompositionPreviewRequestKey) {
             scheduleActiveCompositionPreviewFrameLoad()
         }
@@ -1928,8 +1937,11 @@ struct EditorWorkspaceView: View {
                     selectedTimelineKeyframeProperty = property
                     selectedTimelineKeyframeIDs = ids
                 },
-                onClose: { showingGraphEditor = false },
-                onApply: updateSelectedKeyframes
+                onClose: {
+                    cancelGraphKeyframeEdit()
+                    showingGraphEditor = false
+                },
+                onApply: commitGraphKeyframeEdit
             )
         } else {
             VStack(spacing: 9) {
@@ -3675,10 +3687,48 @@ struct EditorWorkspaceView: View {
     private func handleProjectHistoryChange(_ updatedProject: EditorProject) {
         if isApplyingHistory {
             isApplyingHistory = false
-        } else {
+        } else if !isPreviewingGraphKeyframeEdit {
             timelineHistory.record(lastHistoryProject)
         }
         lastHistoryProject = updatedProject
+    }
+
+    private func beginGraphKeyframeEdit() {
+        guard graphKeyframeEditSnapshot == nil else { return }
+        graphKeyframeEditSnapshot = project
+        isPreviewingGraphKeyframeEdit = true
+    }
+
+    private func cancelGraphKeyframeEdit() {
+        guard let snapshot = graphKeyframeEditSnapshot else {
+            isPreviewingGraphKeyframeEdit = false
+            return
+        }
+        graphKeyframeEditSnapshot = nil
+        isPreviewingGraphKeyframeEdit = false
+        if project != snapshot {
+            isApplyingHistory = true
+            project = snapshot
+            store.save(project)
+            refreshAudioMix()
+            refreshCompositionPreview(idle: false)
+        } else {
+            lastHistoryProject = snapshot
+        }
+    }
+
+    private func commitGraphKeyframeEdit(_ keyframes: [TimelineKeyframe]) {
+        if selectedTimelineLayer?.displayKeyframes != keyframes {
+            previewSelectedKeyframes(keyframes)
+        }
+        if let snapshot = graphKeyframeEditSnapshot, snapshot != project {
+            timelineHistory.record(snapshot)
+        }
+        graphKeyframeEditSnapshot = nil
+        isPreviewingGraphKeyframeEdit = false
+        lastHistoryProject = project
+        store.save(project)
+        refreshCompositionPreview(idle: false)
     }
 
     private func undoTimelineEdit() {
