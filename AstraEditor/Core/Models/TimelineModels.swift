@@ -1463,10 +1463,10 @@ enum TimelineEngine {
     ) -> [TimelineClip] {
         let fps = TimelineTimebase.normalizedFrameRate(frameRate)
         let duration = max(defaultDurationFrames, fps)
-        let validMediaIDs = Set(media.map(\\.id))
+        let validMediaIDs = Set(media.map(\.id))
         let retained = existing.filter { validMediaIDs.contains($0.mediaID) }
-        let grouped = Dictionary(grouping: retained, by: \\.mediaID)
-        var occupied = reservedTrackIndices.union(retained.map(\\.trackIndex))
+        let grouped = Dictionary(grouping: retained, by: \.mediaID)
+        var occupied = reservedTrackIndices.union(retained.map(\.trackIndex))
 
         return media.flatMap { asset -> [TimelineClip] in
             guard let existingClips = grouped[asset.id], !existingClips.isEmpty else {
@@ -2934,12 +2934,12 @@ enum TimelineGraphEngine {
 
         let nestedMediaIDs = Set(project.compositions
             .filter { $0.id != project.rootCompositionID }
-            .flatMap { $0.layers.compactMap(\\.sourceMediaID) })
-        let groupedClips = Dictionary(grouping: project.clips, by: \\.mediaID)
+            .flatMap { $0.layers.compactMap(\.sourceMediaID) })
+        let groupedClips = Dictionary(grouping: project.clips, by: \.mediaID)
         let existingMediaLayers = root.layers.filter { $0.source == .media }
         let nonMediaLayers = root.layers.filter { $0.source != .media }
-        var occupiedTracks = Set(root.layers.map(\\.trackIndex))
-            .union(project.clips.map(\\.trackIndex))
+        var occupiedTracks = Set(root.layers.map(\.trackIndex))
+            .union(project.clips.map(\.trackIndex))
         var usedMediaTracks = Set<Int>()
         var mediaLayers: [TimelineLayer] = []
         var synchronizedClips: [TimelineClip] = []
@@ -2952,7 +2952,7 @@ enum TimelineGraphEngine {
             if let existingLayer {
                 trackIndex = existingLayer.trackIndex
             } else if let candidate = sourceClips.first?.trackIndex,
-                      !occupiedTracks.subtracting(Set(existingMediaLayers.map(\\.trackIndex))).contains(candidate),
+                      !occupiedTracks.subtracting(Set(existingMediaLayers.map(\.trackIndex))).contains(candidate),
                       !usedMediaTracks.contains(candidate) {
                 trackIndex = candidate
             } else {
@@ -2972,8 +2972,8 @@ enum TimelineGraphEngine {
             }
             synchronizedClips.append(contentsOf: normalizedClips)
 
-            let first = normalizedClips.map(\\.startFrame).min() ?? 0
-            let last = normalizedClips.map(\\.endFrame).max() ?? max(root.durationFrames, 1)
+            let first = normalizedClips.map(\.startFrame).min() ?? 0
+            let last = normalizedClips.map(\.endFrame).max() ?? max(root.durationFrames, 1)
             var layer = existingLayer ?? TimelineLayer(
                 id: asset.id,
                 name: asset.originalName,
