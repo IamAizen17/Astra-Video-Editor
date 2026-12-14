@@ -22,6 +22,8 @@ struct LayerTransformPanel: View {
     let sourceSize: CGSize
     let currentFrame: Int
     let frameRate: Int
+    let layerStartFrame: Int
+    @Binding private var viewport: TimelineViewportModel
     let onSeekFrame: (Int) -> Void
     let onPreviewChange: (TimelineTransform, [TimelineKeyframe]) -> Void
     let onAnchorPointChange: (CGPoint?) -> Void
@@ -55,6 +57,8 @@ struct LayerTransformPanel: View {
         keyframes: [TimelineKeyframe],
         currentFrame: Int,
         frameRate: Int = 30,
+        layerStartFrame: Int = 0,
+        viewport: Binding<TimelineViewportModel>,
         onSeekFrame: @escaping (Int) -> Void = { _ in },
         compositionSize: CGSize,
         layerName: String = "Layer",
@@ -71,6 +75,8 @@ struct LayerTransformPanel: View {
         self.sourceSize = sourceSize ?? compositionSize
         self.currentFrame = max(currentFrame, 0)
         self.frameRate = min(max(frameRate, 1), 240)
+        self.layerStartFrame = max(layerStartFrame, 0)
+        self._viewport = viewport
         self.onSeekFrame = onSeekFrame
         self.onPreviewChange = onPreviewChange
         self.onAnchorPointChange = onAnchorPointChange
@@ -181,6 +187,8 @@ struct LayerTransformPanel: View {
                 currentFrame: currentFrame,
                 frameRate: frameRate,
                 initialProperty: activeProperty,
+                layerStartFrame: layerStartFrame,
+                viewport: $viewport,
                 onSeekFrame: onSeekFrame,
                 onPreviewChange: { updated in
                     keyframes = updated
