@@ -522,7 +522,7 @@ struct EditorWorkspaceView: View {
 
     private var workspaceBase: some View {
         GeometryReader { geometry in
-            workspaceLayout(geometry: geometry)
+            AnyView(workspaceLayout(geometry: geometry))
         }
         .background(AstraTheme.background.ignoresSafeArea())
         .modifier(EditorProjectChangeObserver(project: project, action: handleProjectHistoryChange))
@@ -1925,7 +1925,7 @@ struct EditorWorkspaceView: View {
             )
         } else if showingGraphEditor,
                   let layer = selectedTimelineLayer {
-            TimelineGraphEditorPanel(
+            AnyView(TimelineGraphEditorPanel(
                 keyframes: layer.displayKeyframes,
                 currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
@@ -1947,7 +1947,7 @@ struct EditorWorkspaceView: View {
                     showingGraphEditor = false
                 },
                 onApply: commitGraphKeyframeEdit
-            )
+            ))
         } else {
             VStack(spacing: 9) {
                 Image(systemName: "square.stack.3d.up")
