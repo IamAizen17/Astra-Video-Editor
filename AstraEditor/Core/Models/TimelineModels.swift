@@ -3354,21 +3354,55 @@ enum TimelineGraphEngine {
     }
 
     static func invalidateCompositionsAndAncestors(project: inout EditorProject, compositionIDs: Set<UUID>) {
-        var invalidated = compositionIDs.intersection(Set(project.compositions.map(\.id)))
-        guard !invalidated.isEmpty else { return }
+        let validIDs = Set(project.compositions.map(\.id))
+        var pending = compositionIDs.intersection(validIDs)
+        guard !pending.isEmpty else { return }
         var changed = true
         while changed {
             changed = false
-            for composition in project.compositions where !invalidated.contains(composition.id) {
-                if composition.layers.contains(where: { $0.precompositionID.map(invalidated.contains) ?? false }) {
-                    invalidated.insert(composition.id)
+            for composition in project.compositions where !pending.contains(composition.id) {
+                if composition.layers.contains(where: { $0.precompositionID.map(pending.contains) ?? false }) {
+                    pending.insert(composition.id)
                     changed = true
                 }
             }
         }
-        for index in project.compositions.indices where invalidated.contains(project.compositions[index].id) {
-            project.compositions[index].recalculateDuration()
-            project.compositions[index].revision += 1
+
+        let originalDurations = Dictionary(
+            uniqueKeysWithValues: project.compositions.map { ($0.id, $0.durationFrames) }
+        )
+        var remaining = pending
+        while !remaining.isEmpty {
+            let leaves = remaining.filter { compositionID in
+                guard let composition = project.compositions.first(where: { $0.id == compositionID }) else {
+                    return true
+                }
+                return !composition.layers.contains { layer in
+                    layer.precompositionID.map(remaining.contains) ?? false
+                }
+            }
+            let batch = leaves.isEmpty ? remaining : leaves
+
+            for compositionID in batch {
+                guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }) else { continue }
+                project.compositions[index].recalculateDuration()
+                project.compositions[index].revision += 1
+            }
+
+            for childID in batch {
+                guard let child = project.compositions.first(where: { $0.id == childID }),
+                      let previousDuration = originalDurations[childID],
+                      child.durationFrames != previousDuration else { continue }
+                for parentIndex in project.compositions.indices where remaining.contains(project.compositions[parentIndex].id) && !batch.contains(project.compositions[parentIndex].id) {
+                    for layerIndex in project.compositions[parentIndex].layers.indices
+                    where project.compositions[parentIndex].layers[layerIndex].precompositionID == childID {
+                        if project.compositions[parentIndex].layers[layerIndex].durationFrames == previousDuration {
+                            project.compositions[parentIndex].layers[layerIndex].durationFrames = child.durationFrames
+                        }
+                    }
+                }
+            }
+            remaining.subtract(batch)
         }
     }
 }
