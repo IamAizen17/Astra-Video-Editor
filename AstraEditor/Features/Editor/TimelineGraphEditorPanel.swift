@@ -85,7 +85,7 @@ struct TimelineGraphEditorPanel: View {
         let selectedTrackKeyframe = sortedKeyframes.first { $0.property == resolvedProperty }
         let initialSelection = Set(sortedKeyframes.filter {
             $0.property == resolvedProperty && initialSelectedKeyframeIDs.contains($0.id)
-        }.map(\\.id))
+        }.map(\.id))
         let firstID = initialSelection.first ?? selectedTrackKeyframe?.id
         self.initialKeyframes = sortedKeyframes
         self.layerStartFrame = max(layerStartFrame, 0)
