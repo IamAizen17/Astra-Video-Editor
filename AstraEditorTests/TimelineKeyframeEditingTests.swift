@@ -11,18 +11,10 @@ final class TimelineKeyframeEditingTests: XCTestCase {
     }
 
     func testCanonicalizationPrefersExplicitlySelectedDuplicateDeterministically() {
-        let first = TimelineKeyframe(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
-            frame: 12,
-            property: "opacity",
-            values: [20]
-        )
-        let second = TimelineKeyframe(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
-            frame: 12,
-            property: "opacity",
-            values: [80]
-        )
+        var first = TimelineKeyframe(frame: 12, property: "opacity", values: [20])
+        first.id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        var second = TimelineKeyframe(frame: 12, property: "opacity", values: [80])
+        second.id = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
 
         let result = TimelineKeyframeEditing.canonicalized([first, second], preferring: [second.id])
 
