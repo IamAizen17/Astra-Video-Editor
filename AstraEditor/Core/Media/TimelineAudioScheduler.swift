@@ -267,7 +267,11 @@ enum TimelineAudioScheduler {
 
                 let volumeKeyframes = (settings.volumeKeyframes ?? []).map { keyframe -> TimelineKeyframe in
                     var mapped = keyframe
-                    let localSeconds = Double(layer.startFrame + keyframe.frame) / frameRate
+                    let compositionFrame = TimelineKeyframeEditing.compositionFrame(
+                        localFrame: keyframe.frame,
+                        layerStartFrame: layer.startFrame
+                    )
+                    let localSeconds = Double(compositionFrame) / frameRate
                     mapped.frame = max(Int(((timeOffset + localSeconds) * Double(rootFrameRate)).rounded()), 0)
                     mapped.property = "audioVolume"
                     mapped.values = keyframe.values.map { min(max($0 * inheritedVolume, 0), 4) }
