@@ -713,7 +713,8 @@ struct TimelinePanel: View {
                 DragGesture(minimumDistance: 14)
                     .updating($isRangeSelectionGestureActive) { _, state, _ in state = true }
                     .onChanged { value in
-                        guard abs(value.translation.height) > abs(value.translation.width) * 1.2 else { return }
+                        guard value.startLocation.x <= labelWidth,
+                              abs(value.translation.height) > abs(value.translation.width) * 1.2 else { return }
                         if rangeSelectionAnchorIndex == nil {
                             guard gestureArbiter.begin(.rangeSelect) else { return }
                             rangeSelectionAnchorIndex = index
