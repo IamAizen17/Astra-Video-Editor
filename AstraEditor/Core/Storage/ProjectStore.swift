@@ -206,7 +206,7 @@ final class ProjectStore: ObservableObject {
             var composition = original
             composition.id = compositionMap[original.id] ?? UUID()
             composition.name = "\(source.name) · \(original.name)"
-            composition.layers = original.layers.compactMap { originalLayer in
+            composition.layers = TimelineComposition.stableTrackOrder(original.layers.compactMap { originalLayer in
                 if originalLayer.source == .media && !includeMedia { return nil }
                 var layer = originalLayer
                 layer.id = layerMap[originalLayer.id] ?? UUID()
@@ -222,7 +222,7 @@ final class ProjectStore: ObservableObject {
                     return imported
                 }
                 return layer
-            }
+            })
             importedCompositions.append(composition)
         }
 
@@ -238,6 +238,7 @@ final class ProjectStore: ObservableObject {
             durationFrames: sourceRoot.durationFrames
         )
         updated.compositions[targetIndex].layers.append(rootLayer)
+        updated.compositions[targetIndex].layers = TimelineComposition.stableTrackOrder(updated.compositions[targetIndex].layers)
         updated.compositions.append(contentsOf: importedCompositions)
         updated.media.append(contentsOf: copiedAssets)
         updated.modifiedAt = Date()
