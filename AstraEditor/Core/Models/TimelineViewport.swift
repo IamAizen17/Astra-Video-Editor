@@ -113,7 +113,7 @@ struct TimelineViewportModel: Equatable {
     }
 
     mutating func stepSeconds(_ amount: Int, frameRate: Int) {
-        let fps = max(frameRate, 1)
+        let fps = TimelineTimebase.normalizedFrameRate(frameRate)
         let (delta, overflow) = amount.multipliedReportingOverflow(by: fps)
         stepFrames(overflow ? (amount >= 0 ? Int.max : Int.min) : delta)
     }
@@ -130,22 +130,30 @@ struct TimelineViewportModel: Equatable {
         }
     }
 
+    func makeTransform(laneWidth requestedWidth: Double? = nil, frameRate: Int) -> TimelineViewportTransform {
+        let width = requestedWidth.flatMap { $0.isFinite ? max($0, 1) : nil } ?? max(laneWidth, 1)
+        let scale = max(pointsPerSecond, 0.001)
+        let lower = Self.clampedTime(offset)
+        let upper = Self.clampedTime(offset + width / scale)
+        return TimelineViewportTransform(
+            offset: offset,
+            pointsPerSecond: scale,
+            laneWidth: width,
+            frameRate: TimelineTimebase.normalizedFrameRate(frameRate),
+            visibleTimeRange: lower...max(upper, lower)
+        )
+    }
+
     func localFrameRange(relativeTo layerStartFrame: Int, frameRate: Int) -> ClosedRange<Double> {
-        let lower = TimelineTimebase.frame(for: visibleTimeRange.lowerBound, frameRate: frameRate)
-        let upper = TimelineTimebase.frame(for: visibleTimeRange.upperBound, frameRate: frameRate)
-        let safeStart = max(layerStartFrame, 0)
-        let localLower = max(lower - safeStart, 0)
-        let localUpper = max(upper - safeStart, localLower + 1)
-        return Double(localLower)...Double(localUpper)
+        makeTransform(frameRate: frameRate).localFrameRange(relativeTo: layerStartFrame)
     }
 
     func frame(atX x: Double, frameRate: Int) -> Int {
-        let time = offset + x / max(pointsPerSecond, 0.001)
-        return TimelineTimebase.frame(for: time, frameRate: frameRate)
+        makeTransform(frameRate: frameRate).frame(atX: x)
     }
 
     func x(forFrame frame: Int, frameRate: Int) -> Double {
-        (TimelineTimebase.seconds(for: frame, frameRate: frameRate) - offset) * pointsPerSecond
+        makeTransform(frameRate: frameRate).x(forFrame: frame)
     }
 
     static func frame(fromTimecode value: String, frameRate: Int) -> Int? {
@@ -217,8 +225,62 @@ struct TimelineViewportModel: Equatable {
     }
 }
 
+
+/// Immutable mapping snapshot shared by the timeline lanes and Graph Editor.
+struct TimelineViewportTransform: Equatable {
+    let offset: Double
+    let pointsPerSecond: Double
+    let laneWidth: Double
+    let frameRate: Int
+    let visibleTimeRange: ClosedRange<Double>
+
+    var centerTime: Double {
+        offset + laneWidth / (2 * max(pointsPerSecond, 0.001))
+    }
+
+    func time(atX x: Double) -> Double {
+        let safeX = x.isFinite ? x : 0
+        let value = offset + safeX / max(pointsPerSecond, 0.001)
+        guard value.isFinite else { return safeX < 0 ? -TimelineViewportModel.maximumTimeSeconds : TimelineViewportModel.maximumTimeSeconds }
+        return min(max(value, -TimelineViewportModel.maximumTimeSeconds), TimelineViewportModel.maximumTimeSeconds)
+    }
+
+    func frame(atX x: Double) -> Int {
+        TimelineTimebase.frame(for: time(atX: x), frameRate: frameRate)
+    }
+
+    func x(forTime seconds: Double) -> Double {
+        let safeTime = seconds.isFinite ? max(seconds, 0) : 0
+        return (safeTime - offset) * pointsPerSecond
+    }
+
+    func x(forFrame frame: Int) -> Double {
+        x(forTime: TimelineTimebase.seconds(for: frame, frameRate: frameRate))
+    }
+
+    func localFrameRange(relativeTo layerStartFrame: Int) -> ClosedRange<Double> {
+        let lower = TimelineTimebase.frame(for: visibleTimeRange.lowerBound, frameRate: frameRate)
+        let upper = TimelineTimebase.frame(for: visibleTimeRange.upperBound, frameRate: frameRate)
+        let safeStart = max(layerStartFrame, 0)
+        let localLower = max(lower - safeStart, 0)
+        let localUpper = max(upper - safeStart, localLower + 1)
+        return Double(localLower)...Double(localUpper)
+    }
+
+    func frameDelta(forTranslation translation: Double) -> Int {
+        guard translation.isFinite else { return 0 }
+        let raw = (translation / max(pointsPerSecond, 0.001)) * Double(frameRate)
+        guard raw.isFinite else { return raw.sign == .minus ? Int.min : Int.max }
+        let rounded = raw.rounded()
+        if rounded >= Double(Int.max) { return Int.max }
+        if rounded <= Double(Int.min) { return Int.min }
+        return Int(rounded)
+    }
+}
+
 enum TimelineGestureOwner: String, CaseIterable, Equatable {
     case viewportPan
+    case pinchZoom
     case rulerScrub
     case clipMove
     case trim
