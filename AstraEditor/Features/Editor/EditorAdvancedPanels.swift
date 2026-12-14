@@ -237,6 +237,8 @@ struct AudioLayerSettingsPanel: View {
                 currentFrame: currentFrame,
                 frameRate: frameRate,
                 initialProperty: "audioVolume",
+                layerStartFrame: layerStartFrame,
+                viewport: $viewport,
                 onSeekFrame: onSeekFrame,
                 onPreviewChange: { updated in
                     volumeKeyframes = updated
@@ -1348,6 +1350,8 @@ struct EffectsPanel: View {
                     currentFrame: localFrame,
                     frameRate: frameRate,
                     initialProperty: property,
+                    layerStartFrame: layerStartFrame,
+                    viewport: $viewport,
                     onSeekFrame: onSeekFrame,
                     onPreviewChange: { updated in
                         update(effectID) { effect in
