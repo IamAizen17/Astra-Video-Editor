@@ -371,6 +371,7 @@ struct TimelinePanel: View {
                 clipDragStartFrame = nil
                 clipDragTranslation = 0
                 activeSnapFrame = nil
+                lastFrameBoundaryHaptic = nil
                 _ = gestureArbiter.cancel(.clipMove)
             }
             .onChange(of: isTrimGestureActive) { active in
@@ -380,6 +381,7 @@ struct TimelinePanel: View {
                 draggingTrimEdge = nil
                 trimTranslation = 0
                 activeSnapFrame = nil
+                lastFrameBoundaryHaptic = nil
                 _ = gestureArbiter.cancel(.trim)
             }
             .onChange(of: isTrackReorderGestureActive) { active in
@@ -876,7 +878,7 @@ struct TimelinePanel: View {
                                 viewport.autoScroll(pointerX: Double(dragX))
                                 editViewportTransaction.updatePreview(viewport)
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
-                                let candidateFrame = max(origin + delta, 0)
+                                let candidateFrame = max(TimelineEngine.destinationFrame(startFrame: origin, offset: delta), 0)
                                 emitFrameBoundaryHaptic(candidateFrame, frameRate: fps)
                                 let nextSnapFrame = snapCandidateFrame(candidateFrame, excluding: clip.id, frameRate: fps)
                                 setActiveSnapFrame(nextSnapFrame)
@@ -892,7 +894,7 @@ struct TimelinePanel: View {
                                     return
                                 }
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
-                                let target = snappedFrame(origin + delta, excluding: clip.id, frameRate: fps)
+                                let target = snappedFrame(TimelineEngine.destinationFrame(startFrame: origin, offset: delta), excluding: clip.id, frameRate: fps)
                                 onMoveClip(clip.id, target, true)
                                 _ = gestureArbiter.commit(.clipMove)
                                 _ = editViewportTransaction.commit()
@@ -1032,7 +1034,9 @@ struct TimelinePanel: View {
                         viewport.autoScroll(pointerX: Double(edgeOriginX + value.location.x))
                         editViewportTransaction.updatePreview(viewport)
                         let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: frameRate)
-                        let proposedFrame = edge == .leading ? clip.startFrame + delta : clip.endFrame + delta
+                        let proposedFrame = edge == .leading
+                            ? TimelineEngine.destinationFrame(startFrame: clip.startFrame, offset: delta)
+                            : TimelineEngine.destinationFrame(startFrame: clip.endFrame, offset: delta)
                         emitFrameBoundaryHaptic(proposedFrame, frameRate: frameRate)
                         let snapCandidate = snapCandidateFrame(proposedFrame, excluding: clip.id, frameRate: frameRate)
                         switch edge {
