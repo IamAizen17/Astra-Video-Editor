@@ -1453,6 +1453,16 @@ enum TimelineEngine {
         return candidate
     }
 
+    static func nextAvailableAudioTrackIndex(occupied: Set<Int>) -> Int {
+        guard let minimum = occupied.min() else { return 0 }
+        if minimum > Int.min { return minimum - 1 }
+        var candidate = -1
+        while occupied.contains(candidate), candidate > Int.min {
+            candidate -= 1
+        }
+        return candidate
+    }
+
     static func ensureClips(
         media: [MediaAsset],
         existing: [TimelineClip],
@@ -1620,7 +1630,9 @@ enum TimelineEngine {
         updatedSource.startFrame = sourceStart
         updatedSource.durationFrames = max(sourceEnd - sourceStart, 1)
 
-        let newTrackIndex = sourceLayer.trackIndex + 1
+        let newTrackIndex = sourceLayer.trackIndex < Int.max
+            ? sourceLayer.trackIndex + 1
+            : nextAvailableTrackIndex(occupied: Set(composition.layers.map(\.trackIndex)))
         for index in composition.layers.indices where index != sourceIndex && composition.layers[index].trackIndex >= newTrackIndex {
             let shiftedTrackIndex = composition.layers[index].trackIndex + 1
             composition.layers[index].trackIndex = shiftedTrackIndex
