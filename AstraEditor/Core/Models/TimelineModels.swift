@@ -2986,6 +2986,58 @@ enum TimelineGraphEngine {
         composition.layers = TimelineComposition.stableTrackOrder(composition.layers)
     }
 
+    static func insertMediaClip(
+        _ sourceClip: TimelineClip,
+        for asset: MediaAsset,
+        into project: inout EditorProject,
+        compositionID: UUID
+    ) -> Bool {
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else {
+            return false
+        }
+        let existingLayerIndex = project.compositions[compositionIndex].layers.firstIndex {
+            $0.source == .media && $0.sourceMediaID == asset.id
+        }
+        let occupiedTracks = Set(project.compositions[compositionIndex].layers.map(\.trackIndex))
+        let trackIndex: Int
+        if let existingLayerIndex {
+            trackIndex = project.compositions[compositionIndex].layers[existingLayerIndex].trackIndex
+        } else if asset.kind == .audio {
+            trackIndex = nextAvailableAudioTrackIndex(occupied: occupiedTracks)
+        } else {
+            trackIndex = nextAvailableTrackIndex(occupied: occupiedTracks)
+        }
+        var clip = sourceClip
+        clip.trackIndex = trackIndex
+
+        if let existingLayerIndex {
+            var layer = project.compositions[compositionIndex].layers[existingLayerIndex]
+            layer.clips.append(clip)
+            let first = layer.clips.map(\.startFrame).min() ?? clip.startFrame
+            let last = layer.clips.map(\.endFrame).max() ?? clip.endFrame
+            layer.startFrame = first
+            layer.durationFrames = max(last - first, 1)
+            project.compositions[compositionIndex].layers[existingLayerIndex] = layer
+        } else {
+            let layer = TimelineLayer(
+                id: asset.id,
+                name: asset.originalName,
+                trackIndex: trackIndex,
+                source: .media,
+                sourceMediaID: asset.id,
+                clips: [clip],
+                startFrame: clip.startFrame,
+                durationFrames: clip.durationFrames
+            )
+            project.compositions[compositionIndex].layers.append(layer)
+        }
+
+        if compositionID == project.rootCompositionID {
+            project.clips.append(clip)
+        }
+        return true
+    }
+
     /// Reconciles the legacy root clip list with root media layers in one deterministic operation.
     /// Root media-layer placement is authoritative once a layer exists; clip arrays are mirrored
     /// into that layer and normalized to its track index before the project snapshot is persisted.
