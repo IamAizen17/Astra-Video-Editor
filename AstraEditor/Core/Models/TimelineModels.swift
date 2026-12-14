@@ -3287,6 +3287,19 @@ enum TimelineGraphEngine {
         return layer.id
     }
 
+    static func setRootCompositionDuration(project: inout EditorProject, seconds: Double) {
+        guard seconds.isFinite else { return }
+        let configuredSeconds = min(max(seconds, 5), 600)
+        project.duration = configuredSeconds
+        let rootID = project.rootCompositionID
+        guard let index = project.compositions.firstIndex(where: { $0.id == rootID }) else { return }
+        project.compositions[index].userDurationFrames = TimelineTimebase.frame(
+            for: configuredSeconds,
+            frameRate: project.compositions[index].frameRate
+        )
+        invalidateCompositionAndAncestors(project: &project, compositionID: rootID)
+    }
+
     static func recalculateCompositionDuration(project: inout EditorProject, compositionID: UUID) {
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
         project.compositions[index].recalculateDuration()
