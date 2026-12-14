@@ -1419,3 +1419,12 @@ Implementation commits: `879c1962` (timeline marker type-erasure boundary), `0b2
 - [x] Add SwiftUI type-erasure boundaries around the timeline, graph editor, and workspace GeometryReader content to reduce recursive generic view metadata expansion.
 - [ ] Verify Simulator build/tests and reproduce opening Projects and an existing project without a crash.
 - [ ] Verify on the affected iPhone/iOS runtime; a successful archive alone does not prove the launch crash is fixed.
+
+
+## Editor launch crash follow-up (2026-12-15)
+
+- [x] Analyze second build #191 crash log: recursive Swift generic metadata decoding and generic requirement checking occur on the main thread during SwiftUI GeometryReader/AttributeGraph evaluation while NavigationStack prepares the editor destination. Stack-guard protection fault is the terminal symptom, not evidence of ordinary memory exhaustion.
+- [x] Type-erase the complete TimelinePanel GeometryReader content subtree so its nested ScrollView/ForEach/gesture/overlay/onChange graph is not exposed as the GeometryReader child’s concrete generic type.
+- [x] Add AnyView boundaries between the editor’s three accumulated sheet-modifier groups and at the editor navigation destination root, limiting the generic metadata surface during NavigationStack transitions.
+- [ ] Run iOS Simulator build and full tests; inspect compiler and runtime logs.
+- [ ] Verify Home, Projects, existing-project open, new-project open, and repeated editor navigation on the affected iPhone. This remains unverified until device reproduction passes.
