@@ -1347,7 +1347,7 @@ struct TimelineGraphEditorPanel: View {
                 line.addLine(to: CGPoint(x: x, y: rect.maxY))
                 context.stroke(line, with: .color(AstraTheme.separator.opacity(0.45)), lineWidth: 0.7)
                 let frame = frameRange.lowerBound + (frameRange.upperBound - frameRange.lowerBound) * Double(step) / 4
-                let label = graphMode == .curve ? "\(Int((Double(step) / 4 * 100).rounded()))%" : "F\(Int(frame.rounded()))"
+                let label = graphMode == .curve ? "\(Int((Double(step) / 4 * 100).rounded()))%" : "F\(safeRoundedFrame(frame))"
                 context.draw(
                     Text(label)
                         .font(.system(size: 8, weight: .medium, design: .monospaced))
