@@ -2600,17 +2600,34 @@ struct EditorWorkspaceView: View {
     }
 
     private func ensureTimelineClips() {
-        let durationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
-        let nestedMediaIDs = Set(project.compositions.filter { $0.id != project.rootCompositionID }.flatMap { composition in
-            composition.layers.compactMap(\.sourceMediaID)
-        })
-        let rootMedia = project.media.filter { !nestedMediaIDs.contains($0.id) }
-        let clips = TimelineEngine.ensureClips(media: rootMedia, existing: project.clips, frameRate: project.frameRate, defaultDurationFrames: durationFrames, startFrame: currentFrame)
+        let isLegacyTimeline = project.timelineSchemaVersion < 1
+        let root = project.compositions.first(where: { $0.id == project.rootCompositionID })
+        let nestedMediaIDs = Set(project.compositions
+            .filter { $0.id != project.rootCompositionID }
+            .flatMap { $0.layers.compactMap(\\.sourceMediaID) })
+        let representedMediaIDs = Set(project.clips.map(\\.mediaID))
+            .union(root?.layers.compactMap(\\.sourceMediaID) ?? [])
+        let rootMedia = project.media.filter {
+            !nestedMediaIDs.contains($0.id) &&
+                (isLegacyTimeline || representedMediaIDs.contains($0.id))
+        }
+        let clips = TimelineEngine.ensureClips(
+            media: rootMedia,
+            existing: project.clips,
+            frameRate: project.frameRate,
+            defaultDurationFrames: TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate),
+            startFrame: currentFrame,
+            reservedTrackIndices: Set(root?.layers.map(\\.trackIndex) ?? [])
+        )
         let previousClips = project.clips
         let previousCompositions = project.compositions
+        let previousSchemaVersion = project.timelineSchemaVersion
         project.clips = clips
+        project.timelineSchemaVersion = 1
         TimelineGraphEngine.synchronizeRoot(project: &project)
-        guard previousClips != project.clips || previousCompositions != project.compositions else { return }
+        guard previousClips != project.clips ||
+            previousCompositions != project.compositions ||
+            previousSchemaVersion != project.timelineSchemaVersion else { return }
         store.save(project)
     }
 
