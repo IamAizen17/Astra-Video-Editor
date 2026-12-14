@@ -1190,6 +1190,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
     var source: TimelineLayerSource
     var sourceMediaID: UUID?
     var precompositionID: UUID?
+    var followsPrecompositionDuration: Bool?
     var shape: TimelineShape?
     var text: String?
     var clips: [TimelineClip]
@@ -1222,6 +1223,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         source: TimelineLayerSource,
         sourceMediaID: UUID? = nil,
         precompositionID: UUID? = nil,
+        followsPrecompositionDuration: Bool? = nil,
         shape: TimelineShape? = nil,
         text: String? = nil,
         clips: [TimelineClip] = [],
@@ -1253,6 +1255,7 @@ struct TimelineLayer: Codable, Identifiable, Equatable {
         self.source = source
         self.sourceMediaID = sourceMediaID
         self.precompositionID = precompositionID
+        self.followsPrecompositionDuration = followsPrecompositionDuration
         self.shape = shape
         self.text = text
         self.clips = clips
@@ -2929,6 +2932,7 @@ enum TimelineGraphEngine {
             trackIndex: replacementTrack,
             source: .precomposition,
             precompositionID: nested.id,
+            followsPrecompositionDuration: true,
             startFrame: start,
             durationFrames: max(end - start, 1),
             parentLayerID: inheritedParentID,
@@ -3508,7 +3512,9 @@ enum TimelineGraphEngine {
                 for parentIndex in project.compositions.indices where remaining.contains(project.compositions[parentIndex].id) && !batch.contains(project.compositions[parentIndex].id) {
                     for layerIndex in project.compositions[parentIndex].layers.indices
                     where project.compositions[parentIndex].layers[layerIndex].precompositionID == childID {
-                        if project.compositions[parentIndex].layers[layerIndex].durationFrames == previousDuration {
+                        let parentLayer = project.compositions[parentIndex].layers[layerIndex]
+                        let followsDuration = parentLayer.followsPrecompositionDuration ?? (parentLayer.durationFrames == previousDuration)
+                        if followsDuration {
                             project.compositions[parentIndex].layers[layerIndex].durationFrames = child.durationFrames
                         }
                     }
