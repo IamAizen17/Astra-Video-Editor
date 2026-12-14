@@ -1095,20 +1095,19 @@ struct TimelineGraphEditorPanel: View {
         let mapped = coordinates(for: location, in: rect, frames: frames, values: values)
         let desiredFrame = safeRoundedFrame(mapped.time)
         let movedIDs = Set(keyframeDragBaselines.keys)
-        let frameDelta = TimelineKeyframeEditing.resolvedFrameDelta(
-            keyframes,
-            ids: movedIDs,
-            requestedDelta: desiredFrame - anchor.frame
-        )
-
-        let valueDelta = graphMode == .value && anchor.values.indices.contains(selectedDimension)
-            ? mapped.value - anchor.values[selectedDimension] : 0
         var baselineKeyframes = keyframes
         for baseline in keyframeDragBaselines.values {
             if let index = baselineKeyframes.firstIndex(where: { $0.id == baseline.id }) {
                 baselineKeyframes[index] = baseline
             }
         }
+        let frameDelta = TimelineKeyframeEditing.resolvedFrameDelta(
+            baselineKeyframes,
+            ids: movedIDs,
+            requestedDelta: desiredFrame - anchor.frame
+        )
+        let valueDelta = graphMode == .value && anchor.values.indices.contains(selectedDimension)
+            ? mapped.value - anchor.values[selectedDimension] : 0
         keyframes = TimelineGraphEngine.offsetKeyframes(
             baselineKeyframes,
             ids: movedIDs,
@@ -1116,7 +1115,15 @@ struct TimelineGraphEditorPanel: View {
             valueDelta: valueDelta,
             dimension: selectedDimension
         )
-        refreshTemporalModes(for: selectedProperty)
+        if graphMode == .value && abs(valueDelta) > 0.0000001 {
+            refreshTemporalModes(for: selectedProperty)
+        } else {
+            refreshRovingKeyframes(for: selectedProperty)
+        }
+    }
+
+    private func refreshRovingKeyframes(for property: String) {
+        keyframes = TimelineGraphEngine.reflowRovingKeyframes(keyframes, property: property)
     }
 
     private func refreshTemporalModes(for property: String) {
