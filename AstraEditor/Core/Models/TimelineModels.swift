@@ -3010,7 +3010,12 @@ enum TimelineGraphEngine {
             guard let projectClips = groupedClips[asset.id], !projectClips.isEmpty || existingLayer != nil else {
                 continue
             }
-            let sourceClips = groupedClips[asset.id] ?? existingLayer?.clips ?? []
+            let sourceClips: [TimelineClip]
+            if let existingLayer, !existingLayer.clips.isEmpty {
+                sourceClips = existingLayer.clips
+            } else {
+                sourceClips = groupedClips[asset.id] ?? existingLayer?.clips ?? []
+            }
 
             let trackIndex: Int
             if let existingLayer {
