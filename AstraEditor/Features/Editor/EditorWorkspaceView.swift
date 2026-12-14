@@ -389,7 +389,7 @@ struct EditorWorkspaceView: View {
               let layerID = selectedAssetID,
               let layer = composition.layers.first(where: { $0.id == layerID }),
               selectedMotionPathPoints.count > 1 else { return nil }
-        let localFrame = max(currentFrame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame)
         let position = TimelineGraphEngine.evaluate(
             keyframes: layer.keyframes,
             property: "position",
@@ -567,9 +567,9 @@ struct EditorWorkspaceView: View {
                     viewport: $timelineViewport,
                     onSeekFrame: { localFrame in
                         let fps = activeComposition?.frameRate ?? project.frameRate
-                        seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
+                        seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: fps))
                     },
-                    currentOutputFrame: max(currentFrame - layer.startFrame, 0),
+                    currentOutputFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
                     currentSourceFrame: TimelineFrameScheduler.sourceFrame(for: layer, at: currentFrame) ?? 0,
                     sourceDurationFrames: sourceDuration,
                     defaultStartSourceFrame: firstClip?.sourceFrame(atDestinationOffset: startOffset) ?? 0,
@@ -590,7 +590,7 @@ struct EditorWorkspaceView: View {
             AudioLayerSettingsPanel(
             settings: selectedTimelineLayer?.audioSettings ?? TimelineAudioSettings(),
             frameRate: activeComposition?.frameRate ?? project.frameRate,
-            currentFrame: max(currentFrame - (selectedTimelineLayer?.startFrame ?? 0), 0),
+            currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: selectedTimelineLayer?.startFrame ?? 0),
             layerStartFrame: selectedTimelineLayer?.startFrame ?? 0,
             viewport: $timelineViewport,
             onSeekFrame: { localFrame in
@@ -1508,7 +1508,7 @@ struct EditorWorkspaceView: View {
                         autoKeyframeEnabled: autoKeyframeEnabled,
                         onSeekFrame: { localFrame in
                             let fps = activeComposition?.frameRate ?? project.frameRate
-                            seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
+                            seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: fps))
                         },
                         availableLayers: activeComposition?.layers ?? [],
                         project: project,
@@ -1820,7 +1820,7 @@ struct EditorWorkspaceView: View {
                 layerStartFrame: layer.startFrame,
                 viewport: $timelineViewport,
                 onSeekFrame: { localFrame in
-                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: composition.frameRate))
+                    seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: composition.frameRate))
                 },
                 compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
                 layerName: layer.name,
@@ -1861,7 +1861,7 @@ struct EditorWorkspaceView: View {
                 viewport: $timelineViewport,
                 onSeekFrame: { localFrame in
                     let fps = activeComposition?.frameRate ?? project.frameRate
-                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
+                    seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: fps))
                 },
                 onPreviewChange: previewSelectedShape,
                 onCancel: { previewSelectedShape(shape) },
@@ -1880,7 +1880,7 @@ struct EditorWorkspaceView: View {
                 viewport: $timelineViewport,
                 onSeekFrame: { localFrame in
                     let fps = activeComposition?.frameRate ?? project.frameRate
-                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
+                    seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: fps))
                 },
                 onPreviewChange: previewSelectedTextSettings,
                 onCancel: {
@@ -2289,7 +2289,7 @@ struct EditorWorkspaceView: View {
                 .accessibilityLabel("Preview quality: \(previewQuality)")
             }
             .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: layerHidden ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, jitterScenario: activeCompositionPreviewJitterScenario, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (selectedTimelineLayer?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: selectedTimelineLayer?.textStyle, isIsolatedLayerMode: false, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid, anchorPointCrosshair: anchorPointCrosshair)
+            EditorPreviewCanvas(project: project, selectedAsset: layerHidden ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, jitterScenario: activeCompositionPreviewJitterScenario, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: selectedTimelineLayer?.startFrame ?? 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: selectedTimelineLayer?.textStyle, isIsolatedLayerMode: false, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid, anchorPointCrosshair: anchorPointCrosshair)
                 .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
             if let error = store.lastError {
                 Text(error).font(.system(size: 9)).foregroundStyle(.red)
@@ -4187,7 +4187,7 @@ struct EditorWorkspaceView: View {
         var layer = project.compositions[index].layers[layerIndex]
         let previous = layer.audioSettings ?? TimelineAudioSettings()
         var updated = settings
-        let localFrame = max(currentFrame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame)
         if previous.volume != settings.volume,
            autoKeyframeEnabled || (updated.volumeKeyframes ?? []).contains(where: { $0.property == "audioVolume" }) {
             updated.volumeKeyframes = TimelineGraphEngine.addKeyframe(
@@ -4213,7 +4213,7 @@ struct EditorWorkspaceView: View {
         var layer = project.compositions[index].layers[layerIndex]
         let previousEffects = layer.packageEffects ?? []
         var updatedEffects = effects
-        let localFrame = max(currentFrame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame)
         for effectIndex in updatedEffects.indices {
             guard let previous = previousEffects.first(where: { $0.id == updatedEffects[effectIndex].id }) else { continue }
             let changedParameters = updatedEffects[effectIndex].parameters.filter { name, value in
@@ -4340,7 +4340,7 @@ struct EditorWorkspaceView: View {
         var layer = project.compositions[compositionIndex].layers[layerIndex]
         var updatedShape = shape
         let previousOperators = baseline?.operators ?? layer.shape?.operators ?? []
-        let localFrame = max(currentFrame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame)
         if var operators = updatedShape.operators {
             for operatorIndex in operators.indices {
                 guard let previous = previousOperators.first(where: { $0.id == operators[operatorIndex].id }) else { continue }
@@ -4490,7 +4490,7 @@ struct EditorWorkspaceView: View {
         let value = text.trimmingCharacters(in: .newlines)
         let previousAnimators = baselineAnimators ?? layer.textAnimators ?? []
         var updatedAnimators = animators
-        let localFrame = max(currentFrame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame)
         for animatorIndex in updatedAnimators.indices {
             guard let previous = previousAnimators.first(where: { $0.id == updatedAnimators[animatorIndex].id }) else { continue }
             let current = updatedAnimators[animatorIndex]
