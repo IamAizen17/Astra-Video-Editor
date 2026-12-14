@@ -2529,6 +2529,11 @@ final class TimelineAudioMixSignatureTests: XCTestCase {
         )
         XCTAssertEqual(soloSegments.map(\.layerID), [secondLayer.id])
 
+        var persistedSoloComposition = composition
+        persistedSoloComposition.layers[1].isSolo = true
+        let persistedSoloSegments = TimelineAudioScheduler.segments(in: persistedSoloComposition, project: project)
+        XCTAssertEqual(persistedSoloSegments.map(\.layerID), [secondLayer.id])
+
         let hiddenSegments = TimelineAudioScheduler.segments(
             in: composition,
             project: project,

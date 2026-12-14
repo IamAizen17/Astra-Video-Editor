@@ -1731,6 +1731,7 @@ enum TimelineEngine {
         }
 
         let sourceLayer = composition.layers[sourceIndex]
+        guard TimelineFrameScheduler.canEditLayer(sourceLayer.id, in: composition) else { return nil }
         let originalClip = sourceLayer.clips[clipIndex]
         guard let (leftClip, rightClip) = split(originalClip, at: frame) else { return nil }
 

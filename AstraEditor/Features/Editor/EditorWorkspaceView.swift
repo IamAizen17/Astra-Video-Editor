@@ -460,6 +460,13 @@ struct EditorWorkspaceView: View {
     }
 
 
+    private var selectedLayerCanEdit: Bool {
+        guard let composition = activeComposition,
+              let selectedID = selectedAssetID,
+              let layer = composition.layers.first(where: { $0.id == selectedID || $0.sourceMediaID == selectedID }) else { return false }
+        return TimelineFrameScheduler.canEditLayer(layer.id, in: composition)
+    }
+
     private var soloLayerID: UUID? { nil }
     private var hiddenLayerID: UUID? { layerHidden ? selectedAssetID : nil }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
@@ -4047,6 +4054,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func updateSelectedLayerBlendSettings(_ mode: TimelineBlendMode, _ opacity: Double) {
+        guard selectedLayerCanEdit else { return }
         guard let id = selectedAssetID else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
@@ -4059,6 +4067,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func updateSelectedClipSpeed(_ requestedRate: Double) {
+        guard selectedLayerCanEdit else { return }
         let rate = min(max(requestedRate.isFinite ? requestedRate : 1, 0.25), 4)
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
@@ -4101,6 +4110,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func updateSelectedLayerAudioSettings(_ settings: TimelineAudioSettings) {
+        guard selectedLayerCanEdit else { return }
         guard let id = selectedAssetID else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
@@ -4191,6 +4201,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func applyLayerPreset(_ preset: TimelineLayerPreset) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }) else { return }
@@ -4220,6 +4231,7 @@ struct EditorWorkspaceView: View {
         _ blendMode: TimelineBlendMode,
         _ opacity: Double
     ) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
@@ -4242,6 +4254,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func previewSelectedShape(_ shape: TimelineShape) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
@@ -4251,6 +4264,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func updateSelectedShape(_ shape: TimelineShape, baseline: TimelineShape? = nil) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
@@ -4290,6 +4304,7 @@ struct EditorWorkspaceView: View {
         _ keyframes: [TimelineKeyframe]?,
         _ interpolation: TimelineTimeRemapInterpolation
     ) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
@@ -4359,6 +4374,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func previewSelectedTextSettings(_ text: String, _ style: TimelineTextStyle, _ animators: [TimelineTextAnimator]) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
@@ -4379,6 +4395,7 @@ struct EditorWorkspaceView: View {
         _ animators: [TimelineTextAnimator],
         baselineAnimators: [TimelineTextAnimator]? = nil
     ) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
