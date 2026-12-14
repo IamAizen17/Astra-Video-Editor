@@ -216,3 +216,85 @@ struct TimelineViewportModel: Equatable {
         return min(max(value, minimumZoomScale), maximumZoomScale)
     }
 }
+
+enum TimelineGestureOwner: String, CaseIterable {
+    case viewportPan
+    case rulerScrub
+    case clipMove
+    case trim
+    case trackReorder
+    case rangeSelect
+    case keyframeMove
+    case verticalScroll
+}
+
+enum TimelineGesturePhase: Equatable {
+    case idle
+    case active
+    case committed
+    case cancelled
+}
+
+/// Enforces one mutating timeline gesture at a time and records its terminal phase.
+struct TimelineGestureArbiter: Equatable {
+    private(set) var owner: TimelineGestureOwner?
+    private(set) var phase: TimelineGesturePhase = .idle
+
+    @discardableResult
+    mutating func begin(_ nextOwner: TimelineGestureOwner) -> Bool {
+        guard owner == nil else { return owner == nextOwner }
+        owner = nextOwner
+        phase = .active
+        return true
+    }
+
+    @discardableResult
+    mutating func commit(_ completedOwner: TimelineGestureOwner) -> Bool {
+        guard owner == completedOwner else { return false }
+        owner = nil
+        phase = .committed
+        return true
+    }
+
+    @discardableResult
+    mutating func cancel(_ cancelledOwner: TimelineGestureOwner) -> Bool {
+        guard owner == cancelledOwner else { return false }
+        owner = nil
+        phase = .cancelled
+        return true
+    }
+}
+
+/// Stores the pre-gesture value so a cancelled interaction can restore it exactly.
+struct TimelineGestureTransaction<Value: Equatable>: Equatable {
+    private(set) var originalValue: Value?
+    private(set) var previewValue: Value?
+
+    var isActive: Bool { originalValue != nil }
+
+    mutating func begin(with value: Value) -> Bool {
+        guard originalValue == nil else { return false }
+        originalValue = value
+        previewValue = value
+        return true
+    }
+
+    mutating func updatePreview(_ value: Value) {
+        guard originalValue != nil else { return }
+        previewValue = value
+    }
+
+    mutating func commit() -> Value? {
+        let result = previewValue
+        originalValue = nil
+        previewValue = nil
+        return result
+    }
+
+    mutating func cancel() -> Value? {
+        let result = originalValue
+        originalValue = nil
+        previewValue = nil
+        return result
+    }
+}
