@@ -118,6 +118,87 @@ final class TimelineClipEditingTests: XCTestCase {
         }
 
         XCTAssertEqual(left.endFrame, right.startFrame)
+
+        let reverse = TimelineClip(
+            mediaID: UUID(),
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 20,
+            durationFrames: 8,
+            playbackRate: 0.5,
+            isReversed: true,
+            sourceDurationFrames: 100
+        )
+        let (_, reverseRight) = try XCTUnwrap(TimelineEngine.split(reverse, at: 11))
+        for offset in 0..<reverseRight.durationFrames {
+            XCTAssertEqual(
+                reverseRight.sourceFrame(atDestinationOffset: offset),
+                reverse.sourceFrame(atDestinationOffset: offset + 1)
+            )
+        }
+        let reverseLeadingTrim = try XCTUnwrap(TimelineEngine.trimStart(reverse, to: 9))
+        for offset in 0..<reverseLeadingTrim.durationFrames {
+            XCTAssertEqual(
+                reverseLeadingTrim.sourceFrame(atDestinationOffset: offset),
+                reverse.sourceFrame(atSignedDestinationOffset: offset - 1)
+            )
+        }
+    }
+
+    func testSplitUpdatesLayerBoundsAndRootProjectClipMirrors() throws {
+        var project = EditorProject.make(name: "Clip split mirror regression")
+        let media = MediaAsset(
+            originalName: "Source",
+            relativePath: "Media/source.mov",
+            kind: .video
+        )
+        let clip = TimelineClip(
+            mediaID: media.id,
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 10,
+            durationFrames: 20,
+            sourceDurationFrames: 100
+        )
+        let layer = TimelineLayer(
+            id: media.id,
+            name: media.originalName,
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: media.id,
+            clips: [clip],
+            startFrame: 10,
+            durationFrames: 20
+        )
+        project.media = [media]
+        project.clips = [clip]
+        project.compositions[0].layers = [layer]
+
+        let splitLayerID = try XCTUnwrap(
+            TimelineEngine.splitClipIntoNewLayer(clip.id, at: 20, in: &project.compositions[0])
+        )
+        var splitAsset = media
+        splitAsset.id = splitLayerID
+        splitAsset.originalName += " Split"
+        project.media.append(splitAsset)
+        project.clips = project.compositions[0].layers.flatMap(\.clips)
+        TimelineGraphEngine.synchronizeRoot(project: &project)
+
+        let root = try XCTUnwrap(project.compositions.first(where: { $0.id == project.rootCompositionID }))
+        let originalLayer = try XCTUnwrap(root.layers.first(where: { $0.id == media.id }))
+        let splitLayer = try XCTUnwrap(root.layers.first(where: { $0.id == splitLayerID }))
+        XCTAssertEqual(originalLayer.startFrame, 10)
+        XCTAssertEqual(originalLayer.durationFrames, 10)
+        XCTAssertEqual(splitLayer.startFrame, 20)
+        XCTAssertEqual(splitLayer.durationFrames, 10)
+        XCTAssertEqual(
+            Set(project.clips.map(\.id)),
+            Set(root.layers.flatMap(\.clips).map(\.id))
+        )
+        XCTAssertEqual(
+            project.clips.sorted { $0.startFrame < $1.startFrame }.map(\.id),
+            root.layers.flatMap(\.clips).sorted { $0.startFrame < $1.startFrame }.map(\.id)
+        )
     }
 
     func testTrimRespectsAdjacentClipBoundariesUnlessOverlapIsExplicit() throws {
