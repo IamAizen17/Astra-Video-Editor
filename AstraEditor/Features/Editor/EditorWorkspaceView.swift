@@ -3661,7 +3661,6 @@ struct EditorWorkspaceView: View {
                 interpolation: interpolation
             )
         }
-        composition.revision += 1
         project.compositions[compositionIndex] = composition
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: composition.id)
         store.save(project)
