@@ -1915,9 +1915,9 @@ struct EditorWorkspaceView: View {
                 keyframes: layer.keyframes,
                 currentFrame: max(currentFrame - layer.startFrame, 0),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
-                layerStartFrame: layer.startFrame,
                 initialProperty: selectedTimelineKeyframeProperty.isEmpty ? nil : selectedTimelineKeyframeProperty,
                 initialSelectedKeyframeIDs: selectedTimelineKeyframeIDs,
+                layerStartFrame: layer.startFrame,
                 viewport: $timelineViewport,
                 onSeekFrame: { frame in
                     let frameRate = activeComposition?.frameRate ?? project.frameRate
@@ -4392,7 +4392,7 @@ struct EditorWorkspaceView: View {
         let layerID = project.compositions[compositionIndex].layers[layerIndex].id
         guard TimelineFrameScheduler.canEditLayer(layerID, in: project.compositions[compositionIndex]) else { return }
 
-        let preferredIDs = Set(keyframes.map(\\.id))
+        let preferredIDs = Set(keyframes.map(\.id))
         project.compositions[compositionIndex].layers[layerIndex].keyframes =
             TimelineKeyframeEditing.canonicalized(keyframes, preferring: preferredIDs)
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
