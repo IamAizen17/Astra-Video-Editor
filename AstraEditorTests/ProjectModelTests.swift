@@ -3677,6 +3677,7 @@ final class RenderQueuePersistenceTests: XCTestCase {
 
         let reopened = try XCTUnwrap(repository.loadProjects().projects.first(where: { $0.id == project.id }))
         let nested = try XCTUnwrap(reopened.compositions.first(where: { $0.id == nestedID }))
+        XCTAssertNil(nested.userDurationFrames)
         XCTAssertEqual(nested.layers.map(\.id), [firstChild.id, secondChild.id, parent.id])
         XCTAssertEqual(nested.layers.first(where: { $0.id == firstChild.id })?.parentLayerID, parent.id)
         XCTAssertEqual(nested.layers.first(where: { $0.id == secondChild.id })?.parentLayerID, parent.id)
@@ -3686,6 +3687,8 @@ final class RenderQueuePersistenceTests: XCTestCase {
 
     func testLegacyProjectMigrationReconstructsRootClipsOnceAndPersistsVersion() throws {
         var legacy = EditorProject.make(name: "Legacy Timeline")
+        legacy.duration = 5
+        legacy.compositions[0].durationFrames = 600
         let asset = MediaAsset(originalName: "Legacy.mov", relativePath: "", kind: .video)
         legacy.media = [asset]
         legacy.clips = []
@@ -3699,7 +3702,7 @@ final class RenderQueuePersistenceTests: XCTestCase {
         var migrated = try JSONDecoder().decode(EditorProject.self, from: legacyData)
 
         XCTAssertEqual(migrated.timelineSchemaVersion, 0)
-        XCTAssertEqual(migrated.compositions[0].userDurationFrames, migrated.compositions[0].durationFrames)
+        XCTAssertEqual(migrated.compositions[0].userDurationFrames, 600)
         let legacyRoundTrip = try JSONDecoder().decode(EditorProject.self, from: JSONEncoder().encode(migrated))
         XCTAssertEqual(legacyRoundTrip.timelineSchemaVersion, 0)
         let clips = TimelineEngine.ensureClips(
@@ -3714,6 +3717,8 @@ final class RenderQueuePersistenceTests: XCTestCase {
 
         XCTAssertEqual(migrated.clips.count, 1)
         XCTAssertEqual(migrated.compositions[0].layers.filter { $0.sourceMediaID == asset.id }.count, 1)
+        XCTAssertEqual(migrated.compositions[0].userDurationFrames, 600)
+        XCTAssertEqual(migrated.compositions[0].durationFrames, 600)
         let reopened = try JSONDecoder().decode(EditorProject.self, from: JSONEncoder().encode(migrated))
         XCTAssertEqual(reopened.timelineSchemaVersion, 1)
         XCTAssertEqual(reopened.clips.map(\.id), migrated.clips.map(\.id))
