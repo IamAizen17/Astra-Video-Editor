@@ -732,6 +732,9 @@ struct TimelinePanel: View {
                     }
             )
             .accessibilityHint("Swipe vertically in the layer column to select a range")
+            .accessibilityAction(named: Text("Select Layer")) {
+                selectLayer(asset.id)
+            }
 
             ZStack(alignment: .topLeading) {
                 Color.clear
@@ -1069,7 +1072,10 @@ struct TimelinePanel: View {
                     )
                 case .trailing:
                     target = min(
-                        max(TimelineEngine.destinationFrame(startFrame: clip.endFrame, offset: delta), clip.startFrame + 1),
+                        max(
+                            TimelineEngine.destinationFrame(startFrame: clip.endFrame, offset: delta),
+                            TimelineEngine.destinationFrame(startFrame: clip.startFrame, offset: 1)
+                        ),
                         clip.maximumEndFrame
                     )
                 }
