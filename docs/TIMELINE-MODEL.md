@@ -8,7 +8,7 @@
 - `minimumDurationFrames` is an independent lower bound.
 - `userDurationFrames` is an optional explicit user duration. A nil value means content-driven duration subject to the configured minimum.
 - `durationFrames` is the persisted effective duration: the maximum of content extent, configured minimum and explicit user duration.
-- The root composition's explicit duration mirrors `EditorProject.duration`. Nested compositions default to content-driven duration.
+- For new projects and explicit settings changes, the root composition's explicit duration mirrors `EditorProject.duration`. Legacy compositions without a duration policy preserve their stored `durationFrames` as the explicit duration until the user changes it. Nested compositions default to content-driven duration.
 - Recalculating content extent never overwrites the explicit user duration.
 
 ### Layer and clip placement
@@ -26,7 +26,9 @@
 - Child layer and clip frame positions are local to the nested composition.
 - `precompositionID` defines the parent-to-child composition edge.
 - `parentLayerID` defines a layer hierarchy within one composition and must reference a layer in that same composition.
-- When a child composition's effective duration changes, an untrimmed parent precomposition layer follows the new duration only when its stored duration matched the child's previous effective duration. An explicitly shorter or longer parent trim is preserved.
+- `followsPrecompositionDuration` explicitly records whether a parent precomposition layer follows its child. Newly created and merged precomposition layers opt in; trimming a parent precomposition layer opts out.
+- Legacy layers without this field use the prior-duration equality check as a migration fallback, preserving an explicitly shorter or longer parent trim.
+- When a child composition's effective duration changes, only linked parent layers update. Their parent-time `startFrame` offset is never changed.
 
 ### Visual and audio track groups
 
