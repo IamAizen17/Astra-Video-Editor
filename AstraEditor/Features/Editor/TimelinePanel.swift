@@ -265,13 +265,21 @@ struct TimelinePanel: View {
                         DragGesture(minimumDistance: 8)
                             .updating($isViewportPanActive) { _, state, _ in state = true }
                             .onChanged { value in
+                                let laneStartX = Double(value.startLocation.x - labelWidth)
+                                let beganOnClip = clips.contains { clip in
+                                    let startX = layout.x(forFrame: clip.startFrame, frameRate: frameRate)
+                                    let endX = layout.x(forFrame: clip.endFrame, frameRate: frameRate)
+                                    return laneStartX >= Double(min(startX, endX) - 14)
+                                        && laneStartX <= Double(max(startX, endX) + 14)
+                                }
                                 if abs(value.translation.width) <= abs(value.translation.height) {
-                                    if value.startLocation.x >= labelWidth {
+                                    if value.startLocation.x >= labelWidth, !beganOnClip {
                                         _ = gestureArbiter.begin(.verticalScroll)
                                     }
                                     return
                                 }
-                                guard draggingClipID == nil,
+                                guard !beganOnClip,
+                                      draggingClipID == nil,
                                       draggingTrimClipID == nil else { return }
                                 if gestureArbiter.owner == nil {
                                     guard gestureArbiter.begin(.viewportPan) else { return }
