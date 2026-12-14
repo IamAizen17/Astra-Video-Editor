@@ -85,7 +85,9 @@ struct TimelineGraphEditorPanel: View {
             if $0.property != $1.property { return $0.property < $1.property }
             return $0.id.uuidString < $1.id.uuidString
         }
-        let resolvedProperty = initialProperty?.isEmpty == false ? initialProperty! : (sortedKeyframes.first?.property ?? "")
+        let resolvedProperty = initialProperty.flatMap { requested in
+            sortedKeyframes.contains(where: { $0.property == requested }) ? requested : nil
+        } ?? (sortedKeyframes.first?.property ?? "")
         let selectedTrackKeyframe = sortedKeyframes.first { $0.property == resolvedProperty }
         let initialSelection = sortedKeyframes.filter {
             $0.property == resolvedProperty && initialSelectedKeyframeIDs.contains($0.id)
