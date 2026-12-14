@@ -1747,8 +1747,13 @@ struct EditorWorkspaceView: View {
                     set: setSelectedLayerSolo
                 ))
                 Toggle("Show Keyframe Tracks", isOn: $showKeyframeTracks)
-                Button { showingGraphEditor = true } label: { Label("Graph Editor", systemImage: "point.topleft.down.curvedto.point.bottomright.up") }
-                    .disabled(selectedTimelineLayer?.keyframes.isEmpty != false)
+                Button {
+                    beginGraphKeyframeEdit()
+                    showingGraphEditor = true
+                } label: {
+                    Label("Graph Editor", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                }
+                .disabled(selectedTimelineLayer?.displayKeyframes.isEmpty != false)
                 Button { showingTimeRemapEditor = true } label: { Label("Time Remapping", systemImage: "clock.arrow.2.circlepath") }
                     .disabled(selectedTimelineLayer?.source != .media)
                 Divider()
