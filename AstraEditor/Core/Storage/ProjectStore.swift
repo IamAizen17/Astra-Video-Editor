@@ -367,7 +367,12 @@ final class ProjectStore: ObservableObject {
                     case .reuse:
                         reusedAssets.append(existing)
                         let durationFrames = TimelineTimebase.frame(for: updated.duration, frameRate: updated.frameRate)
-                        let track = updated.media.firstIndex(where: { $0.id == existing.id }) ?? 0
+                        let rootTracks = Set(updated.compositions.first(where: { $0.id == updated.rootCompositionID })?.layers.map(\.trackIndex) ?? [])
+                        let existingTrack = updated.compositions.first(where: { $0.id == updated.rootCompositionID })?
+                            .layers.first(where: { $0.sourceMediaID == existing.id })?.trackIndex
+                        let track = existingTrack ?? TimelineEngine.nextAvailableTrackIndex(
+                            occupied: rootTracks.union(updated.clips.map(\.trackIndex))
+                        )
                         updated.clips.append(TimelineClip(mediaID: existing.id, trackIndex: track, startFrame: max(startFrame, 0), durationFrames: durationFrames))
                         continue
                     case .importAsNew:
@@ -380,7 +385,11 @@ final class ProjectStore: ObservableObject {
                 let asset = try await importer.importFile(from: url, to: mediaDirectory, progress: progress)
                 updated.media.append(asset)
                 let durationFrames = TimelineTimebase.frame(for: updated.duration, frameRate: updated.frameRate)
-                updated.clips.append(TimelineClip(mediaID: asset.id, trackIndex: updated.media.count - 1, startFrame: max(startFrame, 0), durationFrames: durationFrames))
+                let rootTracks = Set(updated.compositions.first(where: { $0.id == updated.rootCompositionID })?.layers.map(\.trackIndex) ?? [])
+                let track = TimelineEngine.nextAvailableTrackIndex(
+                    occupied: rootTracks.union(updated.clips.map(\.trackIndex))
+                )
+                updated.clips.append(TimelineClip(mediaID: asset.id, trackIndex: track, startFrame: max(startFrame, 0), durationFrames: durationFrames))
                 importedAssets.append(asset)
             } catch {
                 failures[url] = error.localizedDescription
