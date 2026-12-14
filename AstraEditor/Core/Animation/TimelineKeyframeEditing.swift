@@ -100,32 +100,6 @@ enum TimelineKeyframeEditing {
         let affectedProperties = Set(keyframes.filter { movingIDs.contains($0.id) }.map(\.property))
         for property in affectedProperties.sorted() {
             updated = TimelineGraphEngine.reflowRovingKeyframes(updated, property: property)
-            for mode in [TimelineSpatialBezierMode.continuous, .auto] {
-                let affectedIDs = Set(updated.filter {
-                    $0.property == property && $0.spatialBezierMode == mode
-                }.map(\.id))
-                if !affectedIDs.isEmpty {
-                    updated = TimelineGraphEngine.applySpatialBezierMode(
-                        mode,
-                        to: updated,
-                        property: property,
-                        keyframeIDs: affectedIDs
-                    )
-                }
-            }
-            for mode in [TimelineTemporalBezierMode.continuous, .auto] {
-                let affectedIDs = Set(updated.filter {
-                    $0.property == property && $0.temporalBezierMode == mode
-                }.map(\.id))
-                if !affectedIDs.isEmpty {
-                    updated = TimelineGraphEngine.applyTemporalBezierMode(
-                        mode,
-                        to: updated,
-                        property: property,
-                        keyframeIDs: affectedIDs
-                    )
-                }
-            }
         }
         return canonicalized(updated, preferring: movingIDs)
     }
