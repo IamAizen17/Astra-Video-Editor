@@ -83,9 +83,9 @@ struct TimelineGraphEditorPanel: View {
         let sortedKeyframes = keyframes.sorted { $0.frame < $1.frame }
         let resolvedProperty = initialProperty?.isEmpty == false ? initialProperty! : (sortedKeyframes.first?.property ?? "")
         let selectedTrackKeyframe = sortedKeyframes.first { $0.property == resolvedProperty }
-        let initialSelection = Set(sortedKeyframes.filter {
+        let initialSelection = sortedKeyframes.filter {
             $0.property == resolvedProperty && initialSelectedKeyframeIDs.contains($0.id)
-        }.map(\.id))
+        }.map(\.id)
         let firstID = initialSelection.first ?? selectedTrackKeyframe?.id
         self.initialKeyframes = sortedKeyframes
         self.layerStartFrame = max(layerStartFrame, 0)
@@ -94,7 +94,7 @@ struct TimelineGraphEditorPanel: View {
         _selectedProperty = State(initialValue: resolvedProperty)
         _graphMode = State(initialValue: isSpatialTimelineProperty(resolvedProperty) ? .speed : .value)
         _selectedKeyframeID = State(initialValue: firstID)
-        _selectedKeyframeIDs = State(initialValue: initialSelection.isEmpty ? (firstID.map { Set([$0]) } ?? []) : initialSelection)
+        _selectedKeyframeIDs = State(initialValue: initialSelection.isEmpty ? (firstID.map { Set([$0]) } ?? []) : Set(initialSelection))
     }
 
     private var propertyNames: [String] {
