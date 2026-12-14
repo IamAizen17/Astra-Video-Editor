@@ -81,6 +81,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
     var backgroundHex: String
     var previewSettings: EditorPreviewSettings
     var editingSettings: EditorEditingSettings
+    var timelineSchemaVersion: Int
 
     var aspectRatioLabel: String {
         let divisor = Self.gcd(width, height)
@@ -147,6 +148,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         self.backgroundHex = backgroundHex
         self.previewSettings = previewSettings
         self.editingSettings = editingSettings
+        self.timelineSchemaVersion = 1
         let resolvedRootID = rootCompositionID ?? compositions.first?.id ?? UUID()
         self.rootCompositionID = resolvedRootID
         if compositions.isEmpty {
@@ -158,7 +160,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, createdAt, modifiedAt, width, height, aspectPreset, frameRate, duration, media, backgroundHex
-        case previewSettings, editingSettings, clips, markers, compositions, rootCompositionID
+        case previewSettings, editingSettings, clips, markers, compositions, rootCompositionID, timelineSchemaVersion
     }
 
     init(from decoder: Decoder) throws {
@@ -178,6 +180,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         backgroundHex = try values.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#080B0C"
         previewSettings = try values.decodeIfPresent(EditorPreviewSettings.self, forKey: .previewSettings) ?? EditorPreviewSettings()
         editingSettings = try values.decodeIfPresent(EditorEditingSettings.self, forKey: .editingSettings) ?? EditorEditingSettings()
+        timelineSchemaVersion = try values.decodeIfPresent(Int.self, forKey: .timelineSchemaVersion) ?? 0
         let decodedCompositions = try values.decodeIfPresent([TimelineComposition].self, forKey: .compositions) ?? []
         let resolvedRootID = try values.decodeIfPresent(UUID.self, forKey: .rootCompositionID) ?? decodedCompositions.first?.id ?? UUID()
         rootCompositionID = resolvedRootID
@@ -215,6 +218,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         try values.encode(backgroundHex, forKey: .backgroundHex)
         try values.encode(previewSettings, forKey: .previewSettings)
         try values.encode(editingSettings, forKey: .editingSettings)
+        try values.encode(max(timelineSchemaVersion, 1), forKey: .timelineSchemaVersion)
     }
 
     private static func inferredAspectPreset(width: Int, height: Int) -> String {
