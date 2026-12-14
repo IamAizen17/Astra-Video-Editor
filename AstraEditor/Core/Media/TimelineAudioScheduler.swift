@@ -163,9 +163,10 @@ enum TimelineAudioScheduler {
                 nestedContainsSolo = false
             }
             let hasSoloInComposition = soloIncludedLayerIDs != nil
-            let isAllowedBySolo = hasSoloInComposition
-                ? (matchesSolo || nestedContainsSolo)
-                : (isWithinSoloScope || matchesSolo || nestedContainsSolo)
+            let isAllowedBySolo = !hasSoloInComposition
+                || isWithinSoloScope
+                || matchesSolo
+                || nestedContainsSolo
             guard isAllowedBySolo else { continue }
             let childSoloScope = isWithinSoloScope || matchesSolo || nestedContainsSolo
             let settings = layer.audioSettings ?? TimelineAudioSettings()
