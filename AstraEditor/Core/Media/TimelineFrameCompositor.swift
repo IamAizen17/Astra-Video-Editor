@@ -401,7 +401,13 @@ final class TimelineFrameCompositor {
 
         var composite = CIImage(color: .clear).cropped(to: bounds)
         let effectLayerSession = EffectLayerRenderSession()
-        let matteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
+        let allMatteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
+        let explicitlySoloedMatteIDs = Set(composition.layers.compactMap { layer -> UUID? in
+            guard allMatteLayerIDs.contains(layer.id),
+                  layer.isSolo == true || layer.id == soloLayerID else { return nil }
+            return layer.id
+        })
+        let matteLayerIDs = allMatteLayerIDs.subtracting(explicitlySoloedMatteIDs)
         for layer in TimelineFrameScheduler.activeLayers(
             in: composition,
             at: frame,
