@@ -3713,5 +3713,93 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(reopened.clips.map(\.id), migrated.clips.map(\.id))
     }
 
+
+    func testNestedDurationPropagatesThroughOffsetsAndPreservesTrimmedParentLayer() throws {
+        var project = EditorProject.make(name: "Nested Duration")
+        project.duration = 1
+        let rootID = project.rootCompositionID
+        var root = try XCTUnwrap(project.compositions.first)
+        root.userDurationFrames = 30
+
+        let shrinkingChildID = UUID()
+        let shrinkingChild = TimelineComposition(
+            id: shrinkingChildID,
+            name: "Shrinking Child",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 120,
+            layers: [TimelineLayer(name: "Content", trackIndex: 0, source: .shape, durationFrames: 120)]
+        )
+        let trimmedChildID = UUID()
+        let trimmedChild = TimelineComposition(
+            id: trimmedChildID,
+            name: "Trimmed Child",
+            width: 100,
+            height: 100,
+            frameRate: 30,
+            durationFrames: 120,
+            layers: [TimelineLayer(name: "Content", trackIndex: 0, source: .shape, durationFrames: 120)]
+        )
+        let followsChild = TimelineLayer(
+            name: "Follows Child",
+            trackIndex: 1,
+            source: .precomposition,
+            precompositionID: shrinkingChildID,
+            startFrame: 50,
+            durationFrames: 120
+        )
+        let trimmedParent = TimelineLayer(
+            name: "Trimmed Parent",
+            trackIndex: 0,
+            source: .precomposition,
+            precompositionID: trimmedChildID,
+            startFrame: 200,
+            durationFrames: 40
+        )
+        root.layers = [trimmedParent, followsChild]
+        root.recalculateDuration()
+        project.compositions = [root, shrinkingChild, trimmedChild]
+
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: shrinkingChildID)
+
+        let shrunkChild = try XCTUnwrap(project.compositions.first(where: { $0.id == shrinkingChildID }))
+        let updatedRoot = try XCTUnwrap(project.compositions.first(where: { $0.id == rootID }))
+        XCTAssertEqual(shrunkChild.durationFrames, 1)
+        XCTAssertEqual(updatedRoot.layers.first(where: { $0.id == followsChild.id })?.durationFrames, 1)
+        XCTAssertEqual(updatedRoot.layers.first(where: { $0.id == followsChild.id })?.startFrame, 50)
+        XCTAssertEqual(updatedRoot.durationFrames, 240)
+        XCTAssertEqual(shrunkChild.revision, 1)
+        XCTAssertEqual(updatedRoot.revision, 1)
+
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: trimmedChildID)
+        let stillTrimmedRoot = try XCTUnwrap(project.compositions.first(where: { $0.id == rootID }))
+        XCTAssertEqual(stillTrimmedRoot.layers.first(where: { $0.id == trimmedParent.id })?.durationFrames, 40)
+        XCTAssertEqual(project.compositions.first(where: { $0.id == trimmedChildID })?.revision, 1)
+        XCTAssertEqual(stillTrimmedRoot.revision, 2)
+    }
+
+    func testRemovingMediaAtomicallyRemovesRootAndNestedReferences() throws {
+        var project = EditorProject.make(name: "Remove Media")
+        project.duration = 2
+        let asset = MediaAsset(originalName: "Source.mov", relativePath: "", kind: .video)
+        project.media = [asset]
+        let clip = TimelineClip(mediaID: asset.id, trackIndex: 0, startFrame: 20, durationFrames: 120)
+        project.clips = [clip]
+        let rootLayer = TimelineLayer(id: asset.id, name: "Source", trackIndex: 0, source: .media,
+            sourceMediaID: asset.id, clips: [clip], startFrame: 20, durationFrames: 120)
+        project.compositions[0].layers = [rootLayer]
+        project.compositions[0].userDurationFrames = 60
+        project.compositions[0].recalculateDuration()
+
+        TimelineGraphEngine.removeMediaAsset(asset.id, from: &project)
+
+        XCTAssertTrue(project.media.isEmpty)
+        XCTAssertTrue(project.clips.isEmpty)
+        XCTAssertFalse(project.compositions[0].layers.contains(where: { $0.sourceMediaID == asset.id }))
+        XCTAssertEqual(project.compositions[0].durationFrames, 60)
+        XCTAssertEqual(project.compositions[0].revision, 1)
+    }
+
 }
 
