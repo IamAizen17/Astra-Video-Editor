@@ -2939,7 +2939,10 @@ enum TimelineGraphEngine {
         audioMediaIDs: Set<UUID>
     ) {
         let visualMinimum = composition.layers
-            .filter { layer in !layer.sourceMediaID.map(audioMediaIDs.contains).unwrap(or: false) }
+            .filter { layer in
+                guard let mediaID = layer.sourceMediaID else { return true }
+                return !audioMediaIDs.contains(mediaID)
+            }
             .map(\.trackIndex)
             .min()
         guard let visualMinimum else { return }
