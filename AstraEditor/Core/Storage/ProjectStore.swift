@@ -207,7 +207,7 @@ final class ProjectStore: ObservableObject {
                 layer.parentLayerID = originalLayer.parentLayerID.flatMap { layerMap[$0] }
                 layer.matteSourceLayerID = originalLayer.matteSourceLayerID.flatMap { layerMap[$0] }
                 layer.clips = originalLayer.clips.compactMap { clip in
-                    guard let mediaID = mediaMap[clip.mediaID] else { return nil }
+                    guard let mediaID = mediaMap[clip.mediaID] ?? layerMap[clip.mediaID] else { return nil }
                     var imported = clip
                     imported.id = UUID()
                     imported.mediaID = mediaID
@@ -221,16 +221,25 @@ final class ProjectStore: ObservableObject {
         guard let importedRootID = compositionMap[source.rootCompositionID] else { return target }
         let rootLayer = TimelineLayer(
             name: source.name,
-            trackIndex: (updated.compositions[targetIndex].layers.map(\.trackIndex).max() ?? -1) + 1,
+            trackIndex: TimelineEngine.nextAvailableTrackIndex(
+                occupied: Set(updated.compositions[targetIndex].layers.map(\.trackIndex))
+            ),
             source: .precomposition,
             precompositionID: importedRootID,
             durationFrames: sourceRoot.durationFrames
         )
         updated.compositions[targetIndex].layers.append(rootLayer)
-        updated.compositions[targetIndex].revision += 1
         updated.compositions.append(contentsOf: importedCompositions)
         updated.media.append(contentsOf: copiedAssets)
         updated.modifiedAt = Date()
+        let rootBeforeSynchronization = updated.compositions.first(where: { $0.id == updated.rootCompositionID })
+        TimelineGraphEngine.synchronizeRoot(project: &updated, incrementRevision: false)
+        var invalidatedIDs: Set<UUID> = [targetCompositionID]
+        let rootAfterSynchronization = updated.compositions.first(where: { $0.id == updated.rootCompositionID })
+        if rootBeforeSynchronization != rootAfterSynchronization {
+            invalidatedIDs.insert(updated.rootCompositionID)
+        }
+        TimelineGraphEngine.invalidateCompositionsAndAncestors(project: &updated, compositionIDs: invalidatedIDs)
 
         do {
             try repository.save(updated)
