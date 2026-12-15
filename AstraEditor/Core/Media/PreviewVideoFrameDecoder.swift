@@ -157,6 +157,13 @@ actor PreviewVideoFrameDecoder {
         await acquireDecodePermit()
         defer { releaseDecodePermit() }
         guard !Task.isCancelled else { return nil }
+        if let cachedImage = transformedImageCache.object(forKey: cachedFrameKey) {
+            return cachedImage
+        }
+        if let cached = decodedFrameRing.frame(forKey: cachedFrameKey as String) {
+            decodedFrameCacheHitCount += 1
+            return image(from: cached, maximumSize: maximumSize)
+        }
 
         if let generator = transformedGenerators[key] {
             generator.maximumSize = maximumSize
