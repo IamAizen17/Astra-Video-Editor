@@ -1007,7 +1007,8 @@ final class TimelineFrameCompositor {
                     definitions: legacyPackage.manifest.typedParameters ?? [],
                     baseValues: reference.typedParameters ?? [:],
                     keyframes: reference.keyframes ?? [],
-                    atFrame: localFrame
+                    atFrame: localFrame,
+                    compiledEvaluatorProvider: compiledEvaluatorProvider
                 )
                 if legacyPackage.manifest.id == "com.aether.soft-glow",
                    reference.packageVersion == "2.0.0" || reference.packageVersion == "1.0.0" {
