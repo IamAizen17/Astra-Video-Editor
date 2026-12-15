@@ -157,18 +157,18 @@ The editor has substantial existing functionality, but the workspace and timelin
 
 ## P2: Preview and compositor
 
-- [ ] Preserve the MTKView/Metal-backed preview display and existing frame-store sequence guard.
-- [ ] Compile and cache keyframe evaluators by composition revision, layer ID and property.
-- [ ] Invalidate compiled animation data only when the relevant layer/revision changes.
-- [ ] Avoid repeated keyframe filtering, sorting and allocations in per-frame compositor paths.
-- [ ] Consolidate duplicated composition logic between preview CIImage and final render paths.
-- [ ] Keep preview and export rendering semantically identical.
-- [ ] Profile CPU/GPU cost by layer, effect, source decode and composition stage.
-- [ ] Bound concurrent decode, render, proxy and prefetch work.
-- [ ] Ensure stale render requests cannot publish over newer playhead or project revisions.
-- [ ] Test nested precomposition cache identity and invalidation.
-- [ ] Verify blend modes, masks, mattes, adjustment layers, groups and visibility in multi-layer composites.
-- [ ] Verify preview quality changes do not alter export quality or output dimensions.
+- [x] Preserve the MTKView/Metal-backed preview display and existing frame-store sequence guard.
+- [x] Compile and cache keyframe evaluators by composition revision, layer ID and property.
+- [x] Invalidate compiled animation data only when the relevant layer/revision changes.
+- [x] Avoid repeated keyframe filtering, sorting and allocations in per-frame compositor paths for transforms, remapping, built-in/package effects, shape operators and text animators.
+- [x] Consolidate duplicated composition logic between preview CIImage and final render paths.
+- [x] Keep preview and export rendering on the same compositor path; explicit export dimensions/scale take precedence over preview quality.
+- [x] Add Instruments signposts for per-layer source, effects, adjustment, transform/blend, Core Image/Metal effect batches, pixel-buffer conversion and frame presentation.
+- [x] Bound composition render requests to two, serialize decode access, cap decoder sessions/generators, keep look-ahead prefetch single-task and serialize proxy generation.
+- [x] Reject stale composition-revision requests and retain the preview generation and monotonic frame-store sequence publication guards.
+- [x] Test nested precomposition cache identity and revision invalidation.
+- [ ] Complete pixel-level multi-layer fixtures for blend modes and alpha/luma mattes, plus masks, adjustment layers, groups and visibility. Scheduler tests now cover matte-source exclusion, adjustment ordering and hidden-group visibility. The model currently has alpha/luma matte modes but no independent first-class mask stack.
+- [x] Test that preview quality changes do not alter explicit export scale or output dimensions.
 - [ ] Measure frame presentation, dropped frames, memory and thermal behavior on physical devices.
 - [ ] Qualify 1080p 60 FPS targets on supported hardware rather than assuming performance from Simulator.
 
