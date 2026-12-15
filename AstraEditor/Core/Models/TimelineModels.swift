@@ -979,12 +979,13 @@ struct TimelineEffect: Codable, Identifiable, Equatable {
 
     func evaluatedParameters(atFrame frame: Int) -> [String: Double] {
         var evaluated = kind.defaultParameters.merging(parameters) { _, supplied in supplied }
-        let animatedKeys = Set(keyframes?.map(\.property) ?? [])
+        guard let keyframes, !keyframes.isEmpty else { return evaluated }
+        let animatedKeys = Set(keyframes.map(\.property))
         let allKeys = Set(evaluated.keys).union(animatedKeys)
         for key in allKeys {
             let value = evaluated[key] ?? kind.defaultParameters[key] ?? 0
             let result = TimelineGraphEngine.evaluate(
-                keyframes: keyframes ?? [],
+                keyframes: keyframes,
                 property: key,
                 at: Double(frame),
                 fallback: [value]
