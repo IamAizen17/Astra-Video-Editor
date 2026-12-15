@@ -112,6 +112,26 @@ final class TimelineFrameCompositor {
         return max(renderSize.width, renderSize.height) <= previewProxyMaximumLongEdge
     }
 
+    static func resolvedRenderScale(
+        compositionSize: CGSize,
+        outputSize: CGSize?,
+        renderScaleOverride: CGFloat?,
+        previewDimension: CGFloat
+    ) -> CGFloat {
+        let width = max(compositionSize.width, 1)
+        let height = max(compositionSize.height, 1)
+        if let renderScaleOverride, renderScaleOverride.isFinite, renderScaleOverride > 0 {
+            return renderScaleOverride
+        }
+        if let outputSize,
+           outputSize.width.isFinite, outputSize.height.isFinite,
+           outputSize.width > 0, outputSize.height > 0 {
+            return min(outputSize.width / width, outputSize.height / height)
+        }
+        let dimension = max(previewDimension.isFinite ? previewDimension : 1, 1)
+        return min(1, dimension / max(width, height))
+    }
+
     private static let signatureLock = NSLock()
     private static var signatureCache: [UUID: (revision: Int, packageSignature: String, signature: String)] = [:]
     private static let performanceLog = OSLog(
@@ -414,24 +434,13 @@ final class TimelineFrameCompositor {
         let renderStartedAt = ProcessInfo.processInfo.systemUptime
         guard depth < 8, frame >= 0, frame < TimelineEngine.timelineDurationFrames(for: composition) else { return nil }
         let previewDimension = previewDimension(for: project.previewSettings.quality)
-        let previewScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
         let compositionSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
-        let overrideScale: CGFloat?
-        if let renderScaleOverride, renderScaleOverride.isFinite, renderScaleOverride > 0 {
-            overrideScale = renderScaleOverride
-        } else {
-            overrideScale = nil
-        }
-        let outputScale: CGFloat?
-        if let outputSize {
-            outputScale = min(
-                outputSize.width / max(compositionSize.width, 1),
-                outputSize.height / max(compositionSize.height, 1)
-            )
-        } else {
-            outputScale = nil
-        }
-        let renderScale = overrideScale ?? outputScale ?? previewScale
+        let renderScale = Self.resolvedRenderScale(
+            compositionSize: compositionSize,
+            outputSize: outputSize,
+            renderScaleOverride: renderScaleOverride,
+            previewDimension: previewDimension
+        )
         let rendererSize = outputSize ?? CGSize(
             width: max(compositionSize.width * renderScale, 1),
             height: max(compositionSize.height * renderScale, 1)
