@@ -2276,12 +2276,11 @@ enum TimelineGraphEngine {
             return cached
         }
 
-        // Composition revision invalidates the composition's older compiled tracks.
-        // Within the same revision, only this layer/property track is replaced.
+        // A new composition revision retires only obsolete revision entries.
+        // Layer/property/fallback variants remain reusable within the current revision.
         let staleKeys = compiledEvaluators.keys.filter {
             $0.compositionID == compositionID &&
-            ($0.compositionRevision != compositionRevision ||
-             ($0.layerID == layerID && $0.property == property))
+            $0.compositionRevision != compositionRevision
         }
         for staleKey in staleKeys {
             compiledEvaluators.removeValue(forKey: staleKey)
