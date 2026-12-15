@@ -582,61 +582,12 @@ struct EditorWorkspaceView: View {
             vectorDrawingSheet
         }
         
-        .sheet(isPresented: $showingTimeRemapEditor) {
-            if let layer = selectedTimelineLayer {
-                let orderedClips = layer.clips.sorted { $0.startFrame < $1.startFrame }
-                let firstClip = orderedClips.first
-                let lastClip = orderedClips.last
-                let sourceDuration = orderedClips.compactMap(\.sourceDurationFrames).max() ?? layer.durationFrames
-                let startOffset = max(layer.startFrame - (firstClip?.startFrame ?? layer.startFrame), 0)
-                let endOffset = lastClip.map { clip in
-                    let finalFrame = min(max(layer.endFrame - 1, clip.startFrame), clip.endFrame - 1)
-                    return max(finalFrame - clip.startFrame, 0)
-                } ?? max(layer.durationFrames - 1, 0)
-                TimelineTimeRemapPanel(
-                    durationFrames: max(layer.endFrame - layer.startFrame, layer.durationFrames),
-                    frameRate: activeComposition?.frameRate ?? project.frameRate,
-                    layerStartFrame: layer.startFrame,
-                    viewport: $timelineViewport,
-                    onSeekFrame: { localFrame in
-                        let fps = activeComposition?.frameRate ?? project.frameRate
-                        seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: fps))
-                    },
-                    currentOutputFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
-                    currentSourceFrame: TimelineFrameScheduler.sourceFrame(for: layer, at: currentFrame) ?? 0,
-                    sourceDurationFrames: sourceDuration,
-                    defaultStartSourceFrame: firstClip?.sourceFrame(atDestinationOffset: startOffset) ?? 0,
-                    defaultEndSourceFrame: lastClip?.sourceFrame(atDestinationOffset: endOffset) ?? max(sourceDuration - 1, 0),
-                    keyframes: layer.timeRemapKeyframes,
-                    interpolation: layer.timeRemapInterpolation,
-                    onApply: updateSelectedTimeRemap
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        })
+
     }
 
     private var workspaceSheetGroupTwo: some View {
         AnyView(workspaceSheetGroupOne
-        .sheet(isPresented: $showingAudioSettings) {
-            AudioLayerSettingsPanel(
-            settings: selectedTimelineLayer?.audioSettings ?? TimelineAudioSettings(),
-            frameRate: activeComposition?.frameRate ?? project.frameRate,
-            currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: selectedTimelineLayer?.startFrame ?? 0),
-            layerStartFrame: selectedTimelineLayer?.startFrame ?? 0,
-            viewport: $timelineViewport,
-            onSeekFrame: { localFrame in
-                let layerStart = selectedTimelineLayer?.startFrame ?? 0
-                let fps = activeComposition?.frameRate ?? project.frameRate
-                seekTimeline(to: TimelineTimebase.seconds(for: layerStart + localFrame, frameRate: fps))
-            },
-            onChange: updateSelectedLayerAudioSettings
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $mediaInformationAsset) { asset in
+.sheet(item: $mediaInformationAsset) { asset in
             MediaInformationPanel(
             asset: asset,
             url: project.media.first(where: { $0.id == asset.id })
@@ -657,15 +608,7 @@ struct EditorWorkspaceView: View {
 
     private var workspaceSheetGroupThree: some View {
         AnyView(workspaceSheetGroupTwo
-        .sheet(isPresented: $showingSpeedSettings) {
-            if let clip = selectedTimelineClips.first(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
-            ?? selectedTimelineClips.first {
-                TimelineClipSpeedPanel(initialRate: clip.playbackRate, onChange: updateSelectedClipSpeed)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
-        .sheet(isPresented: $showingExportSheet) {
+.sheet(isPresented: $showingExportSheet) {
             if let composition = activeComposition {
                 CompositionExportPanel(
                 project: project,
@@ -1858,7 +1801,8 @@ struct EditorWorkspaceView: View {
 
     private var isPropertyPanelPresented: Bool {
         showingEffectsPanel || showingTransformSettings || showingShapeSettings || showingTextSettings ||
-        showingAppearanceSettings || showingBlendSettings || showingGraphEditor
+        showingAppearanceSettings || showingBlendSettings || showingGraphEditor ||
+        showingAudioSettings || showingSpeedSettings || showingTimeRemapEditor
     }
 
     private func editorPanelHeight(for geometry: GeometryProxy) -> CGFloat {
@@ -1868,14 +1812,107 @@ struct EditorWorkspaceView: View {
         if !hasSelectedLayer {
             return min(max(geometry.size.height * 0.2, 140), 180)
         }
-        if showingEffectsPanel { return min(geometry.size.height, 380) }
-        return min(max(geometry.size.height * 0.38, 280), 400)
+        if showingEffectsPanel { return min(max(geometry.size.height * 0.32, 220), 320) }
+        return min(max(geometry.size.height * 0.30, 210), 300)
+    }
+
+    private var propertyInspectorTitle: String {
+        if showingEffectsPanel { return "Effects" }
+        if showingTransformSettings { return "Transform" }
+        if showingShapeSettings { return "Shape" }
+        if showingTextSettings { return "Text" }
+        if showingAppearanceSettings || showingBlendSettings { return "Appearance" }
+        if showingAudioSettings { return "Audio" }
+        if showingSpeedSettings { return "Speed" }
+        if showingTimeRemapEditor { return "Time Remapping" }
+        if showingGraphEditor { return "Graph Editor" }
+        return "Inspector"
+    }
+
+    private var propertyPanelOverlay: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(propertyInspectorTitle.uppercased())
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(1.2)
+                    .foregroundStyle(AstraTheme.secondaryText)
+                Spacer()
+                Button(action: closePropertyPanels) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .frame(width: 28, height: 28)
+                        .background(AstraTheme.elevated, in: Circle())
+                }
+                .accessibilityLabel("Close inspector")
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 6)
+            .background(AstraTheme.surface)
+            AnyView(propertyPanelContent)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(AstraTheme.background)
     }
 
     @ViewBuilder
-    private var propertyPanelOverlay: some View {
+    private var propertyPanelContent: some View {
         if showingEffectsPanel {
             effectsSheet
+        } else if showingAudioSettings {
+            AudioLayerSettingsPanel(
+                settings: selectedTimelineLayer?.audioSettings ?? TimelineAudioSettings(),
+                frameRate: activeComposition?.frameRate ?? project.frameRate,
+                currentFrame: TimelineKeyframeEditing.localFrame(
+                    compositionFrame: currentFrame,
+                    layerStartFrame: selectedTimelineLayer?.startFrame ?? 0
+                ),
+                layerStartFrame: selectedTimelineLayer?.startFrame ?? 0,
+                viewport: $timelineViewport,
+                onSeekFrame: { localFrame in
+                    let layerStart = selectedTimelineLayer?.startFrame ?? 0
+                    let fps = activeComposition?.frameRate ?? project.frameRate
+                    seekTimeline(to: TimelineTimebase.seconds(for: layerStart + localFrame, frameRate: fps))
+                },
+                onChange: updateSelectedLayerAudioSettings
+            )
+        } else if showingSpeedSettings {
+            if let clip = selectedTimelineClips.first(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
+                ?? selectedTimelineClips.first {
+                TimelineClipSpeedPanel(initialRate: clip.playbackRate, onChange: updateSelectedClipSpeed)
+            } else {
+                Text("Select a clip to edit playback speed.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else if showingTimeRemapEditor, let layer = selectedTimelineLayer {
+            let orderedClips = layer.clips.sorted { $0.startFrame < $1.startFrame }
+            let firstClip = orderedClips.first
+            let lastClip = orderedClips.last
+            let sourceDuration = orderedClips.compactMap(\\.sourceDurationFrames).max() ?? layer.durationFrames
+            let startOffset = max(layer.startFrame - (firstClip?.startFrame ?? layer.startFrame), 0)
+            let endOffset = lastClip.map { clip in
+                let finalFrame = min(max(layer.endFrame - 1, clip.startFrame), clip.endFrame - 1)
+                return max(finalFrame - clip.startFrame, 0)
+            } ?? max(layer.durationFrames - 1, 0)
+            TimelineTimeRemapPanel(
+                durationFrames: max(layer.endFrame - layer.startFrame, layer.durationFrames),
+                frameRate: activeComposition?.frameRate ?? project.frameRate,
+                layerStartFrame: layer.startFrame,
+                viewport: $timelineViewport,
+                onSeekFrame: { localFrame in
+                    let fps = activeComposition?.frameRate ?? project.frameRate
+                    seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: fps))
+                },
+                currentOutputFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
+                currentSourceFrame: TimelineFrameScheduler.sourceFrame(for: layer, at: currentFrame) ?? 0,
+                sourceDurationFrames: sourceDuration,
+                defaultStartSourceFrame: firstClip?.sourceFrame(atDestinationOffset: startOffset) ?? 0,
+                defaultEndSourceFrame: lastClip?.sourceFrame(atDestinationOffset: endOffset) ?? max(sourceDuration - 1, 0),
+                keyframes: layer.timeRemapKeyframes,
+                interpolation: layer.timeRemapInterpolation,
+                onApply: updateSelectedTimeRemap
+            )
         } else if showingTransformSettings,
            let layer = selectedTimelineLayer,
            let composition = activeComposition {
@@ -2030,6 +2067,9 @@ struct EditorWorkspaceView: View {
         showingAppearanceSettings = false
         showingBlendSettings = false
         showingGraphEditor = false
+        showingAudioSettings = false
+        showingSpeedSettings = false
+        showingTimeRemapEditor = false
         anchorPointCrosshair = nil
     }
 
