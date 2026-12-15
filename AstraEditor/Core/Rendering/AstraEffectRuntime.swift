@@ -3,6 +3,7 @@ import CryptoKit
 import CoreImage
 import Foundation
 import Metal
+import os
 
 struct AstraEffectPackageCatalogSnapshot {
     let legacyPackages: [CompiledEffectPackage]
@@ -259,6 +260,10 @@ enum AstraEffectParameterPacker {
 }
 
 final class AstraMetalPackageEffectExecutor {
+    private static let performanceLog = OSLog(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor",
+        category: "AstraEffectPerformance"
+    )
     private let bridge = MetalTextureBridge()
     private let lutTextureCache = AstraEffectLUTTextureCache()
 
@@ -276,7 +281,16 @@ final class AstraMetalPackageEffectExecutor {
         for instance in packages {
             let chain = try resolvedLookChain(for: instance)
             for effect in chain {
-                output = try apply(effect, to: output, context: context, requestedOutputBounds: requestedOutputBounds)
+                let signpostID = OSSignpostID(log: Self.performanceLog)
+                os_signpost(.begin, log: Self.performanceLog, name: "AstraMetalEffect", signpostID: signpostID,
+                            "effect=%{public}@ frame=%d", effect.package.manifest.id as NSString, effect.frame)
+                do {
+                    output = try apply(effect, to: output, context: context, requestedOutputBounds: requestedOutputBounds)
+                    os_signpost(.end, log: Self.performanceLog, name: "AstraMetalEffect", signpostID: signpostID)
+                } catch {
+                    os_signpost(.end, log: Self.performanceLog, name: "AstraMetalEffect", signpostID: signpostID)
+                    throw error
+                }
             }
         }
         return output
@@ -292,7 +306,16 @@ final class AstraMetalPackageEffectExecutor {
         for instance in packages {
             let chain = try resolvedLookChain(for: instance)
             for effect in chain {
-                output = try await applyAsync(effect, to: output, context: context, requestedOutputBounds: requestedOutputBounds)
+                let signpostID = OSSignpostID(log: Self.performanceLog)
+                os_signpost(.begin, log: Self.performanceLog, name: "AstraMetalEffect", signpostID: signpostID,
+                            "effect=%{public}@ frame=%d", effect.package.manifest.id as NSString, effect.frame)
+                do {
+                    output = try await applyAsync(effect, to: output, context: context, requestedOutputBounds: requestedOutputBounds)
+                    os_signpost(.end, log: Self.performanceLog, name: "AstraMetalEffect", signpostID: signpostID)
+                } catch {
+                    os_signpost(.end, log: Self.performanceLog, name: "AstraMetalEffect", signpostID: signpostID)
+                    throw error
+                }
             }
         }
         return output
