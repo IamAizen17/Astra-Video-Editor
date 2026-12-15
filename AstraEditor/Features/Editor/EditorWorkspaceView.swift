@@ -4117,7 +4117,7 @@ struct EditorWorkspaceView: View {
                 Set(composition.layers.filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }.map(\.id)),
                 in: composition
               ),
-              let nestedID = TimelineGraphEngine.precomposeProject(
+              let nestedID = TimelineWorkspaceCommandService.precomposeLayers(
             &project,
             selectedLayerIDs: Set(composition.layers
                 .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
