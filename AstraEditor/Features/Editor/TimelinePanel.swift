@@ -95,7 +95,7 @@ struct TimelinePanel: View {
     @State private var keyframeDragDelta = 0
     @State private var showingTimecodePrompt = false
     @State private var timecodeInput = "00:00:00:00"
-    @State private var gestureArbiter = TimelineGestureArbiter()
+    @State private var interactionController = TimelineInteractionController()
     @State private var viewportPanTransaction = TimelineGestureTransaction<TimelineViewportModel>()
     @State private var editViewportTransaction = TimelineGestureTransaction<TimelineViewportModel>()
     @State private var rulerStartPlayheadTime: Double?
@@ -249,7 +249,7 @@ struct TimelinePanel: View {
                                 if abs(value.translation.width) <= abs(value.translation.height) {
                                     if value.startLocation.x >= labelWidth,
                                        value.startLocation.x <= geometry.size.width - reorderControlWidth {
-                                        _ = gestureArbiter.begin(.verticalScroll)
+                                        _ = interactionController.begin(.verticalScroll)
                                     }
                                     return
                                 }
@@ -258,10 +258,10 @@ struct TimelinePanel: View {
                                       !beganOnClip,
                                       draggingClipID == nil,
                                       draggingTrimClipID == nil else { return }
-                                if gestureArbiter.owner == nil {
-                                    guard gestureArbiter.begin(.viewportPan) else { return }
+                                if interactionController.owner == nil {
+                                    guard interactionController.begin(.viewportPan) else { return }
                                 }
-                                guard gestureArbiter.owner == .viewportPan else { return }
+                                guard interactionController.owner == .viewportPan else { return }
                                 if !viewportPanTransaction.isActive {
                                     _ = viewportPanTransaction.begin(with: viewport)
                                 }
@@ -271,10 +271,10 @@ struct TimelinePanel: View {
                                 panLastTranslation = value.translation.width
                             }
                             .onEnded { _ in
-                                if gestureArbiter.commit(.viewportPan) {
+                                if interactionController.commit(.viewportPan) {
                                     _ = viewportPanTransaction.commit()
                                 } else {
-                                    _ = gestureArbiter.commit(.verticalScroll)
+                                    _ = interactionController.commit(.verticalScroll)
                                 }
                                 panLastTranslation = 0
                             }
@@ -325,9 +325,9 @@ struct TimelinePanel: View {
                 guard !active else { return }
                 if let original = viewportPanTransaction.cancel() {
                     viewport = original
-                    _ = gestureArbiter.cancel(.viewportPan)
-                } else if gestureArbiter.owner == .verticalScroll {
-                    _ = gestureArbiter.cancel(.verticalScroll)
+                    _ = interactionController.cancel(.viewportPan)
+                } else if interactionController.owner == .verticalScroll {
+                    _ = interactionController.cancel(.verticalScroll)
                 }
                 panLastTranslation = 0
             }
@@ -338,7 +338,7 @@ struct TimelinePanel: View {
                 rulerStartPlayheadTime = nil
                 rulerStartTime = nil
                 lastFrameBoundaryHaptic = nil
-                _ = gestureArbiter.cancel(.rulerScrub)
+                _ = interactionController.cancel(.rulerScrub)
             }
             .onChange(of: isClipMoveGestureActive) { active in
                 guard !active, draggingClipID != nil else { return }
@@ -348,7 +348,7 @@ struct TimelinePanel: View {
                 clipDragTranslation = 0
                 activeSnapFrame = nil
                 lastFrameBoundaryHaptic = nil
-                _ = gestureArbiter.cancel(.clipMove)
+                _ = interactionController.cancel(.clipMove)
             }
             .onChange(of: isTrimGestureActive) { active in
                 guard !active, draggingTrimClipID != nil else { return }
@@ -358,14 +358,14 @@ struct TimelinePanel: View {
                 trimTranslation = 0
                 activeSnapFrame = nil
                 lastFrameBoundaryHaptic = nil
-                _ = gestureArbiter.cancel(.trim)
+                _ = interactionController.cancel(.trim)
             }
             .onChange(of: isTrackReorderGestureActive) { active in
                 guard !active, draggingLayerID != nil else { return }
                 draggingLayerID = nil
                 reorderTargetLayerID = nil
                 layerDragTranslation = 0
-                _ = gestureArbiter.cancel(.trackReorder)
+                _ = interactionController.cancel(.trackReorder)
             }
             .onChange(of: isRangeSelectionGestureActive) { active in
                 guard !active, rangeSelectionAnchorIndex != nil else { return }
@@ -375,7 +375,7 @@ struct TimelinePanel: View {
                 rangeSelectionAnchorIndex = nil
                 rangeSelectionBaseIDs.removeAll()
                 rangeSelectionBasePrimaryID = nil
-                _ = gestureArbiter.cancel(.rangeSelect)
+                _ = interactionController.cancel(.rangeSelect)
             }
             .onChange(of: isKeyframeMoveGestureActive) { active in
                 guard !active, draggingKeyframeID != nil else { return }
@@ -383,7 +383,7 @@ struct TimelinePanel: View {
             }
             )
         }
-        .modifier(TimelinePinchZoomModifier(viewport: $viewport, gestureArbiter: $gestureArbiter, leadingInset: Double(labelWidth), trailingInset: Double(reorderControlWidth)))
+        .modifier(TimelinePinchZoomModifier(viewport: $viewport, interactionController: $interactionController, leadingInset: Double(labelWidth), trailingInset: Double(reorderControlWidth)))
         .background(AstraTheme.background)
         .alert("Go to Timecode", isPresented: $showingTimecodePrompt) {
             TextField("HH:MM:SS:FF", text: $timecodeInput)
@@ -525,19 +525,19 @@ struct TimelinePanel: View {
                     .updating($isRulerScrubActive) { _, state, _ in state = true }
                     .onChanged { value in
                         if rulerStartTime == nil {
-                            guard gestureArbiter.begin(.rulerScrub) else { return }
+                            guard interactionController.begin(.rulerScrub) else { return }
                             rulerStartPlayheadTime = playheadTime
                             lastFrameBoundaryHaptic = nil
                             rulerStartTime = layout.viewportCenterTime + Double(value.startLocation.x - layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
                         }
-                        guard gestureArbiter.owner == .rulerScrub else { return }
+                        guard interactionController.owner == .rulerScrub else { return }
                         let delta = Double(value.translation.width) / Double(max(layout.pointsPerSecond, 0.001))
                         let targetTime = frameAlignedTime(max((rulerStartTime ?? layout.viewportCenterTime) - delta, 0))
                         emitFrameBoundaryHaptic(TimelineTimebase.frame(for: targetTime, frameRate: frameRate), frameRate: frameRate)
                         onScrub(targetTime)
                     }
                     .onEnded { _ in
-                        guard gestureArbiter.commit(.rulerScrub) else { return }
+                        guard interactionController.commit(.rulerScrub) else { return }
                         rulerStartTime = nil
                         rulerStartPlayheadTime = nil
                         lastFrameBoundaryHaptic = nil
@@ -796,14 +796,14 @@ struct TimelinePanel: View {
                         guard value.startLocation.x <= trackNameWidth,
                               abs(value.translation.height) > abs(value.translation.width) * 1.2 else { return }
                         if rangeSelectionAnchorIndex == nil {
-                            guard gestureArbiter.begin(.rangeSelect) else { return }
+                            guard interactionController.begin(.rangeSelect) else { return }
                             rangeSelectionAnchorIndex = index
                             rangeSelectionBaseIDs = selectedAssetIDs
                             rangeSelectionBasePrimaryID = selectedAssetID
                             rangeSelectionBaseMode = isSelectionMode
                             isSelectionMode = true
                         }
-                        guard gestureArbiter.owner == .rangeSelect else { return }
+                        guard interactionController.owner == .rangeSelect else { return }
                         let layerRows = orderedMedia
                         guard let anchor = rangeSelectionAnchorIndex, !layerRows.isEmpty else { return }
                         let delta = Int((value.translation.height / rowHeight).rounded())
@@ -817,7 +817,7 @@ struct TimelinePanel: View {
                         selectedAssetID = asset.id
                     }
                     .onEnded { _ in
-                        _ = gestureArbiter.commit(.rangeSelect)
+                        _ = interactionController.commit(.rangeSelect)
                         rangeSelectionAnchorIndex = nil
                         rangeSelectionBaseIDs.removeAll()
                         rangeSelectionBasePrimaryID = nil
@@ -970,14 +970,14 @@ struct TimelinePanel: View {
                                       !lockedAssetIDs.contains(asset.id),
                                       abs(value.translation.width) > abs(value.translation.height) else { return }
                                 if draggingClipID != clip.id {
-                                    guard gestureArbiter.begin(.clipMove) else { return }
+                                    guard interactionController.begin(.clipMove) else { return }
                                     _ = editViewportTransaction.begin(with: viewport)
                                     onBeginEditTransaction()
                                     lastFrameBoundaryHaptic = nil
                                     draggingClipID = clip.id
                                     clipDragStartFrame = clip.startFrame
                                 }
-                                guard gestureArbiter.owner == .clipMove else { return }
+                                guard interactionController.owner == .clipMove else { return }
                                 let origin = clipDragStartFrame ?? clip.startFrame
                                 let dragX = layout.x(forFrame: clip.startFrame, frameRate: fps)
                                     + value.startLocation.x + value.translation.width
@@ -991,7 +991,7 @@ struct TimelinePanel: View {
                                 clipDragTranslation = value.translation.width
                             }
                             .onEnded { value in
-                                guard gestureArbiter.owner == .clipMove,
+                                guard interactionController.owner == .clipMove,
                                       draggingClipID == clip.id,
                                       let origin = clipDragStartFrame else {
                                     if draggingClipID == clip.id { onCommitEditTransaction() }
@@ -1004,7 +1004,7 @@ struct TimelinePanel: View {
                                 let target = snappedFrame(TimelineEngine.destinationFrame(startFrame: origin, offset: delta), excluding: clip.id, frameRate: fps)
                                 onMoveClip(clip.id, target, true)
                                 onCommitEditTransaction()
-                                _ = gestureArbiter.commit(.clipMove)
+                                _ = interactionController.commit(.clipMove)
                                 _ = editViewportTransaction.commit()
                                 emitTimelineHaptic(.medium)
                                 draggingClipID = nil
@@ -1158,23 +1158,23 @@ struct TimelinePanel: View {
                     .onChanged { value in
                         guard !lockedAssetIDs.contains(asset.id) else { return }
                         if draggingLayerID != asset.id {
-                            guard gestureArbiter.begin(.trackReorder) else { return }
+                            guard interactionController.begin(.trackReorder) else { return }
                             onBeginEditTransaction()
                         }
-                        guard gestureArbiter.owner == .trackReorder else { return }
+                        guard interactionController.owner == .trackReorder else { return }
                         draggingLayerID = asset.id
                         layerDragTranslation = value.translation.height
                         reorderTargetLayerID = reorderTargetID(for: asset, translationY: value.translation.height)
                     }
                     .onEnded { value in
-                        if gestureArbiter.owner == .trackReorder,
+                        if interactionController.owner == .trackReorder,
                            !lockedAssetIDs.contains(asset.id),
                            let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
                             onReorderLayer(asset.id, targetID)
                             emitTimelineHaptic(.medium)
                         }
                         if draggingLayerID == asset.id { onCommitEditTransaction() }
-                        _ = gestureArbiter.commit(.trackReorder)
+                        _ = interactionController.commit(.trackReorder)
                         draggingLayerID = nil
                         reorderTargetLayerID = nil
                         layerDragTranslation = 0
@@ -1211,7 +1211,7 @@ struct TimelinePanel: View {
                             if draggingTrimClipID == clip.id && draggingTrimEdge == edge {
                                 onCommitEditTransaction()
                             }
-                            if gestureArbiter.cancel(.trim),
+                            if interactionController.cancel(.trim),
                                let original = editViewportTransaction.cancel() {
                                 viewport = original
                             }
@@ -1222,14 +1222,14 @@ struct TimelinePanel: View {
                             return
                         }
                         if draggingTrimClipID != clip.id || draggingTrimEdge != edge {
-                            guard gestureArbiter.begin(.trim) else { return }
+                            guard interactionController.begin(.trim) else { return }
                             _ = editViewportTransaction.begin(with: viewport)
                             onBeginEditTransaction()
                             lastFrameBoundaryHaptic = nil
                             draggingTrimClipID = clip.id
                             draggingTrimEdge = edge
                         }
-                        guard gestureArbiter.owner == .trim else { return }
+                        guard interactionController.owner == .trim else { return }
                         let edgeOriginX = edge == .leading
                             ? layout.x(forFrame: clip.startFrame, frameRate: frameRate)
                             : layout.x(forFrame: clip.endFrame, frameRate: frameRate)
@@ -1254,7 +1254,7 @@ struct TimelinePanel: View {
                         trimTranslation = value.translation.width
                     }
                     .onEnded { value in
-                        guard gestureArbiter.owner == .trim,
+                        guard interactionController.owner == .trim,
                               draggingTrimClipID == clip.id,
                               draggingTrimEdge == edge else {
                             if draggingTrimClipID == clip.id && draggingTrimEdge == edge {
@@ -1264,7 +1264,7 @@ struct TimelinePanel: View {
                         }
                         guard !lockedAssetIDs.contains(clip.mediaID) else {
                             onCommitEditTransaction()
-                            _ = gestureArbiter.cancel(.trim)
+                            _ = interactionController.cancel(.trim)
                             if let original = editViewportTransaction.cancel() { viewport = original }
                             draggingTrimClipID = nil
                             draggingTrimEdge = nil
@@ -1286,7 +1286,7 @@ struct TimelinePanel: View {
                         }
                         onTrimClip(clip.id, edge, target)
                         onCommitEditTransaction()
-                        _ = gestureArbiter.commit(.trim)
+                        _ = interactionController.commit(.trim)
                         _ = editViewportTransaction.commit()
                         emitTimelineHaptic(.medium)
                         draggingTrimClipID = nil
@@ -1354,7 +1354,7 @@ struct TimelinePanel: View {
     ) {
         guard !lockedAssetIDs.contains(layerID) else { return }
         if draggingKeyframeID != keyframe.id || keyframeDragLayerID != layerID {
-            guard gestureArbiter.begin(.keyframeMove) else { return }
+            guard interactionController.begin(.keyframeMove) else { return }
             onBeginEditTransaction()
             if selectedKeyframeProperty != keyframe.property || selectedKeyframeLayerID != layerID {
                 selectedKeyframeIDs.removeAll()
@@ -1375,7 +1375,7 @@ struct TimelinePanel: View {
             }.map(\.id))
             draggingKeyframeID = keyframe.id
         }
-        guard gestureArbiter.owner == .keyframeMove,
+        guard interactionController.owner == .keyframeMove,
               let baseline = keyframeDragBaseline.first(where: { $0.id == keyframe.id }) else { return }
 
         let rawDelta = layout.frameDelta(forTranslation: translation, frameRate: frameRate)
@@ -1430,7 +1430,7 @@ struct TimelinePanel: View {
         layout: TimelineCoordinateSpace,
         frameRate: Int
     ) {
-        guard gestureArbiter.owner == .keyframeMove,
+        guard interactionController.owner == .keyframeMove,
               draggingKeyframeID == keyframe.id,
               keyframeDragLayerID == layerID else {
             if draggingKeyframeID == keyframe.id { onCommitEditTransaction() }
@@ -1452,13 +1452,13 @@ struct TimelinePanel: View {
         )
         onEditLayerKeyframes(layerID, updated)
         onCommitEditTransaction()
-        _ = gestureArbiter.commit(.keyframeMove)
+        _ = interactionController.commit(.keyframeMove)
         resetKeyframeDrag(cancel: false)
     }
 
     private func resetKeyframeDrag(cancel: Bool) {
         if cancel {
-            _ = gestureArbiter.cancel(.keyframeMove)
+            _ = interactionController.cancel(.keyframeMove)
             if draggingKeyframeID != nil { onCommitEditTransaction() }
         }
         draggingKeyframeID = nil
@@ -1749,7 +1749,7 @@ private struct AudioWaveformShape: Shape {
 
 private struct TimelinePinchZoomModifier: ViewModifier {
     @Binding var viewport: TimelineViewportModel
-    @Binding var gestureArbiter: TimelineGestureArbiter
+    @Binding var interactionController: TimelineInteractionController
     let leadingInset: Double
     let trailingInset: Double
     @State private var lastMagnification: CGFloat?
@@ -1763,11 +1763,11 @@ private struct TimelinePinchZoomModifier: ViewModifier {
                     MagnifyGesture()
                         .updating($isMagnifying) { _, state, _ in state = true }
                         .onChanged { value in
-                            if gestureArbiter.owner == nil {
-                                guard gestureArbiter.begin(.pinchZoom) else { return }
+                            if interactionController.owner == nil {
+                                guard interactionController.begin(.pinchZoom) else { return }
                                 pinchViewportSnapshot = viewport
                             }
-                            guard gestureArbiter.owner == .pinchZoom else { return }
+                            guard interactionController.owner == .pinchZoom else { return }
                             let previous = lastMagnification ?? 1
                             let magnification = max(value.magnification, 0.01)
                             let panelWidth = viewport.laneWidth + leadingInset + trailingInset
@@ -1776,7 +1776,7 @@ private struct TimelinePinchZoomModifier: ViewModifier {
                             lastMagnification = magnification
                         }
                         .onEnded { _ in
-                            _ = gestureArbiter.commit(.pinchZoom)
+                            _ = interactionController.commit(.pinchZoom)
                             pinchViewportSnapshot = nil
                             lastMagnification = nil
                         }
@@ -1786,13 +1786,13 @@ private struct TimelinePinchZoomModifier: ViewModifier {
                     viewport = snapshot
                     pinchViewportSnapshot = nil
                     lastMagnification = nil
-                    _ = gestureArbiter.cancel(.pinchZoom)
+                    _ = interactionController.cancel(.pinchZoom)
                 }
         } else {
             content.background {
                 TimelinePinchZoomRecognizer(
                     viewport: $viewport,
-                    gestureArbiter: $gestureArbiter,
+                    interactionController: $interactionController,
                     leadingInset: leadingInset
                 )
                 .allowsHitTesting(false)
@@ -1803,11 +1803,11 @@ private struct TimelinePinchZoomModifier: ViewModifier {
 
 private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
     @Binding var viewport: TimelineViewportModel
-    @Binding var gestureArbiter: TimelineGestureArbiter
+    @Binding var interactionController: TimelineInteractionController
     let leadingInset: Double
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(viewport: $viewport, gestureArbiter: $gestureArbiter, leadingInset: leadingInset)
+        Coordinator(viewport: $viewport, interactionController: $interactionController, leadingInset: leadingInset)
     }
 
     func makeUIView(context: Context) -> UIView {
@@ -1823,7 +1823,7 @@ private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.viewport = $viewport
-        context.coordinator.gestureArbiter = $gestureArbiter
+        context.coordinator.interactionController = $interactionController
         context.coordinator.leadingInset = leadingInset
         context.coordinator.surfaceView = uiView
         context.coordinator.attachRecognizer()
@@ -1835,7 +1835,7 @@ private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var viewport: Binding<TimelineViewportModel>
-        var gestureArbiter: Binding<TimelineGestureArbiter>
+        var interactionController: Binding<TimelineInteractionController>
         var leadingInset: Double
         weak var surfaceView: UIView?
         weak var recognizerHost: UIView?
@@ -1846,11 +1846,11 @@ private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
 
         init(
             viewport: Binding<TimelineViewportModel>,
-            gestureArbiter: Binding<TimelineGestureArbiter>,
+            interactionController: Binding<TimelineInteractionController>,
             leadingInset: Double
         ) {
             self.viewport = viewport
-            self.gestureArbiter = gestureArbiter
+            self.interactionController = interactionController
             self.leadingInset = leadingInset
         }
 
@@ -1898,13 +1898,13 @@ private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
             switch recognizer.state {
             case .began:
                 previousScale = 1
-                acquiredGesture = gestureArbiter.wrappedValue.begin(.pinchZoom)
+                acquiredGesture = interactionController.wrappedValue.begin(.pinchZoom)
                 if acquiredGesture {
                     viewportSnapshot = viewport.wrappedValue
                 }
             case .changed:
                 guard acquiredGesture,
-                      gestureArbiter.wrappedValue.owner == .pinchZoom,
+                      interactionController.wrappedValue.owner == .pinchZoom,
                       factorIsValid(recognizer.scale),
                       let surfaceView else { return }
                 let currentScale = max(recognizer.scale, 0.01)
@@ -1914,7 +1914,7 @@ private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
                 viewport.wrappedValue.zoom(by: Double(factor), anchorX: Double(location.x) - leadingInset)
             case .ended:
                 if acquiredGesture {
-                    _ = gestureArbiter.wrappedValue.commit(.pinchZoom)
+                    _ = interactionController.wrappedValue.commit(.pinchZoom)
                     viewportSnapshot = nil
                 }
                 acquiredGesture = false
@@ -1935,7 +1935,7 @@ private struct TimelinePinchZoomRecognizer: UIViewRepresentable {
             if let viewportSnapshot {
                 viewport.wrappedValue = viewportSnapshot
             }
-            _ = gestureArbiter.wrappedValue.cancel(.pinchZoom)
+            _ = interactionController.wrappedValue.cancel(.pinchZoom)
             viewportSnapshot = nil
             acquiredGesture = false
             previousScale = 1
