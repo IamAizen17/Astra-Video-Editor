@@ -25,6 +25,40 @@ struct TimelineAudioSegment: Identifiable, Equatable {
 }
 
 enum TimelineAudioScheduler {
+    /// Clips whose audio cannot currently be represented by the AV composition mixer.
+    /// Hold-frame clips intentionally produce no audio because source time is stationary.
+    static func unsupportedAudioClipIDs(
+        in composition: TimelineComposition,
+        project: EditorProject
+    ) -> [UUID] {
+        var visited = Set<UUID>()
+        var unsupported: [UUID] = []
+
+        func collect(_ current: TimelineComposition) {
+            guard visited.insert(current.id).inserted else { return }
+            defer { visited.remove(current.id) }
+
+            for layer in current.layers where layer.isVisible {
+                if layer.source == .precomposition,
+                   let nestedID = layer.precompositionID,
+                   let nested = project.compositions.first(where: { $0.id == nestedID }) {
+                    collect(nested)
+                    continue
+                }
+                guard layer.source == .media,
+                      let mediaID = layer.sourceMediaID,
+                      let asset = project.media.first(where: { $0.id == mediaID }),
+                      asset.kind == .audio || asset.kind == .video else { continue }
+                for clip in layer.clips where clip.reversesPlayback || clip.holdsSourceFrame {
+                    unsupported.append(clip.id)
+                }
+            }
+        }
+
+        collect(composition)
+        return unsupported
+    }
+
     static func signature(
         in composition: TimelineComposition,
         project: EditorProject,
