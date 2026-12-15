@@ -300,8 +300,7 @@ enum TimelineAudioScheduler {
                         property: "timeRemap",
                         fallback: [Double(clip.sourceStartFrame)]
                     )
-                    let rootLocalFrame = (clippedStart - timeOffset) * frameRate - Double(layer.startFrame)
-                    guard let mappedSourceFrame = evaluator.value(at: rootLocalFrame).first,
+                    guard let mappedSourceFrame = evaluator.value(at: Double(destinationStartFrame)).first,
                           mappedSourceFrame.isFinite else { continue }
                     exactSourceStartFrame = mappedSourceFrame
                 } else {
