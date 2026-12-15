@@ -1909,6 +1909,8 @@ final class TimelineFrameCompositor {
             )
         }
         if let cached {
+            os_signpost(.event, log: Self.performanceLog, name: "PreviewVideoDecodeCacheHit",
+                        "frame=%d media=%{public}@", sourceFrame, mediaID.uuidString as NSString)
             return requestCoordinator.isCurrent(requestID) ? cached : nil
         }
         guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
@@ -1937,9 +1939,13 @@ final class TimelineFrameCompositor {
         let tolerance = CMTime(value: 1, timescale: Int32(frameRate))
         let key = url.path + "#\(Int(renderSize.width))x\(Int(renderSize.height))#fps-\(frameRate)#\(isRealTimePlayback ? "realtime" : "exact")"
         let generator = imageGenerator(for: key, assetURL: url, maximumSize: renderSize, tolerance: tolerance)
+        let fallbackSignpostID = OSSignpostID(log: Self.performanceLog)
+        os_signpost(.begin, log: Self.performanceLog, name: "PreviewVideoGeneratorFallback", signpostID: fallbackSignpostID,
+                    "frame=%d media=%{public}@", sourceFrame, mediaID.uuidString as NSString)
         do {
             let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(frameRate))
             let result = try await generator.image(at: time)
+            os_signpost(.end, log: Self.performanceLog, name: "PreviewVideoGeneratorFallback", signpostID: fallbackSignpostID)
             guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
             let decoded = UIImage(cgImage: result.image)
             await cache.cacheMediaFrame(
@@ -1952,6 +1958,7 @@ final class TimelineFrameCompositor {
             )
             return decoded
         } catch {
+            os_signpost(.end, log: Self.performanceLog, name: "PreviewVideoGeneratorFallback", signpostID: fallbackSignpostID)
             return nil
         }
     }
