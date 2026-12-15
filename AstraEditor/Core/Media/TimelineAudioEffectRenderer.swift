@@ -94,16 +94,19 @@ enum TimelineAudioEffectRenderer {
             }
             expectedOutputFrames = Int(frameCount.rounded())
         } else {
-            let sourceFramesValue = ceil(
-                Double(max(segment.sourceDurationFrames, 1)) * 48_000 / Double(max(segment.sourceFrameRate, 1))
-            )
-            guard sourceFramesValue.isFinite, sourceFramesValue >= 1,
+            let extractedFile = try AVAudioFile(forReading: extractedURL)
+            let sourceSampleRate = extractedFile.processingFormat.sampleRate
+            let sourceDurationSeconds = Double(max(segment.sourceDurationFrames, 1))
+                / Double(max(segment.sourceFrameRate, 1))
+            let sourceFramesValue = ceil(sourceDurationSeconds * sourceSampleRate)
+            guard sourceSampleRate.isFinite, sourceSampleRate > 0,
+                  sourceFramesValue.isFinite, sourceFramesValue >= 1,
                   sourceFramesValue < Double(Int64.max) else {
                 throw TimelineAudioEffectRenderError.sourceRangeUnavailable
             }
             expectedOutputFrames = try Self.outputFrameCount(
                 sourceFrameCount: Int64(sourceFramesValue),
-                sourceSampleRate: 48_000,
+                sourceSampleRate: sourceSampleRate,
                 outputSampleRate: 48_000,
                 playbackRate: segment.playbackRate
             )
