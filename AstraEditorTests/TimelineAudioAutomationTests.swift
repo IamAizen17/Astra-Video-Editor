@@ -253,12 +253,12 @@ final class TimelineAudioAutomationTests: XCTestCase {
             source: .media,
             sourceMediaID: media.id,
             clips: [clip],
-            startFrame: 0,
-            durationFrames: 30,
             timeRemapKeyframes: [
                 TimelineKeyframe(frame: 0, property: "timeRemap", values: [0]),
                 TimelineKeyframe(frame: 30, property: "timeRemap", values: [60])
-            ]
+            ],
+            startFrame: 0,
+            durationFrames: 30
         )
         project.media = [media]
         project.compositions[0].durationFrames = 60
@@ -332,12 +332,12 @@ final class TimelineAudioAutomationTests: XCTestCase {
             source: .media,
             sourceMediaID: media.id,
             clips: [clip],
-            startFrame: 0,
-            durationFrames: 30,
             timeRemapKeyframes: [
                 TimelineKeyframe(frame: 0, property: "timeRemap", values: [0]),
                 TimelineKeyframe(frame: 30, property: "timeRemap", values: [30])
             ],
+            startFrame: 0,
+            durationFrames: 30,
             audioSettings: TimelineAudioSettings(volumeKeyframes: [
                 TimelineKeyframe(frame: 0, property: "audioVolume", values: [0.5]),
                 TimelineKeyframe(frame: 30, property: "audioVolume", values: [1])
@@ -531,11 +531,11 @@ final class TimelineAudioAutomationTests: XCTestCase {
             trackIndex: 0,
             source: .precomposition,
             precompositionID: nested.id,
-            durationFrames: 30,
             timeRemapKeyframes: [
                 TimelineKeyframe(frame: 0, property: "timeRemap", values: [0]),
                 TimelineKeyframe(frame: 30, property: "timeRemap", values: [60])
-            ]
+            ],
+            durationFrames: 30
         )
         project.media = [media]
         project.compositions[0].durationFrames = 30
