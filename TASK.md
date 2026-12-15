@@ -1483,3 +1483,10 @@ Prevention requirements for future workspace changes:
 - Keep the launch-crash regression tests and physical-device verification separate from archive success. A successful IPA build alone does not establish that the launch crash is fixed.
 
 Crash mitigation commits: 879c1962, 0b2b93fe, 2aa1199e, c7f3cf7, 65525e1. User-reported successful opening after the final mitigation is recorded; broader device/OS and navigation stress coverage remains pending.
+
+## Build repair (2026-12-15)
+
+- [x] Correct the three over-escaped Swift key paths in `TimelinePanelInteractionTests.swift`.
+- [x] Split audio-effect render cache identity construction into explicit components to avoid Swift type-checker complexity while preserving field order and values.
+- [x] Write audio render silence padding in bounded 2,048-frame chunks until the expected output length is reached.
+- [ ] Verify the latest rebranding commit with the iOS Simulator build/test workflow and a manual unsigned archive run.
