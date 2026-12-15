@@ -1889,7 +1889,7 @@ struct EditorWorkspaceView: View {
             let orderedClips = layer.clips.sorted { $0.startFrame < $1.startFrame }
             let firstClip = orderedClips.first
             let lastClip = orderedClips.last
-            let sourceDuration = orderedClips.compactMap(\\.sourceDurationFrames).max() ?? layer.durationFrames
+            let sourceDuration = orderedClips.compactMap(\.sourceDurationFrames).max() ?? layer.durationFrames
             let startOffset = max(layer.startFrame - (firstClip?.startFrame ?? layer.startFrame), 0)
             let endOffset = lastClip.map { clip in
                 let finalFrame = min(max(layer.endFrame - 1, clip.startFrame), clip.endFrame - 1)
@@ -2557,6 +2557,7 @@ struct EditorWorkspaceView: View {
                 ForEach(TimelineWorkspaceMode.allCases, id: \.self) { mode in
                     Button {
                         withAnimation(.easeInOut(duration: 0.2)) {
+                            compactTimelineHeight = nil
                             timelineWorkspaceMode = mode
                         }
                     } label: {
