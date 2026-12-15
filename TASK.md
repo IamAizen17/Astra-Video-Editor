@@ -200,11 +200,11 @@ The editor has substantial existing functionality, but the workspace and timelin
 ## P3: Architecture and maintainability
 
 - [x] Extract timeline coordinate conversion from `TimelinePanel` into `TimelineCoordinateSpace.swift`.
-- [ ] Extract timeline viewport state and transform ownership from `TimelinePanel`.
-- [ ] Extract gesture arbitration and gesture transaction lifecycle into a dedicated interaction controller.
-- [ ] Extract track list and layer hierarchy into dedicated SwiftUI views.
+- [x] Keep timeline viewport state and shared transform ownership in the dedicated `TimelineViewport.swift` model.
+- [x] Extract gesture arbitration and gesture transaction lifecycle into `TimelineInteractionController.swift`.
+- [x] Extract scrollable track-list composition, layer hierarchy labels and disclosure controls into reusable SwiftUI views.
 - [ ] Extract clip-lane rendering into reusable components.
-- [ ] Extract keyframe-lane rendering into reusable components.
+- [x] Extract keyframe-lane rendering into `TimelineKeyframeLaneView.swift`.
 - [ ] Move editor commands and project mutations out of `EditorWorkspaceView` into command/operation services.
 - [ ] Split `TimelineModels.swift` into domain models, editing operations, graph evaluation and history modules.
 - [ ] Split `TimelineFrameCompositor.swift` into layer composition, source resolution, effect processing and output publication.
@@ -213,10 +213,10 @@ The editor has substantial existing functionality, but the workspace and timelin
 
 ## Required regression and acceptance tests
 
-- [ ] Pan timeline without changing playhead.
-- [ ] Scrub ruler without changing viewport offset.
-- [ ] Zoom around a fixed anchor without content jump.
-- [ ] Playback-follow without breaking manual navigation.
+- [x] Pan timeline without changing playhead.
+- [x] Scrub ruler without changing viewport offset.
+- [x] Zoom around a fixed anchor without content jump.
+- [x] Playback-follow without breaking manual navigation.
 - [ ] Move clips left/right and clamp at frame zero.
 - [ ] Trim either edge inward/outward within source bounds.
 - [ ] Trim forward, reverse, hold and retimed clips.
@@ -248,15 +248,6 @@ The editor has substantial existing functionality, but the workspace and timelin
 - Persistence tests inject failures before atomic manifest replacement and verify the previous committed manifest and backup recovery. ProjectStore flush behavior is covered; process-kill and real scene-transition integration tests remain device-level follow-up work.
 - Command/diff-based history remains deferred until snapshot correctness and measured memory costs justify migration.
 
-## P3: Architecture and maintainability
-
-- [ ] Extract timeline viewport and coordinate conversion from `TimelinePanel`.
-- [ ] Extract gesture arbitration into a dedicated interaction controller.
-- [ ] Extract track list and layer hierarchy into dedicated views.
-- [ ] Extract clip and keyframe lane rendering into reusable components.
-- [ ] Move editor commands and mutations out of `EditorWorkspaceView`.
-- [ ] Split `TimelineModels.swift` into domain models, editing operations, graph evaluation and history.
-- [ ] Split `TimelineFrameCompositor.swift` into layer composition, source resolution, effect processing and output publication.
 - [ ] Keep SwiftUI view bodies declarative and avoid project-wide work in body evaluation.
 - [ ] Add diagnostics for edit transaction, timeline coordinate, playback and render scheduling.
 
