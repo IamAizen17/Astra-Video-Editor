@@ -1714,9 +1714,9 @@ final class TimelineFrameCompositor {
                 rasterLayerCache.setObject(decoded, forKey: key as NSString, cost: Self.imageCost(decoded))
                 return decoded
             case .video:
-                let remapEvaluator = layer.timeRemapKeyframes.flatMap { keyframes in
-                    guard !keyframes.isEmpty else { return nil }
-                    return TimelineGraphEngine.compiledEvaluator(
+                let remapEvaluator: TimelineGraphEngine.Evaluator?
+                if let keyframes = layer.timeRemapKeyframes, !keyframes.isEmpty {
+                    remapEvaluator = TimelineGraphEngine.compiledEvaluator(
                         compositionID: composition.id,
                         compositionRevision: composition.revision,
                         layerID: layer.id,
@@ -1724,6 +1724,8 @@ final class TimelineFrameCompositor {
                         keyframes: keyframes,
                         fallback: [0]
                     )
+                } else {
+                    remapEvaluator = nil
                 }
                 guard let sample = TimelineFrameScheduler.sourceFrameSample(
                     for: layer,
