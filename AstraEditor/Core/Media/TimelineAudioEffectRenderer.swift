@@ -235,14 +235,34 @@ enum TimelineAudioEffectRenderer {
             property: "timeRemap",
             fallback: [Double(segment.sourceStartFrame)]
         )
+        let remapSubdivisionsPerFrame = 4
+        let remappedSourceFrames: [Double]? = try {
+            guard let remapEvaluator else { return nil }
+            let (subdivisionCount, overflow) = max(segment.durationFrames, 1)
+                .multipliedReportingOverflow(by: remapSubdivisionsPerFrame)
+            guard !overflow, subdivisionCount <= 1_000_000 else {
+                throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+            }
+            return (0...subdivisionCount).map { subdivision in
+                if subdivision.isMultiple(of: 16_384) { try Task.checkCancellation() }
+                let rootFrame = Double(segment.destinationStartFrame)
+                    + Double(subdivision) / Double(remapSubdivisionsPerFrame)
+                return remapEvaluator.value(at: rootFrame).first ?? .nan
+            }
+        }()
 
         func sourceSamplePosition(_ outputSample: Int) -> Double? {
             let sourceFrame: Double
-            if let remapEvaluator {
-                let rootFrame = Double(segment.destinationStartFrame)
-                    + Double(outputSample) * fps / outputFormat.sampleRate
-                guard let value = remapEvaluator.value(at: rootFrame).first, value.isFinite else { return nil }
-                sourceFrame = value
+            if let remappedSourceFrames {
+                let frameOffset = Double(outputSample) * fps / outputFormat.sampleRate
+                let subdivisionPosition = frameOffset * Double(remapSubdivisionsPerFrame)
+                let lowerIndex = min(max(Int(floor(subdivisionPosition)), 0), remappedSourceFrames.count - 1)
+                let upperIndex = min(lowerIndex + 1, remappedSourceFrames.count - 1)
+                let lowerValue = remappedSourceFrames[lowerIndex]
+                let upperValue = remappedSourceFrames[upperIndex]
+                guard lowerValue.isFinite, upperValue.isFinite else { return nil }
+                let fraction = subdivisionPosition - Double(lowerIndex)
+                sourceFrame = lowerValue + (upperValue - lowerValue) * fraction
             } else {
                 let elapsedSeconds = Double(outputSample) / outputFormat.sampleRate
                 let direction = segment.isReversed ? -1.0 : 1.0
@@ -306,7 +326,7 @@ enum TimelineAudioEffectRenderer {
                     outputChannels[1][frame] = 0
                     continue
                 }
-                if remapEvaluator != nil,
+                if remappedSourceFrames != nil,
                    let nextPosition = sourceSamplePosition(min(written + frame + 1, outputCount - 1)),
                    abs(nextPosition - position) < 1e-9 {
                     outputChannels[0][frame] = 0
