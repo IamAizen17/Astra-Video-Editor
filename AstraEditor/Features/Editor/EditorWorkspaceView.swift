@@ -2159,7 +2159,9 @@ struct EditorWorkspaceView: View {
             onMoveClip: moveTimelineClip,
             onTrimClip: trimTimelineClip,
             onReorderLayer: reorderTimelineLayer,
-            onEditLayerKeyframes: updateTimelineLayerKeyframes
+            onEditLayerKeyframes: updateTimelineLayerKeyframes,
+            onBeginEditTransaction: beginTimelineHistoryTransaction,
+            onCommitEditTransaction: commitPendingHistoryTransaction
         ))
     }
 
@@ -3844,6 +3846,29 @@ struct EditorWorkspaceView: View {
             }
         }
         lastHistoryProject = updatedProject
+    }
+
+    private func beginTimelineHistoryTransaction() {
+        historyCommitTask?.cancel()
+        historyCommitTask = nil
+        if pendingHistorySnapshot == nil {
+            pendingHistorySnapshot = project
+        }
+    }
+
+    private func beginExplicitTimelineTransaction() -> EditorProject {
+        commitPendingHistoryTransaction()
+        return project
+    }
+
+    private func commitExplicitTimelineTransaction(from snapshot: EditorProject) {
+        guard snapshot != project else { return }
+        historyCommitTask?.cancel()
+        historyCommitTask = nil
+        pendingHistorySnapshot = nil
+        timelineHistory.record(snapshot)
+        lastHistoryProject = project
+        isApplyingHistory = true
     }
 
     private func commitPendingHistoryTransaction() {
