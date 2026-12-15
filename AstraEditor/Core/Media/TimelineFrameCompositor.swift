@@ -1709,7 +1709,13 @@ final class TimelineFrameCompositor {
             let frameIdentity = hasAnimatedOperators ? "-frame-\(localFrame)" : ""
             let key = "shape-\(composition.id.uuidString)-r\(composition.revision)-\(Self.cacheFingerprint(shape))\(frameIdentity)-\(width)x\(height)"
             if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
-            let rendered = renderShape(shape, scale: renderScale, frame: localFrame)
+            let rendered = renderShape(
+                shape,
+                scale: renderScale,
+                frame: localFrame,
+                composition: composition,
+                layer: layer
+            )
             rasterLayerCache.setObject(rendered, forKey: key as NSString, cost: Self.imageCost(rendered))
             return rendered
         case .text:
@@ -1732,7 +1738,15 @@ final class TimelineFrameCompositor {
                 let key = "animated-text-\(composition.id.uuidString)-r\(composition.revision)-\(Self.cacheFingerprint(descriptor))\(frameIdentity)"
                 if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
                 let layout = textGlyphLayout(text, style: style, size: size)
-                let rendered = renderAnimatedText(layout, animators: animators, frame: localFrame, scale: renderScale, size: size)
+                let rendered = renderAnimatedText(
+                    layout,
+                    animators: animators,
+                    frame: localFrame,
+                    scale: renderScale,
+                    size: size,
+                    composition: composition,
+                    layer: layer
+                )
                 rasterLayerCache.setObject(rendered, forKey: key as NSString, cost: Self.imageCost(rendered))
                 return rendered
             }
@@ -2194,7 +2208,13 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func renderShape(_ shape: TimelineShape, scale: CGFloat, frame: Int) -> UIImage {
+    private func renderShape(
+        _ shape: TimelineShape,
+        scale: CGFloat,
+        frame: Int,
+        composition: TimelineComposition,
+        layer: TimelineLayer
+    ) -> UIImage {
         let scale = max(scale.isFinite ? scale : 1, 0.01)
         let size = CGSize(width: CGFloat(shape.width) * scale, height: CGFloat(shape.height) * scale)
         let renderer = UIGraphicsImageRenderer(size: size)
@@ -2204,7 +2224,7 @@ final class TimelineFrameCompositor {
             var scaledShape = shape
             scaledShape.cornerRadius *= Double(scale)
             scaledShape.strokeWidth *= Double(scale)
-            let path = shapePath(scaledShape, rect: rect, frame: frame)
+            let path = shapePath(scaledShape, rect: rect, frame: frame, composition: composition, layer: layer)
             let hasTrimPaths = shape.operators?.contains(where: { $0.isEnabled && $0.kind == .trimPaths }) == true
             if hasTrimPaths || shape.kind == .ring || shape.kind == .line || shape.kind == .path {
                 output.cgContext.setStrokeColor(color(shape.strokeHex ?? shape.fillHex).cgColor)
@@ -2227,7 +2247,13 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func shapePath(_ shape: TimelineShape, rect: CGRect, frame: Int) -> UIBezierPath {
+    private func shapePath(
+        _ shape: TimelineShape,
+        rect: CGRect,
+        frame: Int,
+        composition: TimelineComposition,
+        layer: TimelineLayer
+    ) -> UIBezierPath {
         let basePath: UIBezierPath
         switch shape.kind {
         case .rectangle:
@@ -2264,24 +2290,20 @@ final class TimelineFrameCompositor {
         var result = basePath
         for shapeOperator in shape.operators ?? [] where shapeOperator.isEnabled {
             guard shapeOperator.kind == .trimPaths else { continue }
-            let start = TimelineGraphEngine.evaluate(
-                keyframes: shapeOperator.keyframes ?? [],
-                property: "trimStart",
-                at: frame,
-                fallback: [shapeOperator.startPercent]
-            ).first ?? shapeOperator.startPercent
-            let end = TimelineGraphEngine.evaluate(
-                keyframes: shapeOperator.keyframes ?? [],
-                property: "trimEnd",
-                at: frame,
-                fallback: [shapeOperator.endPercent]
-            ).first ?? shapeOperator.endPercent
-            let offset = TimelineGraphEngine.evaluate(
-                keyframes: shapeOperator.keyframes ?? [],
-                property: "trimOffset",
-                at: frame,
-                fallback: [shapeOperator.offsetPercent]
-            ).first ?? shapeOperator.offsetPercent
+            let operatorKeyframes = shapeOperator.keyframes ?? []
+            func operatorValue(_ property: String, fallback: Double) -> Double {
+                TimelineGraphEngine.compiledEvaluator(
+                    compositionID: composition.id,
+                    compositionRevision: composition.revision,
+                    layerID: layer.id,
+                    property: "shapeOperator:\(shapeOperator.id.uuidString):\(property)",
+                    keyframes: operatorKeyframes,
+                    fallback: [fallback]
+                ).value(at: Double(frame)).first ?? fallback
+            }
+            let start = operatorValue("trimStart", fallback: shapeOperator.startPercent)
+            let end = operatorValue("trimEnd", fallback: shapeOperator.endPercent)
+            let offset = operatorValue("trimOffset", fallback: shapeOperator.offsetPercent)
             result = trimmedPath(result, startPercent: start, endPercent: end, offsetPercent: offset)
         }
         return result
@@ -2516,52 +2538,30 @@ final class TimelineFrameCompositor {
         animators: [TimelineTextAnimator],
         frame: Int,
         scale: CGFloat,
-        size: CGSize
+        size: CGSize,
+        composition: TimelineComposition,
+        layer: TimelineLayer
     ) -> UIImage {
         let evaluatedAnimators = animators.map { animator in
             var selector = animator.rangeSelector
-            selector.start = TimelineGraphEngine.evaluate(
-                keyframes: animator.keyframes ?? [],
-                property: "rangeStart",
-                at: frame,
-                fallback: [selector.start]
-            ).first ?? selector.start
-            selector.end = TimelineGraphEngine.evaluate(
-                keyframes: animator.keyframes ?? [],
-                property: "rangeEnd",
-                at: frame,
-                fallback: [selector.end]
-            ).first ?? selector.end
-            selector.offset = TimelineGraphEngine.evaluate(
-                keyframes: animator.keyframes ?? [],
-                property: "rangeOffset",
-                at: frame,
-                fallback: [selector.offset]
-            ).first ?? selector.offset
-            let opacity = TimelineGraphEngine.evaluate(
-                keyframes: animator.keyframes ?? [],
-                property: "opacity",
-                at: frame,
-                fallback: [animator.opacity]
-            ).first ?? animator.opacity
-            let position = TimelineGraphEngine.evaluate(
-                keyframes: animator.keyframes ?? [],
-                property: "position",
-                at: frame,
-                fallback: [animator.positionX, animator.positionY]
-            )
-            let scaleValues = TimelineGraphEngine.evaluate(
-                keyframes: animator.keyframes ?? [],
-                property: "scale",
-                at: frame,
-                fallback: [animator.scaleX, animator.scaleY]
-            )
-            let tracking = TimelineGraphEngine.evaluate(
-                keyframes: animator.keyframes ?? [],
-                property: "tracking",
-                at: frame,
-                fallback: [animator.tracking]
-            ).first ?? animator.tracking
+            let animatorKeyframes = animator.keyframes ?? []
+            func animatorValue(_ property: String, fallback: [Double]) -> [Double] {
+                TimelineGraphEngine.compiledEvaluator(
+                    compositionID: composition.id,
+                    compositionRevision: composition.revision,
+                    layerID: layer.id,
+                    property: "textAnimator:\(animator.id.uuidString):\(property)",
+                    keyframes: animatorKeyframes,
+                    fallback: fallback
+                ).value(at: Double(frame))
+            }
+            selector.start = animatorValue("rangeStart", fallback: [selector.start]).first ?? selector.start
+            selector.end = animatorValue("rangeEnd", fallback: [selector.end]).first ?? selector.end
+            selector.offset = animatorValue("rangeOffset", fallback: [selector.offset]).first ?? selector.offset
+            let opacity = animatorValue("opacity", fallback: [animator.opacity]).first ?? animator.opacity
+            let position = animatorValue("position", fallback: [animator.positionX, animator.positionY])
+            let scaleValues = animatorValue("scale", fallback: [animator.scaleX, animator.scaleY])
+            let tracking = animatorValue("tracking", fallback: [animator.tracking]).first ?? animator.tracking
             return EvaluatedTextAnimator(
                 id: animator.id,
                 selector: selector,
