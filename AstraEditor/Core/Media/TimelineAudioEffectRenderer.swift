@@ -71,6 +71,7 @@ enum TimelineAudioEffectRenderer {
             String(segment.sourceDurationFrames),
             String(segment.sourceFrameRate),
             String(segment.isReversed),
+            String(segment.sourceFrameUpperBound ?? -1),
             String(data: timeRemapData, encoding: .utf8) ?? "",
             String(segment.destinationStartFrame),
             String(segment.durationFrames),
