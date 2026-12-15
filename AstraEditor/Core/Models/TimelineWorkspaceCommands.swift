@@ -253,4 +253,76 @@ enum TimelineWorkspaceCommandService {
         )
     }
 
+    static func duplicateLayers(
+        project: inout EditorProject,
+        assetIDs: Set<UUID>,
+        compositionID: UUID
+    ) -> [UUID] {
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else {
+            return []
+        }
+        let assets = project.media.filter { assetIDs.contains($0.id) }
+        let compositionSnapshot = project.compositions[compositionIndex]
+        var duplicatedIDs: [UUID] = []
+
+        for asset in assets {
+            guard let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
+                $0.id == asset.id || $0.sourceMediaID == asset.id
+            }),
+            TimelineFrameScheduler.canEditLayer(
+                project.compositions[compositionIndex].layers[layerIndex].id,
+                in: compositionSnapshot
+            ) else { continue }
+
+            var copy = project.compositions[compositionIndex].layers[layerIndex]
+            copy.id = UUID()
+            copy.regenerateKeyframeIDs()
+            copy.name += " Copy"
+            let occupiedTracks = Set(project.compositions[compositionIndex].layers.map(\\.trackIndex))
+            let duplicatesAudio = copy.sourceMediaID.flatMap { mediaID in
+                project.media.first(where: { $0.id == mediaID })?.kind == .audio ? mediaID : nil
+            } != nil
+            copy.trackIndex = duplicatesAudio
+                ? TimelineEngine.nextAvailableAudioTrackIndex(occupied: occupiedTracks)
+                : TimelineEngine.nextAvailableTrackIndex(occupied: occupiedTracks)
+            let frameOffset = max(project.frameRate, 1)
+            copy.startFrame = TimelineEngine.destinationFrame(startFrame: copy.startFrame, offset: frameOffset)
+
+            if copy.source == .media, let sourceID = copy.sourceMediaID,
+               let source = project.media.first(where: { $0.id == sourceID }) {
+                var duplicate = source
+                duplicate.id = UUID()
+                duplicate.originalName += " Copy"
+                project.media.append(duplicate)
+                copy.id = duplicate.id
+                copy.sourceMediaID = duplicate.id
+                copy.clips = copy.clips.map { clip in
+                    var segment = clip
+                    segment.id = UUID()
+                    segment.mediaID = duplicate.id
+                    segment.trackIndex = copy.trackIndex
+                    return TimelineEngine.move(segment, by: frameOffset)
+                }
+                if compositionID == project.rootCompositionID {
+                    project.clips.append(contentsOf: copy.clips)
+                }
+            } else {
+                copy.clips = copy.clips.map { clip in
+                    var segment = clip
+                    segment.id = UUID()
+                    segment.trackIndex = copy.trackIndex
+                    return TimelineEngine.move(segment, by: frameOffset)
+                }
+            }
+
+            project.compositions[compositionIndex].layers.append(copy)
+            duplicatedIDs.append(copy.sourceMediaID ?? copy.id)
+        }
+
+        project.compositions[compositionIndex].layers = TimelineComposition.stableTrackOrder(
+            project.compositions[compositionIndex].layers
+        )
+        return duplicatedIDs
+    }
+
 }
