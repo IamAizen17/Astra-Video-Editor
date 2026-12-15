@@ -2203,6 +2203,8 @@ enum TimelineGraphEngine {
             self.fallback = fallback
         }
 
+        var isEmpty: Bool { points.isEmpty }
+
         func value(at frame: Double) -> [Double] {
             lock.lock()
             defer { lock.unlock() }
@@ -2243,6 +2245,7 @@ enum TimelineGraphEngine {
         let layerID: UUID
         let property: String
         let fallback: [Double]
+        let forceHold: Bool
     }
 
     private static let compiledEvaluatorLock = NSLock()
@@ -2256,14 +2259,16 @@ enum TimelineGraphEngine {
         layerID: UUID,
         property: String,
         keyframes: [TimelineKeyframe],
-        fallback: [Double]
+        fallback: [Double],
+        forceHold: Bool = false
     ) -> Evaluator {
         let key = CompiledEvaluatorKey(
             compositionID: compositionID,
             compositionRevision: compositionRevision,
             layerID: layerID,
             property: property,
-            fallback: fallback
+            fallback: fallback,
+            forceHold: forceHold
         )
         compiledEvaluatorLock.lock()
         if let cached = compiledEvaluators[key] {
@@ -2284,8 +2289,14 @@ enum TimelineGraphEngine {
         }
         compiledEvaluatorOrder.removeAll { staleKeys.contains($0) }
 
+        let propertyKeyframes = keyframes.filter { $0.property == property }
+        let compiledKeyframes = forceHold
+            ? propertyKeyframes.map {
+                TimelineKeyframe(frame: $0.frame, property: $0.property, values: $0.values, interpolation: .hold)
+            }
+            : propertyKeyframes
         let evaluator = Evaluator(
-            points: TimelineKeyframeEditing.canonicalized(keyframes.filter { $0.property == property }),
+            points: TimelineKeyframeEditing.canonicalized(compiledKeyframes),
             fallback: fallback
         )
         compiledEvaluators[key] = evaluator
