@@ -628,7 +628,7 @@ struct EditorWorkspaceView: View {
                 .presentationDragIndicator(.visible)
             }
         }
-        })
+        )
     }
 
     private var workspaceSheetGroupThree: some View {
