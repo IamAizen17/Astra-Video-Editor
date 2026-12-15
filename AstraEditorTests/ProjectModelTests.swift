@@ -4148,5 +4148,46 @@ final class RenderQueuePersistenceTests: XCTestCase {
         XCTAssertEqual(root.revision, 1)
     }
 
+    func testHistoryMemoryReportMeasuresRetainedProjectSnapshots() throws {
+        var project = EditorProject.make(name: "History memory profile")
+        var history = TimelineProjectHistory()
+        for index in 0..<12 {
+            project.name = "History revision \(index)"
+            project.compositions[0].revision = index
+            history.record(project)
+        }
+
+        let report = try history.memoryReport()
+        XCTAssertEqual(report.undoSnapshotCount, 12)
+        XCTAssertEqual(report.redoSnapshotCount, 0)
+        XCTAssertGreaterThan(report.estimatedSerializedBytes, 0)
+        XCTAssertGreaterThan(report.largestSnapshotBytes, 0)
+        XCTAssertGreaterThanOrEqual(report.estimatedSerializedBytes, report.largestSnapshotBytes)
+    }
+
+    func testHistoryMemoryProfileWithSixtyFullProjectSnapshots() throws {
+        var project = EditorProject.make(name: "Large history memory profile")
+        project.compositions[0].layers = (0..<180).map { index in
+            TimelineLayer(
+                name: "Layer \(index)",
+                trackIndex: index,
+                source: .shape,
+                shape: TimelineShape(kind: .rectangle),
+                startFrame: index,
+                durationFrames: 900
+            )
+        }
+        measure(metrics: [XCTMemoryMetric()]) {
+            var history = TimelineProjectHistory()
+            for revision in 0..<60 {
+                project.compositions[0].revision = revision
+                project.name = "Large revision \(revision)"
+                history.record(project)
+            }
+            XCTAssertEqual(try? history.memoryReport().undoSnapshotCount, 60)
+        }
+    }
+
+
 }
 
