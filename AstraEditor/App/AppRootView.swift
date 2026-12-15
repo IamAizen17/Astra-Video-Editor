@@ -19,9 +19,10 @@ struct AppRootView: View {
 
     var body: some View {
         NavigationStack {
+            AnyView(
             ZStack {
                 AstraTheme.background.ignoresSafeArea()
-                Group {
+                AnyView(Group {
                     switch selectedSection {
                     case .home: HomeView(onCreate: presentNewProject, onOpen: openProject)
                     case .projects: ProjectsView(onOpen: openProject, selectedProjectIDs: $selectedProjectIDs)
@@ -29,8 +30,9 @@ struct AppRootView: View {
                     case .settings: SettingsView()
                     }
                 }
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .id(activeTheme)
+                .id(activeTheme))
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { navigationDock }
             .toolbar(.hidden, for: .navigationBar)
@@ -38,7 +40,7 @@ struct AppRootView: View {
                 get: { activeProject != nil },
                 set: { if !$0 { activeProject = nil } }
             )) {
-                if let project = activeProject { EditorWorkspaceView(project: project) }
+                AnyView(activeProject.map { AnyView(EditorWorkspaceView(project: $0)) } ?? AnyView(EmptyView()))
             }
             .sheet(isPresented: $showingNewProject) {
                 NewProjectPanel { project in
@@ -57,7 +59,7 @@ struct AppRootView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This permanently deletes the selected project files and imported media. This action cannot be undone.")
-            }
+            )
         }
         .tint(AstraTheme.accent)
         .preferredColorScheme(activeTheme == "White Theme" || activeTheme == "Eye Protection" ? .light : .dark)
