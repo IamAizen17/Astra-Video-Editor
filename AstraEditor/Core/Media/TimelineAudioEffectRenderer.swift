@@ -89,7 +89,7 @@ enum TimelineAudioEffectRenderer {
         let expectedOutputFrames: Int
         if segment.isReversed || !segment.timeRemapKeyframes.isEmpty {
             let frameCount = Double(max(segment.durationFrames, 1)) / Double(normalizedFrameRate) * 48_000
-            guard frameCount.isFinite, frameCount >= 1, frameCount <= 12_000_000 else {
+            guard frameCount.isFinite, frameCount >= 1, frameCount < Double(Int.max - 1) else {
                 throw TimelineAudioEffectRenderError.sourceRangeUnavailable
             }
             expectedOutputFrames = Int(frameCount.rounded())
@@ -122,7 +122,7 @@ enum TimelineAudioEffectRenderer {
             let renderSegment: TimelineAudioSegment
             if segment.isReversed || !segment.timeRemapKeyframes.isEmpty {
                 let mappedURL = directory.appendingPathComponent("mapped-\(hash(renderIdentity)).caf")
-                let expectedMappedFrames = max(Int((Double(segment.durationFrames) / Double(TimelineTimebase.normalizedFrameRate(frameRate)) * 48_000).rounded()), 1)
+                let expectedMappedFrames = expectedOutputFrames
                 let cachedMappedFrames = (try? AVAudioFile(forReading: mappedURL).length) ?? 0
                 if cachedMappedFrames != Int64(expectedMappedFrames) {
                     try? fileManager.removeItem(at: mappedURL)
@@ -146,7 +146,7 @@ enum TimelineAudioEffectRenderer {
                     }
                 }
                 renderInputURL = mappedURL
-                let outputFrames = max(Int((Double(segment.durationFrames) / Double(TimelineTimebase.normalizedFrameRate(frameRate)) * 48_000).rounded()), 1)
+                let outputFrames = expectedMappedFrames
                 renderSegment = TimelineAudioSegment(
                     id: segment.id,
                     layerID: segment.layerID,
