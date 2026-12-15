@@ -1674,6 +1674,11 @@ struct TimelineProjectHistory {
         redoSnapshots.removeAll(keepingCapacity: true)
     }
 
+    mutating func recordTransaction(before: EditorProject, after: EditorProject) {
+        guard before != after else { return }
+        record(before)
+    }
+
     mutating func undo(current: EditorProject) -> EditorProject? {
         guard let snapshot = undoSnapshots.popLast() else { return nil }
         if redoSnapshots.last != current {
