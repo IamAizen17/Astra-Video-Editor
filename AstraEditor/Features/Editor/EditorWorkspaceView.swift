@@ -4207,6 +4207,8 @@ struct EditorWorkspaceView: View {
         }
         guard let replacement = project.compositions.first(where: { $0.id == compositionID })?
             .layers.first(where: { $0.precompositionID == nestedID }) else {
+            commitExplicitTimelineTransaction(from: historySnapshot)
+            store.save(project)
             showNotice("The precomposition was created, but its parent layer could not be selected.")
             return
         }
