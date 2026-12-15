@@ -1428,3 +1428,40 @@ Implementation commits: `879c1962` (timeline marker type-erasure boundary), `0b2
 - [x] Add AnyView boundaries between the editor’s three accumulated sheet-modifier groups and at the editor navigation destination root, limiting the generic metadata surface during NavigationStack transitions.
 - [ ] Run iOS Simulator build and full tests; inspect compiler and runtime logs.
 - [ ] Verify Home, Projects, existing-project open, new-project open, and repeated editor navigation on the affected iPhone. This remains unverified until device reproduction passes.
+
+## Editor workspace rebuild and crash-prevention rules (2026-12-15)
+
+### Workspace implementation
+
+- [x] Replace the large default timeline allocation with a compact-first docked preview/timeline layout.
+- [x] Keep the preview above the timeline on both phone and tablet layouts; do not switch to a side-by-side timeline automatically based only on width.
+- [x] Add independently selectable Compact, Expanded and Full Screen timeline modes. Compact is the default; changing modes resets the manual height override so each mode uses its intended size.
+- [x] Keep preview full-screen independent from timeline full-screen.
+- [x] Add explicit preview full-screen modes: Off, Landscape and Portrait. Full-screen is opt-in and requests the selected supported scene orientation; exiting restores the device's normal orientation policy.
+- [x] Consolidate transform, effects, shape, text, appearance/blend, audio, speed, time-remap and graph tools under one contextual inspector surface with a shared title and close affordance.
+- [x] Reduce inspector height so the timeline remains visible while editing properties.
+- [ ] Verify timeline resizing, mode persistence and inspector context on small iPhones, large iPhones and iPads in portrait and landscape.
+- [ ] Verify orientation requests and restoration on physical iPhone and iPad hardware; Simulator layout checks do not prove device rotation behavior.
+- [ ] Audit all inspector panels for explicit commit/cancel semantics, undo grouping, numeric field focus, keyboard dismissal and live-preview rollback.
+- [ ] Verify transform anchor, position, scale and rotation use the same composition-space coordinate convention in numeric controls, canvas handles, keyframes and export.
+- [ ] Profile state invalidation to ensure high-frequency property edits do not rebuild the full workspace or timeline.
+
+### Editor launch crash: failure mechanism and prevention
+
+The reported launch crash was a Swift runtime stack-recursion failure during SwiftUI view-graph construction/update, not an ordinary memory-pressure termination. The main-thread stack repeatedly entered generic metadata substitution and mangled-type decoding (SubstGenericParametersFromMetadata, TypeDecoder::decodeMangledType, swift_getTypeByMangledName, generic requirement checking), then reached SwiftUI GeometryReader.Child.updateValue, DynamicViewList, preference combiners and NavigationStackCoordinator while the editor destination was being laid out. The stack-guard protection fault was the terminal symptom of the recursive metadata/view-graph expansion.
+
+The regression window from working manual IPA #128 to first reported crashing IPA #191 contained 62 commits. The strongest changed surfaces were the shared timeline viewport integration and the nested SwiftUI composition in TimelinePanel, TimelineGraphEditorPanel and EditorWorkspaceView. The crash logs identify the failure mechanism and affected path, but do not prove one individual property or source line was solely responsible.
+
+The mitigation that stopped the reported crash added explicit type-erasure boundaries around the per-keyframe marker subtree, the TimelinePanel navigation boundary, the complete TimelinePanel GeometryReader child, the workspace GeometryReader result, Graph Editor presentation and accumulated workspace sheet-modifier groups. The user subsequently confirmed that the latest patch opened successfully.
+
+Prevention requirements for future workspace changes:
+
+- Keep deeply nested timeline/inspector content behind stable subview boundaries. Use dedicated concrete subviews where practical and type-erase at high-complexity GeometryReader, NavigationStack destination and modifier-chain boundaries when generic view types become excessively nested.
+- Avoid growing one monolithic body with deeply nested conditional branches, nested ForEach/gesture/overlay trees and long chains of presentation modifiers.
+- Keep GeometryReader child composition bounded; do not move the entire editor's nested generic hierarchy directly into a new GeometryReader or navigation destination without an isolation boundary.
+- Do not remove the existing AnyView isolation boundaries around TimelinePanel, workspace geometry, Graph Editor and sheet groups without reproducing the original launch/navigation test and reviewing generic view-type complexity.
+- Treat repeated recursive Swift generic metadata decoding during SwiftUI layout as a stack-recursion/view-graph signal. Do not misdiagnose the stack-guard fault as proof of a heap-memory leak.
+- Test Home -> Projects -> existing project -> editor, new project -> editor, repeated back/open cycles, and inspector/timeline transitions on the affected device after structural SwiftUI changes.
+- Keep the launch-crash regression tests and physical-device verification separate from archive success. A successful IPA build alone does not establish that the launch crash is fixed.
+
+Crash mitigation commits: 879c1962, 0b2b93fe, 2aa1199e, c7f3cf7, 65525e1. User-reported successful opening after the final mitigation is recorded; broader device/OS and navigation stress coverage remains pending.
