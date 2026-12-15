@@ -32,7 +32,7 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [ ] The timeline renders a flat asset list even though the project model supports parent-child relationships.
 - [ ] Timeline clip, layer, project and composition duration/placement values are duplicated and synchronized through multiple manual code paths.
 - [ ] Keyframe evaluators are repeatedly built during compositor evaluation instead of being compiled and reused per revision.
-- [x] Reverse and hold-frame audio behavior is explicitly surfaced as unsupported reverse playback and intentionally silent hold-frame audio.
+- [x] Reverse audio is rendered through bounded PCM resampling; hold-frame audio remains intentionally silent and explicitly reported.
 - [ ] Graph Editor time navigation is independent from the timeline viewport.
 - [ ] Timeline interaction UI has insufficient touch targets and gesture arbitration.
 - [ ] Editor workspace, timeline view, model/engine and compositor files are oversized and mix unrelated responsibilities.
@@ -196,6 +196,45 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [x] Add deterministic interruption points before atomic manifest replacement and tests for last-committed manifest preservation and backup recovery.
 - [x] Commit pending history transactions and flush pending project saves on workspace close and background transitions.
 
+
+## P3: Architecture and maintainability
+
+- [x] Extract timeline coordinate conversion from `TimelinePanel` into `TimelineCoordinateSpace.swift`.
+- [ ] Extract timeline viewport state and transform ownership from `TimelinePanel`.
+- [ ] Extract gesture arbitration and gesture transaction lifecycle into a dedicated interaction controller.
+- [ ] Extract track list and layer hierarchy into dedicated SwiftUI views.
+- [ ] Extract clip-lane rendering into reusable components.
+- [ ] Extract keyframe-lane rendering into reusable components.
+- [ ] Move editor commands and project mutations out of `EditorWorkspaceView` into command/operation services.
+- [ ] Split `TimelineModels.swift` into domain models, editing operations, graph evaluation and history modules.
+- [ ] Split `TimelineFrameCompositor.swift` into layer composition, source resolution, effect processing and output publication.
+- [ ] Keep SwiftUI view bodies declarative; move sorting, graph compilation, project synchronization and expensive allocations out of body evaluation.
+- [ ] Add diagnostics for edit transactions, timeline coordinate conversion, playback scheduling and render scheduling.
+
+## Required regression and acceptance tests
+
+- [ ] Pan timeline without changing playhead.
+- [ ] Scrub ruler without changing viewport offset.
+- [ ] Zoom around a fixed anchor without content jump.
+- [ ] Playback-follow without breaking manual navigation.
+- [ ] Move clips left/right and clamp at frame zero.
+- [ ] Trim either edge inward/outward within source bounds.
+- [ ] Trim forward, reverse, hold and retimed clips.
+- [ ] Reorder visual tracks and audio tracks independently.
+- [ ] Save/reopen after reorder and preserve exact order.
+- [ ] Lock a track and reject destructive and positional edits.
+- [ ] Solo ordinary layers, groups, nested compositions and audio layers.
+- [ ] Group/ungroup while preserving render order and animation.
+- [ ] Deterministically select multiple layers and undo the operation.
+- [ ] Move keyframes while preserving Bezier evaluation.
+- [ ] Split and precompose animated clips without changing rendered values.
+- [ ] Verify duration after adding, removing, trimming and moving final clips.
+- [ ] Verify no stale preview frame after rapid scrubbing or project mutation.
+- [ ] Verify audio/video sync during playback and scrubbing.
+- [ ] Stress 50+ tracks, 500+ clips and nested compositions.
+- [ ] Run full iOS Simulator build and test workflow.
+- [ ] Run unsigned IPA archive workflow when required.
+- [ ] Verify on the minimum supported performance tier and a current iPhone/iPad.
 
 ### Audio and history implementation status (2026-12-15)
 
