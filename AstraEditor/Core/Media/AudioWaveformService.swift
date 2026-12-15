@@ -21,7 +21,7 @@ struct AudioWaveformService {
         let fileSize = resourceValues.fileSize ?? 0
         let modified = resourceValues.contentModificationDate?.timeIntervalSince1970 ?? 0
         let created = resourceValues.creationDate?.timeIntervalSince1970 ?? 0
-        let resourceID = String(describing: resourceValues.fileResourceIdentifier ?? "unavailable")
+        let resourceID = resourceValues.fileResourceIdentifier.map { String(describing: $0) } ?? "unavailable"
         let identity = "\(url.standardizedFileURL.path)|\(fileSize)|\(modified)|\(created)|\(resourceID)|\(count)"
         let key = SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
         let cacheURL = cacheDirectory.appendingPathComponent(key).appendingPathExtension("json")
