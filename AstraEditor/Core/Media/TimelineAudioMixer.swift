@@ -20,7 +20,6 @@ struct TimelineAudioComposition {
     let audioMix: AVMutableAudioMix
 }
 
-@MainActor
 final class TimelineAudioMixer {
     func makePlayerItem(
         project: EditorProject,
