@@ -16,6 +16,7 @@ extension TimelineFrameCompositor {
         hiddenLayerID: UUID? = nil,
         isRealTimePlayback: Bool = true
     ) async {
+        AstraTimelineDiagnostics.event("RenderPrewarmScheduled", detail: "start=\(startFrame) count=\(frameCount) realtime=\(isRealTimePlayback)")
         let signpostID = OSSignpostID(log: Self.performanceLog)
         os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.preRender", signpostID: signpostID, "startFrame=%d mainThread=%d", startFrame, Self.isMainThreadForDiagnostics ? 1 : 0)
         defer {
