@@ -996,10 +996,14 @@ struct EditorWorkspaceView: View {
 
     private func updateTimelineLayer(_ id: UUID, mutation: (inout TimelineLayer) -> Void, refreshAudio: Bool = false) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }) else { return }
-        mutation(&project.compositions[compositionIndex].layers[layerIndex])
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        var updatedProject = project
+        guard TimelineWorkspaceCommandService.updateLayer(
+            project: &updatedProject,
+            compositionID: compositionID,
+            layerID: id,
+            mutation: mutation
+        ) else { return }
+        project = updatedProject
         store.save(project)
         if refreshAudio { refreshAudioMix() }
         refreshCompositionPreview(idle: false)
