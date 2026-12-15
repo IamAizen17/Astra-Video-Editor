@@ -46,7 +46,7 @@ struct TimelineGraphEditorPanel: View {
     @State private var showingVelocityEditor = false
     @State private var selectedKeyframeID: UUID?
     @State private var selectedKeyframeIDs: Set<UUID> = []
-    @State private var gestureArbiter = TimelineGestureArbiter()
+    @State private var gestureArbiter = TimelineInteractionController()
     @State private var keyframeGestureSnapshot: [TimelineKeyframe]?
     @State private var viewportGestureSnapshot: TimelineViewportModel?
     @State private var selectedKeyframeIDBeforeDrag: UUID?
