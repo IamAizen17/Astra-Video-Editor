@@ -238,4 +238,71 @@ final class TimelineClipEditingTests: XCTestCase {
         XCTAssertEqual(TimelineEngine.destinationFrame(startFrame: Int.max - 1, offset: 10), Int.max)
         XCTAssertEqual(TimelineEngine.trimEnd(clip, to: Int.max)?.durationFrames, 90)
     }
+    func testSchedulerHandlesSeventyTracksAndSevenHundredClipsAcrossNestedCompositions() {
+        func makeLayers(count: Int, clipsPerLayer: Int, trackOffset: Int = 0) -> [TimelineLayer] {
+            (0..<count).map { layerIndex in
+                let clips = (0..<clipsPerLayer).map { clipIndex in
+                    TimelineClip(
+                        mediaID: UUID(),
+                        trackIndex: trackOffset + layerIndex,
+                        startFrame: clipIndex * 30,
+                        durationFrames: 30,
+                        sourceDurationFrames: clipsPerLayer * 30
+                    )
+                }
+                return TimelineLayer(
+                    name: "Track \(trackOffset + layerIndex)",
+                    trackIndex: trackOffset + layerIndex,
+                    source: .null,
+                    clips: clips,
+                    startFrame: 0,
+                    durationFrames: clipsPerLayer * 30
+                )
+            }
+        }
+
+        let nestedID = UUID()
+        let nestedLayers = makeLayers(count: 10, clipsPerLayer: 10)
+        let nested = TimelineComposition(
+            id: nestedID,
+            name: "Nested stress composition",
+            width: 1080,
+            height: 1080,
+            frameRate: 30,
+            durationFrames: 300,
+            layers: nestedLayers
+        )
+        var rootLayers = makeLayers(count: 60, clipsPerLayer: 10)
+        rootLayers.append(TimelineLayer(
+            name: "Nested composition",
+            trackIndex: 60,
+            source: .precomposition,
+            precompositionID: nestedID,
+            startFrame: 0,
+            durationFrames: 300
+        ))
+        let root = TimelineComposition(
+            name: "Root stress composition",
+            width: 1080,
+            height: 1080,
+            frameRate: 60,
+            durationFrames: 300,
+            layers: rootLayers
+        )
+
+        XCTAssertEqual(root.layers.count, 61)
+        XCTAssertEqual(root.layers.flatMap(\\.clips).count, 600)
+        XCTAssertEqual(nested.layers.count, 10)
+        XCTAssertEqual(nested.layers.flatMap(\\.clips).count, 100)
+        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: root, at: 15).count, 61)
+
+        let nestedFrame = TimelineFrameScheduler.nestedCompositionFrame(
+            parentLocalFrame: 15,
+            parentFrameRate: root.frameRate,
+            nestedFrameRate: nested.frameRate,
+            nestedDurationFrames: nested.durationFrames
+        )
+        XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: nested, at: nestedFrame).count, 10)
+    }
+
 }
