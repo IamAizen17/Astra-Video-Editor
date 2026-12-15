@@ -187,6 +187,7 @@ final class TimelineAudioEffectRendererTests: XCTestCase {
         )
         XCTAssertEqual(cachedURL, firstURL)
     }
+    @MainActor
     func testMixerBuildsFortyEightConcurrentAudioTracksWithoutMainActorWork() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AstraMultitrackAudio-\(UUID().uuidString)", isDirectory: true)
