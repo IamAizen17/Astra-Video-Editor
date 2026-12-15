@@ -2281,8 +2281,8 @@ enum TimelineGraphEngine {
         // of this exact layer track.
         let staleKeys = compiledEvaluators.keys.filter {
             $0.compositionID == compositionID &&
-            $0.layerID == layerID &&
-            ($0.compositionRevision != compositionRevision || $0.property == property)
+            ($0.compositionRevision != compositionRevision ||
+             ($0.layerID == layerID && $0.property == property))
         }
         for staleKey in staleKeys {
             compiledEvaluators.removeValue(forKey: staleKey)
