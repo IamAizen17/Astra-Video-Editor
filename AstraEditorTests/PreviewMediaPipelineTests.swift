@@ -532,4 +532,26 @@ final class PreviewMediaPipelineTests: XCTestCase {
         ))
     }
 
+    func testExplicitExportScaleIsIndependentOfPreviewQuality() {
+        let compositionSize = CGSize(width: 1920, height: 1080)
+        let outputSize = CGSize(width: 1920, height: 1080)
+
+        let lowPreviewScale = TimelineFrameCompositor.resolvedRenderScale(
+            compositionSize: compositionSize,
+            outputSize: outputSize,
+            renderScaleOverride: 1,
+            previewDimension: 67.5
+        )
+        let highPreviewScale = TimelineFrameCompositor.resolvedRenderScale(
+            compositionSize: compositionSize,
+            outputSize: outputSize,
+            renderScaleOverride: 1,
+            previewDimension: 1920
+        )
+
+        XCTAssertEqual(lowPreviewScale, 1, accuracy: 0.0001)
+        XCTAssertEqual(highPreviewScale, 1, accuracy: 0.0001)
+        XCTAssertEqual(lowPreviewScale, highPreviewScale, accuracy: 0.0001)
+    }
+
 }
