@@ -145,7 +145,7 @@ final class TimelineWorkspaceCommandServiceTests: XCTestCase {
 
         let duplicatedIDs = TimelineWorkspaceCommandService.duplicateLayers(
             project: &project,
-            assetIDs: [media.id],
+            assets: [media],
             compositionID: project.rootCompositionID
         )
 
