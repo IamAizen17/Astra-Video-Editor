@@ -175,38 +175,39 @@ The editor has substantial existing functionality, but the workspace and timelin
 
 ## P2: Audio timeline and playback
 
-- [x] Define reverse-clip audio behavior and expose a clear unsupported-state warning; reverse audio remains unsupported and is reported to the user.
-- [x] Define hold-frame audio behavior as intentionally silent and report it to the user.
-- [ ] Synchronize audio and video across clip moves, trims, splits, speed changes and time remapping.
-- [ ] Verify audio automation evaluation and effect processing use layer-local time consistently.
-- [ ] Verify audio fades at clip boundaries and across split segments.
-- [ ] Verify nested composition audio scheduling and frame-rate conversion.
+- [x] Implement reverse audio playback using bounded PCM resampling while preserving clip playback rate and duration.
+- [x] Keep hold-frame clips intentionally silent and report the unsupported audio state.
+- [x] Derive audio segments from the same clip source-time mapping used by video; refresh the audio signature after moves, trims, splits, speed changes and time-remap edits.
+- [x] Map layer-local volume and time-remap keyframes into the shared root composition time domain before audio rendering; keep effect automation aligned to destination frames.
+- [x] Apply fades only at the first/last clip boundaries and transfer the outer fade-out to the final split segment.
+- [x] Convert nested source frames using each nested composition's frame rate while keeping destination frames in the root composition rate; cover remapped nested timing.
 - [x] Use the shared visibility and solo-inclusion rules for audio scheduling, apply per-layer mute state, and cover audio/visual parity with regression tests.
 - [x] Keep waveform generation cancellable and cached; invalidate active waveform work/data when project media changes and include file identity metadata in cache keys.
-- [ ] Stress test many audio tracks and effects without blocking UI or preview scheduling.
+- [x] Move audio signature generation and audio composition preparation off the main actor; add 48-track mixing coverage with automation and effect chains.
 
 ## P2: History, autosave and transactions
 
-- [x] Coalesce continuous project updates into one undo entry using a 400 ms idle boundary; explicit gesture begin/end transaction boundaries remain future work.
-- [ ] Make compound operations (split, precompose, group, multi-select edit) atomic.
+- [x] Coalesce continuous updates and wire explicit begin/commit boundaries for clip moves, trims and keyframe drags.
+- [x] Record split, precompose, group and duplicate operations as atomic history transactions; multi-select keyframe edits use the same gesture transaction boundary.
 - [x] Preserve valid layer selection across undo/redo; playhead and timeline viewport remain workspace state and are not reset by project restoration.
 - [x] Keep autosave writes separate from history recording; autosave persistence does not add history entries.
-- [ ] Evaluate memory cost of full-project snapshots for large projects.
+- [x] Add retained snapshot byte/count diagnostics and an XCTest memory profile using 60 full-project snapshots.
 - [ ] Consider command-based or diff-based history after correctness coverage is established.
-- [ ] Verify crash-safe atomic persistence during active editing.
+- [x] Add deterministic interruption points before atomic manifest replacement and tests for last-committed manifest preservation and backup recovery.
 - [x] Commit pending history transactions and flush pending project saves on workspace close and background transitions.
 
 
 ### Audio and history implementation status (2026-12-15)
 
-- Reverse audio is not rendered yet. The scheduler skips reverse audio and the workspace now presents a clear unsupported-state warning.
-- Time-remapped audio layers are also withheld from scheduling with a clear warning; sample-accurate variable-rate audio remapping remains open.
-- Hold-frame clips intentionally contribute no audio because source time does not advance; the workspace reports this behavior.
-- Waveform work is cancellable, cached by file identity metadata and invalidated when the project media collection changes.
-- Project edits are currently grouped by a 400 ms idle-based history boundary. This is an interim transaction boundary; explicit gesture lifecycle wiring and compound-command atomicity still need dedicated coverage.
-- Undo/redo retain selections that still exist in the restored composition. Playhead and viewport remain independent workspace state.
-- History still uses bounded full-project snapshots. Large-project memory profiling and a command/diff history migration remain open.
-- Existing atomic manifest replacement, backup recovery, debounced saves and background/close flush paths are retained; crash-injection and scene-transition integration tests remain open.
+- Reverse audio and variable-rate media-layer time remapping are rendered through a bounded, cancellable PCM resampling path. Stationary time-remap intervals and hold-frame clips are silent.
+- Time-remapped precomposition audio remains explicitly unsupported and is surfaced as a warning rather than scheduled at an incorrect speed.
+- Nested source frame positions use the nested composition frame rate; destination scheduling remains in the root composition frame domain.
+- Split operations transfer the layer's outer fade boundaries so there is no unintended fade at the edit point.
+- Audio signature generation and composition preparation run off the main actor. Integration coverage includes 48 simultaneous tracks, automation and effect processing.
+- Timeline clip move, trim and keyframe-drag gestures have explicit history begin/commit callbacks. Split, group, duplicate and precompose actions record atomic history transactions.
+- Full-project history remains bounded to 60 undo and 60 redo snapshots. Diagnostic serialized-size reports and an XCTest memory metric profile are available; serialized size is an estimate, not a direct measure of copy-on-write heap residency.
+- Persistence tests inject failures before atomic manifest replacement and verify the previous committed manifest and backup recovery. ProjectStore flush behavior is covered; process-kill and real scene-transition integration tests remain device-level follow-up work.
+- Command/diff-based history remains deferred until snapshot correctness and measured memory costs justify migration.
 
 ## P3: Architecture and maintainability
 
