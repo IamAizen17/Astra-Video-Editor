@@ -356,6 +356,7 @@ enum TimelineWorkspaceCommandService {
             TimelineFrameScheduler.canEditLayer($0.id, in: composition)
         }
         guard !selectedLayers.isEmpty else { return false }
+        let editableLayerIDs = Set(selectedLayers.map(\.id))
 
         let clips = selectedLayers.flatMap { layer -> [TimelineClip] in
             if layer.clips.isEmpty {
@@ -372,8 +373,7 @@ enum TimelineWorkspaceCommandService {
         let updatedByID = Dictionary(uniqueKeysWithValues: operation(clips).map { ($0.id, $0) })
 
         for layerIndex in project.compositions[compositionIndex].layers.indices
-        where assetIDs.contains(project.compositions[compositionIndex].layers[layerIndex].id) ||
-            project.compositions[compositionIndex].layers[layerIndex].sourceMediaID.map(assetIDs.contains) == true {
+        where editableLayerIDs.contains(project.compositions[compositionIndex].layers[layerIndex].id) {
             let layerID = project.compositions[compositionIndex].layers[layerIndex].id
             if project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
                 if let synthetic = updatedByID[layerID] {
