@@ -55,8 +55,8 @@ enum TimelineWorkspaceCommandService {
                let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
                 project.clips[projectClipIndex] = trimmed
             }
-            let first = layer.clips.map(\\.startFrame).min() ?? 0
-            let last = layer.clips.map(\\.endFrame).max() ?? first + 1
+            let first = layer.clips.map(\.startFrame).min() ?? 0
+            let last = layer.clips.map(\.endFrame).max() ?? first + 1
             layer.rebaseKeyframes(from: originalStartFrame, to: first)
             layer.startFrame = first
             layer.durationFrames = max(last - first, 1)
@@ -88,7 +88,7 @@ enum TimelineWorkspaceCommandService {
             if project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
                 project.compositions[compositionIndex].layers[layerIndex].startFrame = max(startFrame, 0)
             } else {
-                let currentStart = project.compositions[compositionIndex].layers[layerIndex].clips.map(\\.startFrame).min() ?? 0
+                let currentStart = project.compositions[compositionIndex].layers[layerIndex].clips.map(\.startFrame).min() ?? 0
                 let delta = max(startFrame, 0) - currentStart
                 project.compositions[compositionIndex].layers[layerIndex].clips = project.compositions[compositionIndex].layers[layerIndex].clips.map {
                     TimelineEngine.move($0, by: delta)
@@ -113,8 +113,8 @@ enum TimelineWorkspaceCommandService {
 
         let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
         if !layerClips.isEmpty {
-            let first = layerClips.map(\\.startFrame).min() ?? 0
-            let last = layerClips.map(\\.endFrame).max() ?? first + 1
+            let first = layerClips.map(\.startFrame).min() ?? 0
+            let last = layerClips.map(\.endFrame).max() ?? first + 1
             project.compositions[compositionIndex].layers[layerIndex].startFrame = first
             project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
         }
@@ -147,8 +147,8 @@ enum TimelineWorkspaceCommandService {
                 return $0.element.trackIndex > $1.element.trackIndex
             }
             return $0.offset < $1.offset
-        }.map(\\.element)
-        let displayOrder = displaySortedLayers.map(\\.id)
+        }.map(\.element)
+        let displayOrder = displaySortedLayers.map(\.id)
         guard let destinationIndex = TimelineEngine.insertionIndex(
             before: targetLayer.id,
             movingLayerID: sourceLayer.id,
