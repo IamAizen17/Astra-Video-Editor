@@ -229,5 +229,47 @@ final class TimelineAudioAutomationTests: XCTestCase {
         ).isEmpty)
     }
 
+    func testTimeRemappedAudioLayerIsReportedAndNotScheduledAtIncorrectSpeed() throws {
+        var project = EditorProject.make(name: "Time remapped audio")
+        let media = MediaAsset(
+            originalName: "Audio",
+            relativePath: "Media/audio.m4a",
+            kind: .audio
+        )
+        let clip = TimelineClip(
+            mediaID: media.id,
+            trackIndex: 0,
+            startFrame: 0,
+            sourceStartFrame: 0,
+            durationFrames: 30,
+            sourceDurationFrames: 120
+        )
+        let layer = TimelineLayer(
+            name: media.originalName,
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: media.id,
+            clips: [clip],
+            startFrame: 0,
+            durationFrames: 30,
+            timeRemapKeyframes: [
+                TimelineKeyframe(frame: 0, property: "timeRemap", values: [0]),
+                TimelineKeyframe(frame: 30, property: "timeRemap", values: [60])
+            ]
+        )
+        project.media = [media]
+        project.compositions[0].durationFrames = 60
+        project.compositions[0].layers = [layer]
+        let composition = try XCTUnwrap(project.compositions.first)
+
+        let descriptions = TimelineAudioScheduler.unsupportedAudioClipDescriptions(
+            in: composition,
+            project: project
+        )
+
+        XCTAssertTrue(descriptions.contains(where: { $0.contains("Audio time remapping is unsupported") }))
+        XCTAssertTrue(TimelineAudioScheduler.segments(in: composition, project: project).isEmpty)
+    }
+
 }
 
