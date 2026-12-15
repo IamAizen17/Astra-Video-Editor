@@ -2430,8 +2430,8 @@ final class TimelineAudioSchedulerTests: XCTestCase {
         let segment = TimelineAudioScheduler.segments(in: parent, project: project).first
         XCTAssertEqual(segment?.destinationStartFrame, 60)
         XCTAssertEqual(segment?.durationFrames, 30)
-        XCTAssertEqual(segment?.sourceStartFrame, 15)
-        XCTAssertEqual(segment?.sourceDurationFrames, 30)
+        XCTAssertEqual(segment?.sourceStartFrame, 12)
+        XCTAssertEqual(segment?.sourceDurationFrames, 24)
         XCTAssertEqual(try XCTUnwrap(segment).volume, 0.4, accuracy: 0.001)
         XCTAssertEqual(segment?.fadeInFrames, 0)
         XCTAssertEqual(segment?.fadeOutFrames, 15)
@@ -2472,7 +2472,11 @@ final class TimelineAudioSchedulerTests: XCTestCase {
         composition.layers = [layer]
         project.compositions = [composition]
 
-        XCTAssertTrue(TimelineAudioScheduler.segments(in: composition, project: project).isEmpty)
+        let segments = TimelineAudioScheduler.segments(in: composition, project: project)
+        XCTAssertEqual(segments.count, 1)
+        XCTAssertTrue(segments[0].isReversed)
+        XCTAssertEqual(segments[0].sourceStartFrame, 30)
+        XCTAssertFalse(segments.contains { $0.id == hold.id })
     }
 
     func testAudioSchedulerExcludesHiddenLayersAndNonAudioVisualAssets() {
