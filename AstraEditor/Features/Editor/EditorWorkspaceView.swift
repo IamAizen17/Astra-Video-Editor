@@ -3906,7 +3906,6 @@ struct EditorWorkspaceView: View {
         let validAssetIDs = Set(layers.flatMap { layer in
             [layer.id, layer.sourceMediaID].compactMap { $0 }
         })
-        let validLayerIDs = Set(layers.map(\.id))
         let validClipIDs = Set(layers.flatMap { $0.clips.map(\.id) })
         let validKeyframeIDs = Set(layers.flatMap { $0.displayKeyframes.map(\.id) })
 
