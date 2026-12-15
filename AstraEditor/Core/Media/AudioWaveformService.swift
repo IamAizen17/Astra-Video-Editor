@@ -12,10 +12,17 @@ struct AudioWaveformService {
 
     func waveform(for url: URL, sampleCount: Int = 192) async throws -> AudioWaveformData {
         let count = min(max(sampleCount, 32), 512)
-        let attributes = try fileManager.attributesOfItem(atPath: url.path)
-        let fileSize = (attributes[.size] as? NSNumber)?.int64Value ?? 0
-        let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        let identity = "\(url.standardizedFileURL.path)|\(fileSize)|\(modified)|\(count)"
+        let resourceValues = try url.resourceValues(forKeys: [
+            .fileSizeKey,
+            .contentModificationDateKey,
+            .creationDateKey,
+            .fileResourceIdentifierKey
+        ])
+        let fileSize = resourceValues.fileSize ?? 0
+        let modified = resourceValues.contentModificationDate?.timeIntervalSince1970 ?? 0
+        let created = resourceValues.creationDate?.timeIntervalSince1970 ?? 0
+        let resourceID = String(describing: resourceValues.fileResourceIdentifier ?? "unavailable")
+        let identity = "\(url.standardizedFileURL.path)|\(fileSize)|\(modified)|\(created)|\(resourceID)|\(count)"
         let key = SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
         let cacheURL = cacheDirectory.appendingPathComponent(key).appendingPathExtension("json")
 
@@ -34,7 +41,10 @@ struct AudioWaveformService {
             generation.cancel()
         }
         try fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+        try Task.checkCancellation()
         let encoded = try JSONEncoder().encode(result)
+        try Task.checkCancellation()
+        try fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         try encoded.write(to: cacheURL, options: .atomic)
         return result
     }
