@@ -95,8 +95,10 @@ enum TimelineAudioEffectRenderer {
             let renderSegment: TimelineAudioSegment
             if segment.isReversed || !segment.timeRemapKeyframes.isEmpty {
                 let mappedURL = directory.appendingPathComponent("mapped-\(hash(renderIdentity)).caf")
-                if !fileManager.fileExists(atPath: mappedURL.path)
-                    || ((try? fileManager.attributesOfItem(atPath: mappedURL.path)[.size] as? NSNumber)?.intValue ?? 0) <= 0 {
+                let expectedMappedFrames = max(Int((Double(segment.durationFrames) / Double(TimelineTimebase.normalizedFrameRate(frameRate)) * 48_000).rounded()), 1)
+                let cachedMappedFrames = (try? AVAudioFile(forReading: mappedURL).length) ?? 0
+                if cachedMappedFrames != Int64(expectedMappedFrames) {
+                    try? fileManager.removeItem(at: mappedURL)
                     let mapTask = Task.detached(priority: .utility) {
                         try Self.renderMappedSource(
                             extractedURL: extractedURL,
@@ -105,10 +107,15 @@ enum TimelineAudioEffectRenderer {
                             rootFrameRate: TimelineTimebase.normalizedFrameRate(frameRate)
                         )
                     }
-                    try await withTaskCancellationHandler {
-                        try await mapTask.value
-                    } onCancel: {
-                        mapTask.cancel()
+                    do {
+                        try await withTaskCancellationHandler {
+                            try await mapTask.value
+                        } onCancel: {
+                            mapTask.cancel()
+                        }
+                    } catch {
+                        try? fileManager.removeItem(at: mappedURL)
+                        throw error
                     }
                 }
                 renderInputURL = mappedURL
