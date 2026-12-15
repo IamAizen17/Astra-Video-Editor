@@ -2639,67 +2639,18 @@ struct EditorWorkspaceView: View {
 
     private func duplicateSelectedLayers() {
         let historySnapshot = beginExplicitTimelineTransaction()
-        let assets = selectedAssets
-        var duplicatedIDs: [UUID] = []
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
-
-        let compositionSnapshot = project.compositions[compositionIndex]
-        for asset in assets {
-            guard let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == asset.id || $0.sourceMediaID == asset.id }),
-                  TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: compositionSnapshot) else { continue }
-            var copy = project.compositions[compositionIndex].layers[layerIndex]
-            copy.id = UUID()
-            copy.regenerateKeyframeIDs()
-            copy.name += " Copy"
-            let occupiedTracks = Set(project.compositions[compositionIndex].layers.map(\.trackIndex))
-            let duplicatesAudio = copy.sourceMediaID.flatMap { mediaID in
-                project.media.first(where: { $0.id == mediaID })?.kind == .audio ? mediaID : nil
-            } != nil
-            copy.trackIndex = duplicatesAudio
-                ? TimelineEngine.nextAvailableAudioTrackIndex(occupied: occupiedTracks)
-                : TimelineEngine.nextAvailableTrackIndex(occupied: occupiedTracks)
-            copy.startFrame = TimelineEngine.destinationFrame(
-                startFrame: copy.startFrame,
-                offset: max(project.frameRate, 1)
-            )
-
-            if copy.source == .media, let sourceID = copy.sourceMediaID,
-               let source = project.media.first(where: { $0.id == sourceID }) {
-                var duplicate = source
-                duplicate.id = UUID()
-                duplicate.originalName += " Copy"
-                project.media.append(duplicate)
-                copy.id = duplicate.id
-                copy.sourceMediaID = duplicate.id
-                copy.clips = copy.clips.map { clip in
-                    var segment = clip
-                    segment.id = UUID()
-                    segment.mediaID = duplicate.id
-                    segment.trackIndex = copy.trackIndex
-                    segment = TimelineEngine.move(segment, by: max(project.frameRate, 1))
-                    return segment
-                }
-                if compositionID == project.rootCompositionID {
-                    project.clips.append(contentsOf: copy.clips)
-                }
-            } else {
-                copy.clips = copy.clips.map { clip in
-                    var segment = clip
-                    segment.id = UUID()
-                    segment.trackIndex = copy.trackIndex
-                    segment = TimelineEngine.move(segment, by: max(project.frameRate, 1))
-                    return segment
-                }
-            }
-
-            project.compositions[compositionIndex].layers.append(copy)
-            duplicatedIDs.append(copy.sourceMediaID ?? copy.id)
-        }
-
-        project.compositions[compositionIndex].layers = TimelineComposition.stableTrackOrder(
-            project.compositions[compositionIndex].layers
+        var updatedProject = project
+        let duplicatedIDs = TimelineWorkspaceCommandService.duplicateLayers(
+            project: &updatedProject,
+            assetIDs: selectedAssetIDs,
+            compositionID: compositionID
         )
+        guard !duplicatedIDs.isEmpty else {
+            commitExplicitTimelineTransaction(from: historySnapshot)
+            return
+        }
+        project = updatedProject
         persistTimelineEdit(in: compositionID)
         commitExplicitTimelineTransaction(from: historySnapshot)
         selectedAssetIDs = Set(duplicatedIDs)
