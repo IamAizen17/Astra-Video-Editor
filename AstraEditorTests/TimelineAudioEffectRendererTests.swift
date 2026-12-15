@@ -187,4 +187,77 @@ final class TimelineAudioEffectRendererTests: XCTestCase {
         )
         XCTAssertEqual(cachedURL, firstURL)
     }
+    func testMixerBuildsFortyEightConcurrentAudioTracksWithoutMainActorWork() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraMultitrackAudio-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        var project = EditorProject.make(name: "Multitrack stress")
+        let repository = ProjectRepository(rootDirectory: root)
+        let mediaDirectory = try repository.mediaDirectory(for: project.id)
+        let sourceURL = mediaDirectory.appendingPathComponent("shared.caf")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        let sourceBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000)!
+        sourceBuffer.frameLength = 48_000
+        let sourceChannels = try XCTUnwrap(sourceBuffer.floatChannelData)
+        for frame in 0..<48_000 {
+            let sample = Float(sin(Double(frame) * 2 * .pi * 220 / 48_000) * 0.15)
+            sourceChannels[0][frame] = sample
+            sourceChannels[1][frame] = sample
+        }
+        let sourceFile = try AVAudioFile(forWriting: sourceURL, settings: format.settings)
+        try sourceFile.write(from: sourceBuffer)
+
+        var assets: [MediaAsset] = []
+        var layers: [TimelineLayer] = []
+        for index in 0..<48 {
+            let asset = MediaAsset(
+                originalName: "Track \(index)",
+                relativePath: "Media/shared.caf",
+                kind: .audio
+            )
+            let clip = TimelineClip(
+                mediaID: asset.id,
+                trackIndex: index,
+                startFrame: 0,
+                sourceStartFrame: 0,
+                durationFrames: 30,
+                sourceDurationFrames: 30
+            )
+            let automation = [
+                TimelineKeyframe(frame: 0, property: "audioVolume", values: [0.6]),
+                TimelineKeyframe(frame: 30, property: "audioVolume", values: [0.8])
+            ]
+            let effects = index < 2
+                ? [AudioEffectPackage(kind: .reverb, parameters: ["preset": 2, "wetDryMix": 15])]
+                : nil
+            assets.append(asset)
+            layers.append(TimelineLayer(
+                name: asset.originalName,
+                trackIndex: index,
+                source: .media,
+                sourceMediaID: asset.id,
+                clips: [clip],
+                startFrame: 0,
+                durationFrames: 30,
+                audioSettings: TimelineAudioSettings(volumeKeyframes: automation, effects: effects)
+            ))
+        }
+        project.media = assets
+        project.compositions[0].durationFrames = 30
+        project.compositions[0].layers = layers
+
+        let mixed = try await TimelineAudioMixer().makeAudioComposition(
+            project: project,
+            composition: project.compositions[0],
+            repository: repository
+        )
+        let composition = try XCTUnwrap(mixed)
+        let tracks = try await composition.asset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(tracks.count, 48)
+        XCTAssertEqual(composition.audioMix.inputParameters.count, 48)
+    }
+
+
 }
