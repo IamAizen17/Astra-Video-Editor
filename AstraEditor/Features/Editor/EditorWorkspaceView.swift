@@ -3467,8 +3467,8 @@ struct EditorWorkspaceView: View {
         let name = "Precomp \(project.compositions.count)"
         let historySnapshot = beginExplicitTimelineTransaction()
         guard let compositionID = TimelineWorkspaceCommandService.precomposeLayers(
-            &project,
-            selectedLayerIDs: Set((activeComposition?.layers ?? [])
+            project: &project,
+            layerIDs: Set((activeComposition?.layers ?? [])
                 .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
                 .map(\.id)),
             name: name,
@@ -4118,8 +4118,8 @@ struct EditorWorkspaceView: View {
                 in: composition
               ),
               let nestedID = TimelineWorkspaceCommandService.precomposeLayers(
-            &project,
-            selectedLayerIDs: Set(composition.layers
+            project: &project,
+            layerIDs: Set(composition.layers
                 .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
                 .map(\.id)),
             name: name,
