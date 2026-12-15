@@ -822,44 +822,15 @@ struct TimelinePanel: View {
                     let visibleOffset = clipOffset + leadingDelta
                     let visibleWidth = max(clipWidth - leadingDelta + trailingDelta, 10)
 
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(clipSelected ? tint.opacity(0.30) : tint.opacity(0.16))
-                        if asset.kind == .audio, let waveform = waveforms[asset.id] {
-                            let startFraction = min(max(Double(clip.sourceStartFrame) / Double(fps) / max(waveform.durationSeconds, 0.001), 0), 1)
-                            let sourceDuration = Double(clip.durationFrames) * clip.playbackRate / Double(fps)
-                            let endFraction = min(max(startFraction + sourceDuration / max(waveform.durationSeconds, 0.001), startFraction), 1)
-                            AudioWaveformShape(
-                                samples: waveform.samples,
-                                startFraction: startFraction,
-                                endFraction: endFraction,
-                                reversed: clip.reversesPlayback
-                            )
-                            .stroke(tint.opacity(clipSelected ? 0.95 : 0.72), lineWidth: 0.8)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                        }
-                        HStack(spacing: 5) {
-                            Capsule().fill(tint).frame(width: 3, height: 18)
-                            if asset.kind == .audio {
-                                Image(systemName: "waveform").font(.system(size: 9, weight: .bold))
-                            }
-                            if asset.previewProxyPath != nil {
-                                Text("P").font(.system(size: 6, weight: .heavy, design: .monospaced))
-                                    .foregroundStyle(AstraTheme.accent).padding(.horizontal, 3).padding(.vertical, 2)
-                                    .background(AstraTheme.accent.opacity(0.14), in: Capsule())
-                                    .accessibilityLabel("540p preview proxy available")
-                            }
-                            Text(asset.originalName)
-                                .font(.system(size: 8, weight: .semibold))
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                        }
-                        .foregroundStyle(clipSelected ? tint : AstraTheme.primaryText)
-                        .padding(.horizontal, 6)
-                    }
-                    .frame(width: visibleWidth, height: 32)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(clipSelected ? tint : tint.opacity(0.42), lineWidth: clipSelected ? 1.8 : 0.8))
+                    TimelineClipLaneItemView(
+                        asset: asset,
+                        clip: clip,
+                        frameRate: fps,
+                        width: visibleWidth,
+                        selected: clipSelected,
+                        tint: tint,
+                        waveform: waveforms[asset.id]
+                    )
                     .overlay(alignment: .leading) {
                         trimHandle(clip: clip, edge: .leading, layout: layout)
                     }
@@ -1597,31 +1568,6 @@ struct TimelinePanel: View {
         }
     }
 }
-
-private struct AudioWaveformShape: Shape {
-    let samples: [Float]
-    let startFraction: Double
-    let endFraction: Double
-    let reversed: Bool
-
-    func path(in rect: CGRect) -> Path {
-        guard !samples.isEmpty, endFraction > startFraction else { return Path() }
-        let start = min(max(Int((startFraction * Double(samples.count)).rounded(.down)), 0), samples.count - 1)
-        let end = min(max(Int((endFraction * Double(samples.count)).rounded(.up)), start + 1), samples.count)
-        var visible = Array(samples[start..<end])
-        if reversed { visible.reverse() }
-        let step = rect.width / CGFloat(max(visible.count, 1))
-        var path = Path()
-        for (index, value) in visible.enumerated() {
-            let amplitude = max(CGFloat(min(max(value, 0), 1)), 0.025) * rect.height * 0.46
-            let x = rect.minX + (CGFloat(index) + 0.5) * step
-            path.move(to: CGPoint(x: x, y: rect.midY - amplitude))
-            path.addLine(to: CGPoint(x: x, y: rect.midY + amplitude))
-        }
-        return path
-    }
-}
-
 
 private struct TimelinePinchZoomModifier: ViewModifier {
     @Binding var viewport: TimelineViewportModel
