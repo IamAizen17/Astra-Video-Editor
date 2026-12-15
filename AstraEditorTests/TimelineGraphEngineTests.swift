@@ -636,4 +636,74 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertTrue(result[1].isRoving == true)
         XCTAssertTrue(result[2].isRoving == true)
     }
+    func testCompiledEvaluatorIsReusedForSameCompositionLayerAndProperty() {
+        let compositionID = UUID()
+        let layerID = UUID()
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 10]),
+            TimelineKeyframe(frame: 20, property: "position", values: [200, 210])
+        ]
+
+        let first = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 4,
+            layerID: layerID,
+            property: "position",
+            keyframes: keyframes,
+            fallback: [0, 10]
+        )
+        let second = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 4,
+            layerID: layerID,
+            property: "position",
+            keyframes: keyframes,
+            fallback: [0, 10]
+        )
+
+        XCTAssertTrue(first === second)
+        XCTAssertEqual(first.value(at: 10), [100, 110])
+    }
+
+    func testCompiledEvaluatorSeparatesLayerRevisionAndDiscreteTracks() {
+        let compositionID = UUID()
+        let layerID = UUID()
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "mode", values: [0]),
+            TimelineKeyframe(frame: 10, property: "mode", values: [1])
+        ]
+
+        let continuous = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 1,
+            layerID: layerID,
+            property: "mode",
+            keyframes: keyframes,
+            fallback: [0]
+        )
+        let discrete = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 1,
+            layerID: layerID,
+            property: "mode",
+            keyframes: keyframes,
+            fallback: [0],
+            forceHold: true
+        )
+        let updatedRevision = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 2,
+            layerID: layerID,
+            property: "mode",
+            keyframes: keyframes,
+            fallback: [0],
+            forceHold: true
+        )
+
+        XCTAssertFalse(continuous === discrete)
+        XCTAssertFalse(discrete === updatedRevision)
+        XCTAssertEqual(discrete.value(at: 5), [0])
+        XCTAssertEqual(updatedRevision.value(at: 10), [1])
+    }
+
 }
