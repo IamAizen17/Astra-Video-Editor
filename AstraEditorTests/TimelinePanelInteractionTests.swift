@@ -68,6 +68,7 @@ final class TimelinePanelInteractionTests: XCTestCase {
             [first, second, third, existing]
         )
     }
+
     func testLayerHierarchyKeepsVisualAndAudioTracksInSeparateStableGroups() {
         let visualBack = MediaAsset(originalName: "Visual back", relativePath: "v0", kind: .video)
         let visualFront = MediaAsset(originalName: "Visual front", relativePath: "v1", kind: .image)
@@ -85,7 +86,7 @@ final class TimelinePanelInteractionTests: XCTestCase {
             parentIDs: [:],
             collapsedLayerIDs: []
         )
-        XCTAssertEqual(ordered.map(\\.id), [visualFront.id, visualBack.id, audioFront.id, audioBack.id])
+        XCTAssertEqual(ordered.map(\.id), [visualFront.id, visualBack.id, audioFront.id, audioBack.id])
     }
 
     func testLayerHierarchyExpansionAndCollapseAreDeterministic() {
@@ -110,11 +111,10 @@ final class TimelinePanelInteractionTests: XCTestCase {
             parentIDs: parents,
             collapsedLayerIDs: [parent.id]
         )
-        XCTAssertEqual(expanded.map(\\.id), [parent.id, child.id, sibling.id])
-        XCTAssertEqual(collapsed.map(\\.id), [parent.id, sibling.id])
+        XCTAssertEqual(expanded.map(\.id), [parent.id, child.id, sibling.id])
+        XCTAssertEqual(collapsed.map(\.id), [parent.id, sibling.id])
         XCTAssertEqual(TimelineLayerHierarchy.depth(of: child.id, parentIDs: parents), 1)
         XCTAssertTrue(TimelineLayerHierarchy.hasChildren(parent.id, parentIDs: parents))
         XCTAssertFalse(TimelineLayerHierarchy.hasChildren(child.id, parentIDs: parents))
     }
-
 }
