@@ -441,4 +441,95 @@ final class PreviewMediaPipelineTests: XCTestCase {
         XCTAssertNil(try ProjectPackageService.decode(package).project.media.first?.previewProxyPath)
     }
 
+    @MainActor
+    func testNestedPrecompositionCacheSeparatesCompositionAndRevisionIdentity() async {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let nestedCompositionID = UUID()
+        let siblingCompositionID = UUID()
+        func image(_ size: CGFloat, color: UIColor) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { context in
+                color.setFill()
+                context.cgContext.fill(CGRect(x: 0, y: 0, width: size, height: size))
+            }
+        }
+
+        await cache.cachePrecompositionFrame(
+            image(24, color: .red),
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )
+        await cache.cachePrecompositionFrame(
+            image(16, color: .green),
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 2,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )
+        await cache.cachePrecompositionFrame(
+            image(8, color: .blue),
+            projectID: projectID,
+            compositionID: siblingCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )
+
+        XCTAssertEqual(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )?.size.width, 24)
+        XCTAssertEqual(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 2,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )?.size.width, 16)
+        XCTAssertEqual(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: siblingCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )?.size.width, 8)
+
+        await cache.retainPrecompositionFrames(
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 2,
+            keeping: 0...12,
+            cacheVariant: "nested-identity",
+            pruneDisk: false
+        )
+        XCTAssertNil(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        ))
+        XCTAssertNotNil(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 2,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        ))
+        XCTAssertNotNil(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: siblingCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        ))
+    }
+
 }
