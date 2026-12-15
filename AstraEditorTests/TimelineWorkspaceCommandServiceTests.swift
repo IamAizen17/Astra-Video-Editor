@@ -163,4 +163,22 @@ final class TimelineWorkspaceCommandServiceTests: XCTestCase {
         XCTAssertTrue(project.clips.contains(duplicateClip))
     }
 
+    func testUpdateLayerCommandMutatesLayerAndInvalidatesCompositionRevision() {
+        var project = EditorProject.make(name: "Layer update command")
+        let media = MediaAsset(originalName: "Video", relativePath: "Media/video.mov", kind: .video)
+        let layer = TimelineLayer(name: "Video", trackIndex: 0, source: .media, sourceMediaID: media.id)
+        project.media = [media]
+        project.compositions[0].layers = [layer]
+        let originalRevision = project.compositions[0].revision
+
+        XCTAssertTrue(TimelineWorkspaceCommandService.updateLayer(
+            project: &project,
+            compositionID: project.rootCompositionID,
+            layerID: media.id,
+            mutation: { $0.isVisible = false }
+        ))
+        XCTAssertFalse(project.compositions[0].layers[0].isVisible)
+        XCTAssertGreaterThan(project.compositions[0].revision, originalRevision)
+    }
+
 }
