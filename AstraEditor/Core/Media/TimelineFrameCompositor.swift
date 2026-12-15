@@ -488,7 +488,11 @@ final class TimelineFrameCompositor {
                     )
                     composite = try await effectRenderer.renderImageThrowing(
                         image: composite,
-                        effects: layer.effects ?? [],
+                        effects: evaluatedEffects(
+                            for: layer,
+                            composition: composition,
+                            atFrame: TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame)
+                        ),
                         astraPackageEffects: packageEffects,
                         atFrame: TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame),
                         textureQuality: textureQuality,
@@ -765,7 +769,7 @@ final class TimelineFrameCompositor {
         }
         let output = try await effectRenderer.renderImageThrowing(
             image: sourceImage,
-            effects: layer.effects ?? [],
+            effects: evaluatedEffects(for: layer, composition: composition, atFrame: localFrame),
             astraPackageEffects: packageEffects,
             atFrame: localFrame,
             textureQuality: textureQuality,
