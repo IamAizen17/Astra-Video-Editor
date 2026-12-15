@@ -3390,7 +3390,7 @@ struct EditorWorkspaceView: View {
             .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
             .map(\.id)
             .filter { $0 != parentLayer.id })
-        guard TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: children, to: parentLayer.id, compositionID: activeCompositionID) else {
+        guard TimelineWorkspaceCommandService.parentLayers(project: &project, childLayerIDs: children, parentLayerID: parentLayer.id, compositionID: activeCompositionID) else {
             showNotice("Parenting failed: check locks, parent type and hierarchy validity.")
             return
         }
@@ -3402,8 +3402,8 @@ struct EditorWorkspaceView: View {
         guard let childID = selectedAssetID,
               let active = activeComposition,
               TimelineFrameScheduler.canEditLayer(childID, in: active),
-              let nullID = TimelineGraphEngine.addElement(to: &project, source: .null, name: "Null Object", compositionID: activeCompositionID, atFrame: currentFrame),
-              TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: [childID], to: nullID, compositionID: activeCompositionID) else { return }
+              let nullID = TimelineWorkspaceCommandService.addElement(project: &project, source: .null, name: "Null Object", compositionID: activeCompositionID, atFrame: currentFrame),
+              TimelineWorkspaceCommandService.parentLayers(project: &project, childLayerIDs: [childID], parentLayerID: nullID, compositionID: activeCompositionID) else { return }
         store.save(project)
         selectedAssetID = nullID
         selectedAssetIDs = [nullID]
@@ -3416,7 +3416,7 @@ struct EditorWorkspaceView: View {
             .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
             .map(\.id))
         guard TimelineFrameScheduler.canEditLayers(selectedLayerIDs, in: active) else { return }
-        TimelineGraphEngine.unparentLayers(in: &project, layerIDs: selectedLayerIDs, compositionID: activeCompositionID)
+        TimelineWorkspaceCommandService.unparentLayers(project: &project, layerIDs: selectedLayerIDs, compositionID: activeCompositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
     }
@@ -3424,7 +3424,7 @@ struct EditorWorkspaceView: View {
     private func ungroupSelectedLayers() {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let selectedID = selectedAssetID,
-              TimelineGraphEngine.ungroupLayers(in: &project, groupLayerID: selectedID, compositionID: compositionID) else {
+              TimelineWorkspaceCommandService.ungroupLayer(project: &project, layerID: selectedID, compositionID: compositionID) else {
             showNotice("Select an editable group to ungroup.")
             return
         }
@@ -3439,7 +3439,7 @@ struct EditorWorkspaceView: View {
             .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
             .map(\.id))
         let historySnapshot = beginExplicitTimelineTransaction()
-        guard let groupID = TimelineGraphEngine.groupLayers(in: &project, selectedLayerIDs: layerIDs, compositionID: activeCompositionID) else {
+        guard let groupID = TimelineWorkspaceCommandService.groupLayers(project: &project, layerIDs: layerIDs, compositionID: activeCompositionID) else {
             showNotice("Select at least two layers to create a group.")
             return
         }
@@ -3466,7 +3466,7 @@ struct EditorWorkspaceView: View {
         }
         let name = "Precomp \(project.compositions.count)"
         let historySnapshot = beginExplicitTimelineTransaction()
-        guard let compositionID = TimelineGraphEngine.precomposeProject(
+        guard let compositionID = TimelineWorkspaceCommandService.precomposeLayers(
             &project,
             selectedLayerIDs: Set((activeComposition?.layers ?? [])
                 .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
