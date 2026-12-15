@@ -3917,19 +3917,12 @@ struct EditorWorkspaceView: View {
         if selectedAssetIDs.isEmpty {
             isSelectionMode = false
         }
-        selectedKeyframeIDs.formIntersection(validKeyframeIDs)
-        if let selectedKeyframeLayerID {
-            if !validLayerIDs.contains(selectedKeyframeLayerID) || selectedKeyframeIDs.isEmpty {
-                self.selectedKeyframeLayerID = nil
-                selectedKeyframeIDs.removeAll()
-                selectedKeyframeProperty = nil
-            }
-        } else {
-            selectedKeyframeIDs.removeAll()
-            selectedKeyframeProperty = nil
+        selectedTimelineKeyframeIDs.formIntersection(validKeyframeIDs)
+        if selectedTimelineKeyframeIDs.isEmpty {
+            selectedTimelineKeyframeProperty = ""
         }
-        if let selectedClipID, !validClipIDs.contains(selectedClipID) {
-            self.selectedClipID = nil
+        if let selectedTimelineClipID, !validClipIDs.contains(selectedTimelineClipID) {
+            self.selectedTimelineClipID = nil
         }
     }
 
