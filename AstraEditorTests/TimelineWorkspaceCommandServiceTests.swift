@@ -1,0 +1,122 @@
+import XCTest
+@testable import AstraEditor
+
+final class TimelineWorkspaceCommandServiceTests: XCTestCase {
+    func testMoveAndTrimCommandsUpdateLayerBoundsAndRootClipMirror() throws {
+        var project = EditorProject.make(name: "Timeline commands")
+        let media = MediaAsset(originalName: "Video", relativePath: "Media/video.mov", kind: .video)
+        let clip = TimelineClip(
+            mediaID: media.id,
+            trackIndex: 0,
+            startFrame: 12,
+            sourceStartFrame: 20,
+            durationFrames: 20,
+            sourceDurationFrames: 100
+        )
+        let layer = TimelineLayer(
+            name: "Video",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: media.id,
+            clips: [clip],
+            startFrame: clip.startFrame,
+            durationFrames: clip.durationFrames
+        )
+        project.media = [media]
+        project.clips = [clip]
+        project.compositions[0].layers = [layer]
+
+        XCTAssertTrue(TimelineWorkspaceCommandService.trimClip(
+            project: &project,
+            compositionID: project.rootCompositionID,
+            id: clip.id,
+            edge: .leading,
+            to: 8
+        ))
+        let trimmed = try XCTUnwrap(project.compositions[0].layers[0].clips.first)
+        XCTAssertEqual(trimmed.startFrame, 8)
+        XCTAssertEqual(trimmed.sourceStartFrame, 16)
+        XCTAssertEqual(project.clips.first, trimmed)
+        XCTAssertEqual(project.compositions[0].layers[0].startFrame, 8)
+
+        XCTAssertTrue(TimelineWorkspaceCommandService.moveClip(
+            project: &project,
+            compositionID: project.rootCompositionID,
+            id: clip.id,
+            to: -20
+        ))
+        let moved = try XCTUnwrap(project.compositions[0].layers[0].clips.first)
+        XCTAssertEqual(moved.startFrame, 0)
+        XCTAssertEqual(project.clips.first, moved)
+        XCTAssertEqual(project.compositions[0].layers[0].startFrame, 0)
+    }
+
+    func testLockedLayersRejectTrimMoveAndReorderCommands() {
+        var project = EditorProject.make(name: "Locked timeline commands")
+        let firstMedia = MediaAsset(originalName: "Locked", relativePath: "Media/locked.mov", kind: .video)
+        let secondMedia = MediaAsset(originalName: "Other", relativePath: "Media/other.mov", kind: .video)
+        let firstClip = TimelineClip(mediaID: firstMedia.id, trackIndex: 0, startFrame: 0, durationFrames: 30, sourceDurationFrames: 90)
+        let secondClip = TimelineClip(mediaID: secondMedia.id, trackIndex: 1, startFrame: 0, durationFrames: 30, sourceDurationFrames: 90)
+        let locked = TimelineLayer(
+            name: "Locked",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: firstMedia.id,
+            clips: [firstClip],
+            startFrame: 0,
+            durationFrames: 30,
+            isLocked: true
+        )
+        let other = TimelineLayer(
+            name: "Other",
+            trackIndex: 1,
+            source: .media,
+            sourceMediaID: secondMedia.id,
+            clips: [secondClip],
+            startFrame: 0,
+            durationFrames: 30
+        )
+        project.media = [firstMedia, secondMedia]
+        project.clips = [firstClip, secondClip]
+        project.compositions[0].layers = [locked, other]
+        let original = project
+
+        XCTAssertFalse(TimelineWorkspaceCommandService.trimClip(
+            project: &project,
+            compositionID: project.rootCompositionID,
+            id: firstClip.id,
+            edge: .trailing,
+            to: 12
+        ))
+        XCTAssertFalse(TimelineWorkspaceCommandService.moveClip(
+            project: &project,
+            compositionID: project.rootCompositionID,
+            id: firstClip.id,
+            to: 60
+        ))
+        XCTAssertFalse(TimelineWorkspaceCommandService.reorderLayer(
+            project: &project,
+            compositionID: project.rootCompositionID,
+            sourceID: firstMedia.id,
+            before: secondMedia.id
+        ))
+        XCTAssertEqual(project, original)
+    }
+
+    func testTrackReorderRejectsCrossMediaTypeMoves() {
+        var project = EditorProject.make(name: "Track type ordering")
+        let visual = MediaAsset(originalName: "Visual", relativePath: "Media/visual.mov", kind: .video)
+        let audio = MediaAsset(originalName: "Audio", relativePath: "Media/audio.m4a", kind: .audio)
+        let visualLayer = TimelineLayer(name: "Visual", trackIndex: 0, source: .media, sourceMediaID: visual.id)
+        let audioLayer = TimelineLayer(name: "Audio", trackIndex: 1, source: .media, sourceMediaID: audio.id)
+        project.media = [visual, audio]
+        project.compositions[0].layers = [visualLayer, audioLayer]
+
+        XCTAssertFalse(TimelineWorkspaceCommandService.reorderLayer(
+            project: &project,
+            compositionID: project.rootCompositionID,
+            sourceID: visual.id,
+            before: audio.id
+        ))
+    }
+}
