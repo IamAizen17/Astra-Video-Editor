@@ -27,12 +27,12 @@ struct TimelineAudioSegment: Identifiable, Equatable {
 enum TimelineAudioScheduler {
     /// Clips whose audio cannot currently be represented by the AV composition mixer.
     /// Hold-frame clips intentionally produce no audio because source time is stationary.
-    static func unsupportedAudioClipIDs(
+    static func unsupportedAudioClipDescriptions(
         in composition: TimelineComposition,
         project: EditorProject
-    ) -> [UUID] {
+    ) -> [String] {
         var visited = Set<UUID>()
-        var unsupported: [UUID] = []
+        var unsupported: [String] = []
 
         func collect(_ current: TimelineComposition) {
             guard visited.insert(current.id).inserted else { return }
@@ -49,14 +49,18 @@ enum TimelineAudioScheduler {
                       let mediaID = layer.sourceMediaID,
                       let asset = project.media.first(where: { $0.id == mediaID }),
                       asset.kind == .audio || asset.kind == .video else { continue }
-                for clip in layer.clips where clip.reversesPlayback || clip.holdsSourceFrame {
-                    unsupported.append(clip.id)
+                for clip in layer.clips {
+                    if clip.reversesPlayback {
+                        unsupported.append("Reverse audio is unsupported for clip \(clip.id.uuidString).")
+                    } else if clip.holdsSourceFrame {
+                        unsupported.append("Hold-frame clip \(clip.id.uuidString) is intentionally silent.")
+                    }
                 }
             }
         }
 
         collect(composition)
-        return unsupported
+        return Array(Set(unsupported)).sorted()
     }
 
     static func signature(
