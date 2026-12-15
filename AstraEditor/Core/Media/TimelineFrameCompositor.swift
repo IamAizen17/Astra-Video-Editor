@@ -2165,7 +2165,7 @@ final class TimelineFrameCompositor {
         return layerImage
     }
 
-    private func applyMatte(
+    func applyMatte(
         _ image: CIImage,
         matte: CIImage,
         mode: TimelineMatteMode,
@@ -2190,7 +2190,7 @@ final class TimelineFrameCompositor {
         ]).cropped(to: bounds)
     }
 
-    private func blendLayer(
+    func blendLayer(
         _ foreground: CIImage,
         over background: CIImage,
         mode: TimelineBlendMode,
