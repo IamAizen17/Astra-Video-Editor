@@ -181,4 +181,35 @@ final class TimelineWorkspaceCommandServiceTests: XCTestCase {
         XCTAssertGreaterThan(project.compositions[0].revision, originalRevision)
     }
 
+    func testBatchClipCommandUpdatesLayerBoundsAndRootMirror() throws {
+        var project = EditorProject.make(name: "Batch clip command")
+        let media = MediaAsset(originalName: "Video", relativePath: "Media/video.mov", kind: .video)
+        let clip = TimelineClip(mediaID: media.id, trackIndex: 0, startFrame: 10, durationFrames: 20, sourceDurationFrames: 90)
+        let layer = TimelineLayer(
+            name: "Video",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: media.id,
+            clips: [clip],
+            startFrame: 10,
+            durationFrames: 20
+        )
+        project.media = [media]
+        project.clips = [clip]
+        project.compositions[0].layers = [layer]
+
+        XCTAssertTrue(TimelineWorkspaceCommandService.applyClipOperation(
+            project: &project,
+            assetIDs: [media.id],
+            compositionID: project.rootCompositionID,
+            operation: { clips in
+                clips.map { TimelineEngine.move($0, by: 15) }
+            }
+        ))
+        let moved = try XCTUnwrap(project.compositions[0].layers[0].clips.first)
+        XCTAssertEqual(moved.startFrame, 25)
+        XCTAssertEqual(project.compositions[0].layers[0].startFrame, 25)
+        XCTAssertEqual(project.clips.first, moved)
+    }
+
 }
