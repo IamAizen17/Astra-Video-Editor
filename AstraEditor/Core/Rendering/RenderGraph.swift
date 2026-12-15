@@ -90,6 +90,10 @@ struct RenderGraph {
                     batch.append(effect)
                     index += 1
                 }
+                for (effectIndex, effect) in batch.enumerated() {
+                    os_signpost(.event, log: Self.performanceLog, name: "AstraMetalEffectQueued",
+                                "effect=%{public}@ batch_index=%d", effect.package.manifest.id as NSString, effectIndex)
+                }
                 let signpostID = OSSignpostID(log: Self.performanceLog)
                 os_signpost(.begin, log: Self.performanceLog, name: "AstraMetalEffectBatch", signpostID: signpostID,
                             "count=%d first=%{public}@", batch.count, (batch.first?.package.manifest.id ?? "none") as NSString)
@@ -102,6 +106,10 @@ struct RenderGraph {
                     guard case .package(let effect) = nodes[index] else { break }
                     batch.append(effect)
                     index += 1
+                }
+                for (effectIndex, effect) in batch.enumerated() {
+                    os_signpost(.event, log: Self.performanceLog, name: "LegacyMetalEffectQueued",
+                                "effect=%{public}@ batch_index=%d", effect.package.manifest.id as NSString, effectIndex)
                 }
                 let signpostID = OSSignpostID(log: Self.performanceLog)
                 os_signpost(.begin, log: Self.performanceLog, name: "LegacyMetalEffectBatch", signpostID: signpostID,
