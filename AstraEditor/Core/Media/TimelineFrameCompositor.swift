@@ -582,7 +582,10 @@ final class TimelineFrameCompositor {
                 renderScale: renderScale,
                 sourceSize: sourceSize(for: layer, project: project, repository: repository),
                 outputBounds: bounds
-            ) else { continue }
+            ) else {
+                os_signpost(.end, log: Self.performanceLog, name: "CompositionLayerTransformBlend", signpostID: compositeSignpostID)
+                continue
+            }
 
             if let matteID = layer.matteSourceLayerID {
                 guard let matteLayer = composition.layers.first(where: { $0.id == matteID }),
@@ -603,7 +606,10 @@ final class TimelineFrameCompositor {
                         textureQuality: textureQuality,
                         usePreviewProxies: usePreviewProxies
                       ),
-                      let matteCGImage = matteImage.cgImage else { return nil }
+                      let matteCGImage = matteImage.cgImage else {
+                    os_signpost(.end, log: Self.performanceLog, name: "CompositionLayerTransformBlend", signpostID: compositeSignpostID)
+                    return nil
+                }
                 guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
                 let matteLayerImage = makeCompositionLayerImage(
                     CIImage(cgImage: matteCGImage),
@@ -614,7 +620,10 @@ final class TimelineFrameCompositor {
                     sourceSize: sourceSize(for: matteLayer, project: project, repository: repository),
                     outputBounds: bounds
                 )
-                guard let matteLayerImage else { continue }
+                guard let matteLayerImage else {
+                    os_signpost(.end, log: Self.performanceLog, name: "CompositionLayerTransformBlend", signpostID: compositeSignpostID)
+                    continue
+                }
                 layerImage = applyMatte(layerImage, matte: matteLayerImage, mode: layer.matteMode ?? .alpha, bounds: bounds)
             }
 
@@ -628,6 +637,15 @@ final class TimelineFrameCompositor {
         }
 
         guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
+        os_signpost(
+            .event,
+            log: Self.performanceLog,
+            name: "CompositionRenderEnvironment",
+            "quality=%{public}@ thermal=%{public}@ available_memory=%lld",
+            project.previewSettings.quality as NSString,
+            String(describing: ProcessInfo.processInfo.thermalState) as NSString,
+            Int64(os_proc_available_memory())
+        )
         if project.previewSettings.quality == "Auto", requestID == nil {
             previewQualityController.record(
                 renderDuration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
