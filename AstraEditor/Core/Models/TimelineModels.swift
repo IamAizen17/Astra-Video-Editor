@@ -1952,6 +1952,10 @@ enum TimelineEngine {
 
         var updatedSource = sourceLayer
         updatedSource.clips[clipIndex] = leftClip
+        if var audioSettings = updatedSource.audioSettings {
+            audioSettings.fadeOutFrames = 0
+            updatedSource.audioSettings = audioSettings
+        }
         let sourceStart = updatedSource.clips.map(\.startFrame).min() ?? leftClip.startFrame
         let sourceEnd = updatedSource.clips.map(\.endFrame).max() ?? leftClip.endFrame
         updatedSource.startFrame = sourceStart
@@ -2033,6 +2037,7 @@ enum TimelineEngine {
             },
             audioSettings: sourceLayer.audioSettings.map { settings in
                 var updated = settings
+                updated.fadeInFrames = 0
                 updated.volumeKeyframes = settings.volumeKeyframes.map {
                     TimelineGraphEngine.rebasedKeyframes($0, after: splitLocalFrame)
                 }
