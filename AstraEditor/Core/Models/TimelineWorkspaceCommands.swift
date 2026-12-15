@@ -340,4 +340,63 @@ enum TimelineWorkspaceCommandService {
         return true
     }
 
+    @discardableResult
+    static func applyClipOperation(
+        project: inout EditorProject,
+        assetIDs: Set<UUID>,
+        compositionID: UUID,
+        operation: ([TimelineClip]) -> [TimelineClip]
+    ) -> Bool {
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else {
+            return false
+        }
+        let composition = project.compositions[compositionIndex]
+        let selectedLayers = composition.layers.filter {
+            (assetIDs.contains($0.id) || $0.sourceMediaID.map(assetIDs.contains) == true) &&
+            TimelineFrameScheduler.canEditLayer($0.id, in: composition)
+        }
+        guard !selectedLayers.isEmpty else { return false }
+
+        let clips = selectedLayers.flatMap { layer -> [TimelineClip] in
+            if layer.clips.isEmpty {
+                return [TimelineClip(
+                    id: layer.id,
+                    mediaID: layer.id,
+                    trackIndex: layer.trackIndex,
+                    startFrame: layer.startFrame,
+                    durationFrames: layer.durationFrames
+                )]
+            }
+            return layer.clips
+        }
+        let updatedByID = Dictionary(uniqueKeysWithValues: operation(clips).map { ($0.id, $0) })
+
+        for layerIndex in project.compositions[compositionIndex].layers.indices
+        where assetIDs.contains(project.compositions[compositionIndex].layers[layerIndex].id) ||
+            project.compositions[compositionIndex].layers[layerIndex].sourceMediaID.map(assetIDs.contains) == true {
+            let layerID = project.compositions[compositionIndex].layers[layerIndex].id
+            if project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
+                if let synthetic = updatedByID[layerID] {
+                    project.compositions[compositionIndex].layers[layerIndex].startFrame = synthetic.startFrame
+                }
+            } else {
+                project.compositions[compositionIndex].layers[layerIndex].clips = project.compositions[compositionIndex].layers[layerIndex].clips.map {
+                    updatedByID[$0.id] ?? $0
+                }
+            }
+            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+            if !layerClips.isEmpty {
+                let first = layerClips.map(\\.startFrame).min() ?? 0
+                let last = layerClips.map(\\.endFrame).max() ?? first + 1
+                project.compositions[compositionIndex].layers[layerIndex].startFrame = first
+                project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
+            }
+        }
+
+        if compositionID == project.rootCompositionID {
+            project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
+        }
+        return true
+    }
+
 }
