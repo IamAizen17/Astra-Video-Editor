@@ -72,7 +72,8 @@ enum EffectParameterEvaluator {
         definitions: [EffectPackageParameter],
         baseValues: [String: Double],
         keyframes: [TimelineKeyframe],
-        atFrame frame: Int
+        atFrame frame: Int,
+        compiledEvaluatorProvider: ((String, [Double], Bool) -> TimelineGraphEngine.Evaluator)? = nil
     ) -> [String: Double] {
         var result = baseValues
         for definition in definitions {
@@ -80,12 +81,16 @@ enum EffectParameterEvaluator {
             let fallback = supplied.isFinite ? supplied : definition.defaultValue
             let evaluated: Double
             if definition.supportsAnimation {
-                let values = TimelineGraphEngine.evaluate(
+                let evaluator = compiledEvaluatorProvider?(
+                    definition.key,
+                    [fallback],
+                    false
+                ) ?? TimelineGraphEngine.makeEvaluator(
                     keyframes: keyframes,
                     property: definition.key,
-                    at: max(frame, 0),
                     fallback: [fallback]
                 )
+                let values = evaluator.value(at: Double(max(frame, 0)))
                 evaluated = values.first.flatMap { $0.isFinite ? $0 : nil } ?? fallback
             } else {
                 evaluated = fallback
