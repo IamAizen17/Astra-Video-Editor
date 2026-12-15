@@ -60,4 +60,52 @@ final class CompositionPreviewFrameStoreTests: XCTestCase {
         await fulfillment(of: [notification], timeout: 1)
         XCTAssertEqual(notifications, 2)
     }
+    func testNewerCompositionRevisionInvalidatesOlderRenderRequests() {
+        let coordinator = RenderRequestCoordinator()
+        let projectID = UUID()
+        let compositionID = UUID()
+        func identity(revision: Int, frame: Int) -> RenderRequestIdentity {
+            RenderRequestIdentity(
+                projectID: projectID,
+                compositionID: compositionID,
+                compositionRevision: revision,
+                frame: frame,
+                width: 1920,
+                height: 1080,
+                colourSpace: "linear-srgb",
+                effectStackRevision: "effects"
+            )
+        }
+
+        let oldRequest = coordinator.begin(identity(revision: 3, frame: 12))
+        let newRequest = coordinator.begin(identity(revision: 4, frame: 13))
+
+        XCTAssertFalse(coordinator.isCurrent(oldRequest))
+        XCTAssertTrue(coordinator.isCurrent(newRequest))
+    }
+
+    func testOlderRenderRequestCannotReplaceNewerCompositionRevision() {
+        let coordinator = RenderRequestCoordinator()
+        let projectID = UUID()
+        let compositionID = UUID()
+        func identity(revision: Int) -> RenderRequestIdentity {
+            RenderRequestIdentity(
+                projectID: projectID,
+                compositionID: compositionID,
+                compositionRevision: revision,
+                frame: 1,
+                width: 1280,
+                height: 720,
+                colourSpace: "linear-srgb",
+                effectStackRevision: "effects"
+            )
+        }
+
+        let newest = coordinator.begin(identity(revision: 9))
+        let stale = coordinator.begin(identity(revision: 8))
+
+        XCTAssertTrue(coordinator.isCurrent(newest))
+        XCTAssertFalse(coordinator.isCurrent(stale))
+    }
+
 }
