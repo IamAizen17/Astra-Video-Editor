@@ -1,11 +1,6 @@
 import SwiftUI
 import UIKit
 
-enum TimelineTrimEdge: Equatable {
-    case leading
-    case trailing
-}
-
 struct TimelinePanel: View {
     let media: [MediaAsset]
     let clips: [TimelineClip]
