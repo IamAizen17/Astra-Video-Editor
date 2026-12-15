@@ -1731,13 +1731,17 @@ struct EditorWorkspaceView: View {
                 ))
                 Toggle("Show Keyframe Tracks", isOn: $showKeyframeTracks)
                 Button {
+                    closePropertyPanels()
                     beginGraphKeyframeEdit()
                     showingGraphEditor = true
                 } label: {
                     Label("Graph Editor", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
                 }
                 .disabled(selectedTimelineLayer?.displayKeyframes.isEmpty != false)
-                Button { showingTimeRemapEditor = true } label: { Label("Time Remapping", systemImage: "clock.arrow.2.circlepath") }
+                Button {
+                    closePropertyPanels()
+                    showingTimeRemapEditor = true
+                } label: { Label("Time Remapping", systemImage: "clock.arrow.2.circlepath") }
                     .disabled(selectedTimelineLayer?.source != .media)
                 Divider()
                 Button { duplicateSelectedLayer() } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
@@ -2047,8 +2051,10 @@ struct EditorWorkspaceView: View {
     }
 
     private func closePropertyPanels() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        store.save(project)
+        if isPropertyPanelPresented {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            store.save(project)
+        }
         showingEffectsPanel = false
         showingTransformSettings = false
         showingShapeSettings = false
@@ -4026,6 +4032,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func handleLayerAction(_ action: String) {
+        closePropertyPanels()
         switch action {
         case "Speed":
             showingSpeedSettings = true
@@ -4429,6 +4436,7 @@ struct EditorWorkspaceView: View {
         selectedAssetID = id
         selectedAssetIDs = [id]
         isSelectionMode = false
+        closePropertyPanels()
         showingTextSettings = true
     }
 
