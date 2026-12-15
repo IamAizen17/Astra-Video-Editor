@@ -2195,9 +2195,17 @@ enum TimelineGraphEngine {
     final class Evaluator {
         private let points: [TimelineKeyframe]
         private let fallback: [Double]
+        private let lock = NSLock()
         private var segmentIndex = 0
-        fileprivate init(points: [TimelineKeyframe], fallback: [Double]) { self.points = points; self.fallback = fallback }
+
+        fileprivate init(points: [TimelineKeyframe], fallback: [Double]) {
+            self.points = points
+            self.fallback = fallback
+        }
+
         func value(at frame: Double) -> [Double] {
+            lock.lock()
+            defer { lock.unlock() }
             guard frame.isFinite, let first = points.first else { return fallback }
             if frame <= Double(first.frame) { return first.values }
             guard let last = points.last else { return fallback }
@@ -2227,6 +2235,79 @@ enum TimelineGraphEngine {
                 return TimelineGraphEngine.cubic(segment.start.value, segment.control1.value, segment.control2.value, segment.end.value, parameter)
             }
         }
+    }
+
+    private struct CompiledEvaluatorKey: Hashable {
+        let compositionID: UUID
+        let compositionRevision: Int
+        let layerID: UUID
+        let property: String
+        let fallback: [Double]
+    }
+
+    private static let compiledEvaluatorLock = NSLock()
+    private static var compiledEvaluators: [CompiledEvaluatorKey: Evaluator] = [:]
+    private static var compiledEvaluatorOrder: [CompiledEvaluatorKey] = []
+    private static let maximumCompiledEvaluatorCount = 4_096
+
+    static func compiledEvaluator(
+        compositionID: UUID,
+        compositionRevision: Int,
+        layerID: UUID,
+        property: String,
+        keyframes: [TimelineKeyframe],
+        fallback: [Double]
+    ) -> Evaluator {
+        let key = CompiledEvaluatorKey(
+            compositionID: compositionID,
+            compositionRevision: compositionRevision,
+            layerID: layerID,
+            property: property,
+            fallback: fallback
+        )
+        compiledEvaluatorLock.lock()
+        if let cached = compiledEvaluators[key] {
+            compiledEvaluatorLock.unlock()
+            return cached
+        }
+
+        // Composition revision is the animation-data invalidation boundary. Keep
+        // unrelated compositions and layers cached while retiring stale versions
+        // of this exact layer track.
+        let staleKeys = compiledEvaluators.keys.filter {
+            $0.compositionID == compositionID &&
+            $0.layerID == layerID &&
+            ($0.compositionRevision != compositionRevision || $0.property == property)
+        }
+        for staleKey in staleKeys {
+            compiledEvaluators.removeValue(forKey: staleKey)
+        }
+        compiledEvaluatorOrder.removeAll { staleKeys.contains($0) }
+
+        let evaluator = Evaluator(
+            points: TimelineKeyframeEditing.canonicalized(keyframes.filter { $0.property == property }),
+            fallback: fallback
+        )
+        compiledEvaluators[key] = evaluator
+        compiledEvaluatorOrder.append(key)
+        while compiledEvaluatorOrder.count > maximumCompiledEvaluatorCount {
+            let evicted = compiledEvaluatorOrder.removeFirst()
+            compiledEvaluators.removeValue(forKey: evicted)
+        }
+        compiledEvaluatorLock.unlock()
+        return evaluator
+    }
+
+    static func invalidateCompiledEvaluators(compositionID: UUID, layerID: UUID? = nil) {
+        compiledEvaluatorLock.lock()
+        let staleKeys = compiledEvaluators.keys.filter {
+            $0.compositionID == compositionID && (layerID == nil || $0.layerID == layerID)
+        }
+        for key in staleKeys {
+            compiledEvaluators.removeValue(forKey: key)
+        }
+        compiledEvaluatorOrder.removeAll { staleKeys.contains($0) }
+        compiledEvaluatorLock.unlock()
     }
 
     static func makeEvaluator(keyframes: [TimelineKeyframe], property: String, fallback: [Double]) -> Evaluator {
