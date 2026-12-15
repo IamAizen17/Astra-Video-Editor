@@ -278,11 +278,12 @@ enum TimelineAudioEffectRenderer {
                 guard lowerValue.isFinite, upperValue.isFinite else { return nil }
                 let fraction = subdivisionPosition - Double(lowerIndex)
                 let remappedFrame = lowerValue + (upperValue - lowerValue) * fraction
+                guard remappedFrame.isFinite, remappedFrame >= 0 else { return nil }
                 if let sourceFrameUpperBound = segment.sourceFrameUpperBound {
-                    sourceFrame = min(max(remappedFrame, 0), Double(max(sourceFrameUpperBound - 1, 0)))
-                } else {
-                    sourceFrame = remappedFrame
+                    guard sourceFrameUpperBound > 0,
+                          remappedFrame < Double(sourceFrameUpperBound) else { return nil }
                 }
+                sourceFrame = remappedFrame
             } else {
                 let elapsedSeconds = Double(outputSample) / outputFormat.sampleRate
                 let direction = segment.isReversed ? -1.0 : 1.0
@@ -429,7 +430,6 @@ enum TimelineAudioEffectRenderer {
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
         engine.attach(player)
-        player.scheduleBuffer(inputBuffer, at: nil, options: [])
 
         let effects = segment.effects.filter(\.isEnabled)
         let attachedEffects = TimelineAudioEffectGraph.connectLayer(
@@ -438,6 +438,9 @@ enum TimelineAudioEffectRenderer {
             engine: engine,
             format: inputFormat
         )
+        // Establish the player's negotiated output format from the connected
+        // graph before scheduling PCM data onto the node.
+        player.scheduleBuffer(inputBuffer, at: nil, options: [])
 
         let outputFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
