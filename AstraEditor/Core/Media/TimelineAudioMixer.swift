@@ -20,6 +20,7 @@ struct TimelineAudioComposition {
     let audioMix: AVMutableAudioMix
 }
 
+@MainActor
 final class TimelineAudioMixer {
     func makePlayerItem(
         project: EditorProject,
@@ -49,12 +50,14 @@ final class TimelineAudioMixer {
         soloLayerID: UUID? = nil,
         hiddenLayerID: UUID? = nil
     ) async throws -> TimelineAudioComposition? {
-        let segments = TimelineAudioScheduler.segments(
-            in: composition,
-            project: project,
-            soloLayerID: soloLayerID,
-            hiddenLayerID: hiddenLayerID
-        )
+        let segments = await Task.detached(priority: .utility) {
+            TimelineAudioScheduler.segments(
+                in: composition,
+                project: project,
+                soloLayerID: soloLayerID,
+                hiddenLayerID: hiddenLayerID
+            )
+        }.value
         guard !segments.isEmpty else { return nil }
 
         let output = AVMutableComposition()
