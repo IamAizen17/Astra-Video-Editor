@@ -836,32 +836,19 @@ struct EditorWorkspaceView: View {
         )
     }
 
-    private func wideWorkspace(geometry: GeometryProxy) -> some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                preview.frame(maxWidth: .infinity, maxHeight: .infinity)
-                transport
-            }
-            Rectangle().fill(AstraTheme.separator).frame(width: 1)
-            VStack(spacing: 0) {
-                timelineHeader
-                timelinePanel
-            }
-            .frame(width: min(geometry.size.width * 0.4, 460))
-        }
-    }
-
     private func timelineHeight(for geometry: GeometryProxy) -> CGFloat {
+        let reservedInspectorHeight = isPropertyPanelPresented ? editorPanelHeight(for: geometry) : 8
+        let availableHeight = max(geometry.size.height - reservedInspectorHeight, 360)
         let preferred: CGFloat
         switch timelineWorkspaceMode {
         case .compact:
-            preferred = min(max(geometry.size.height * 0.30, 205), 280)
+            preferred = min(max(availableHeight * 0.30, 205), 280)
         case .expanded:
-            preferred = min(max(geometry.size.height * 0.46, 285), 420)
+            preferred = min(max(availableHeight * 0.46, 285), 420)
         case .fullScreen:
-            preferred = geometry.size.height
+            preferred = availableHeight
         }
-        let availableMaximum = max(geometry.size.height - 210, 190)
+        let availableMaximum = max(availableHeight - 190, 180)
         return min(compactTimelineHeight ?? preferred, availableMaximum)
     }
 
@@ -2060,6 +2047,8 @@ struct EditorWorkspaceView: View {
     }
 
     private func closePropertyPanels() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        store.save(project)
         showingEffectsPanel = false
         showingTransformSettings = false
         showingShapeSettings = false
