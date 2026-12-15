@@ -781,4 +781,76 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertEqual(active.map(\.id), [independent.id])
     }
 
+    func testCompiledEvaluatorPreservesTemporalBezierAndSpatialTangents() {
+        let compositionID = UUID()
+        let layerID = UUID()
+        var first = TimelineKeyframe(
+            frame: 0,
+            property: "position",
+            values: [0, 0],
+            spatialOutTangent: [0, 12],
+            spatialBezierMode: .independent,
+            interpolation: .bezier
+        )
+        first.setEase(dimension: 0, outgoingSpeed: 2, outgoingInfluence: 0.4)
+        var last = TimelineKeyframe(
+            frame: 20,
+            property: "position",
+            values: [200, 0],
+            spatialInTangent: [0, -12],
+            spatialBezierMode: .independent,
+            interpolation: .bezier
+        )
+        last.setEase(dimension: 0, incomingSpeed: 0, incomingInfluence: 0.35)
+        let keyframes = [first, last]
+        let expected = TimelineGraphEngine.evaluate(
+            keyframes: keyframes,
+            property: "position",
+            at: 8,
+            fallback: [0, 0]
+        )
+        let compiled = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 12,
+            layerID: layerID,
+            property: "position",
+            keyframes: keyframes,
+            fallback: [0, 0]
+        ).value(at: 8)
+
+        XCTAssertEqual(compiled.count, expected.count)
+        for index in expected.indices {
+            XCTAssertEqual(compiled[index], expected[index], accuracy: 0.0001)
+        }
+    }
+
+    func testCompiledTimeRemapMatchesUncachedFrameSampling() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "timeRemap", values: [2], interpolation: .linear),
+            TimelineKeyframe(frame: 20, property: "timeRemap", values: [42], interpolation: .linear)
+        ]
+        let layer = TimelineLayer(
+            name: "Remapped source",
+            trackIndex: 0,
+            source: .media,
+            startFrame: 0,
+            durationFrames: 30,
+            timeRemapKeyframes: keyframes,
+            timeRemapInterpolation: .frameBlend
+        )
+        let evaluator = TimelineGraphEngine.compiledEvaluator(
+            compositionID: UUID(),
+            compositionRevision: 1,
+            layerID: layer.id,
+            property: "timeRemap",
+            keyframes: keyframes,
+            fallback: [0]
+        )
+
+        XCTAssertEqual(
+            TimelineFrameScheduler.sourceFrameSample(for: layer, at: 8),
+            TimelineFrameScheduler.sourceFrameSample(for: layer, at: 8, compiledTimeRemapEvaluator: evaluator)
+        )
+    }
+
 }
