@@ -151,29 +151,26 @@ struct TimelinePanel: View {
                 if rows.isEmpty {
                     emptyState
                 } else {
-                    ScrollView(.vertical, showsIndicators: false) {
-                        VStack(spacing: 0) {
-                            rootCompositionRow(layout: layout, duration: safeDuration)
-                            ForEach(rows) { asset in
-                                if asset.id == firstAudioID {
-                                    audioSectionHeader
-                                }
-                                let assetClips = (clipsByMediaID[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
-                                if !assetClips.isEmpty || asset.kind == .group {
-                                    trackRow(
-                                        asset,
-                                        clips: asset.kind == .group ? [] : assetClips,
-                                        index: rowIndices[asset.id] ?? 0,
-                                        isPrimary: asset.id == primaryID,
-                                        layout: layout
-                                    )
-                                }
-                                if showKeyframeTracks && selectedAssetID == asset.id {
-                                    keyframeTrackRow(layout: layout)
-                                }
+                    TimelineTrackListView {
+                        rootCompositionRow(layout: layout, duration: safeDuration)
+                        ForEach(rows) { asset in
+                            if asset.id == firstAudioID {
+                                audioSectionHeader
+                            }
+                            let assetClips = (clipsByMediaID[asset.id] ?? []).sorted { $0.startFrame < $1.startFrame }
+                            if !assetClips.isEmpty || asset.kind == .group {
+                                trackRow(
+                                    asset,
+                                    clips: asset.kind == .group ? [] : assetClips,
+                                    index: rowIndices[asset.id] ?? 0,
+                                    isPrimary: asset.id == primaryID,
+                                    layout: layout
+                                )
+                            }
+                            if showKeyframeTracks && selectedAssetID == asset.id {
+                                keyframeTrackRow(layout: layout)
                             }
                         }
-                        .padding(.bottom, 18)
                     }
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 8)
@@ -679,36 +676,18 @@ struct TimelinePanel: View {
             Button {
                 selectLayer(asset.id)
             } label: {
-                HStack(spacing: 3) {
-                    Text(String(format: "%02d", index + 1))
-                        .font(.system(size: 6, weight: .bold, design: .monospaced))
-                        .foregroundStyle(selected ? AstraTheme.background : AstraTheme.secondaryText)
-                        .frame(width: 11, height: 12)
-                        .background(selected ? tint : AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 3))
-                    Image(systemName: icon(for: asset.kind))
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(selected ? tint : AstraTheme.secondaryText)
-                    Text(asset.originalName)
-                        .font(.system(size: 7, weight: .medium))
-                        .foregroundStyle(selected ? AstraTheme.primaryText : AstraTheme.secondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    if lockedAssetIDs.contains(asset.id) {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 6, weight: .bold))
-                            .foregroundStyle(AstraTheme.accent)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.leading, 4 + CGFloat(hierarchyDepth(for: asset.id)) * 8)
-                .padding(.trailing, 4)
-                .frame(width: trackNameWidth, height: rowHeight)
-                .background(isPrimary ? AstraTheme.elevated.opacity(0.95) : (selected ? AstraTheme.elevated : AstraTheme.surface))
-                .overlay(alignment: .leading) {
-                    if isPrimary {
-                        Rectangle().fill(AstraTheme.accent).frame(width: 2)
-                    }
-                }
+                TimelineLayerHierarchyLabel(
+                    index: index,
+                    iconName: icon(for: asset.kind),
+                    title: asset.originalName,
+                    selected: selected,
+                    tint: tint,
+                    isLocked: lockedAssetIDs.contains(asset.id),
+                    isPrimary: isPrimary,
+                    depth: hierarchyDepth(for: asset.id),
+                    width: trackNameWidth,
+                    height: rowHeight
+                )
             }
             .buttonStyle(.plain)
             .contextMenu {
@@ -768,20 +747,13 @@ struct TimelinePanel: View {
                 selectLayer(asset.id)
             }
 
-            if hasChildren(asset.id) {
-                Button { toggleCollapsedLayer(asset.id) } label: {
-                    Image(systemName: collapsedLayerIDs.contains(asset.id) ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(AstraTheme.secondaryText)
-                        .frame(width: hierarchyControlWidth, height: rowHeight)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(collapsedLayerIDs.contains(asset.id) ? "Expand child layers" : "Collapse child layers")
-            } else {
-                Color.clear.frame(width: hierarchyControlWidth, height: rowHeight)
-                    .accessibilityHidden(true)
-            }
+            TimelineLayerHierarchyDisclosure(
+                hasChildren: hasChildren(asset.id),
+                isCollapsed: collapsedLayerIDs.contains(asset.id),
+                width: hierarchyControlWidth,
+                height: rowHeight,
+                onToggle: { toggleCollapsedLayer(asset.id) }
+            )
 
             trackControls(for: asset)
                 .frame(width: trackControlWidth, height: rowHeight)
