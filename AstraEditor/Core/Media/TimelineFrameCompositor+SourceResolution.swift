@@ -3,6 +3,7 @@ import CoreImage
 import Foundation
 import UIKit
 import ImageIO
+import os
 
 extension TimelineFrameCompositor {
     private func previewDimension(for quality: String) -> CGFloat {
