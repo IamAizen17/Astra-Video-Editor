@@ -443,6 +443,7 @@ final class TimelineAudioAutomationTests: XCTestCase {
                 TimelineKeyframe(frame: 0, property: "timeRemap", values: [0]),
                 TimelineKeyframe(frame: 30, property: "timeRemap", values: [60])
             ],
+            sourceFrameUpperBound: 60,
             playbackRate: 1, volume: 1, isMuted: false,
             fadeInFrames: 0, fadeOutFrames: 0, volumeKeyframes: [], effects: []
         )
