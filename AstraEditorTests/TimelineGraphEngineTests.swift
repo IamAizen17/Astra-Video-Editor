@@ -706,4 +706,69 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertEqual(updatedRevision.value(at: 10), [1])
     }
 
+    func testActiveCompositeLayersPreserveTrackOrderAndExcludeMatteSources() {
+        let matteID = UUID()
+        let background = TimelineLayer(name: "Background", trackIndex: 0, source: .shape, durationFrames: 30)
+        let matte = TimelineLayer(id: matteID, name: "Matte", trackIndex: 1, source: .shape, durationFrames: 30)
+        let adjustment = TimelineLayer(name: "Adjustment", trackIndex: 2, source: .adjustment, durationFrames: 30)
+        let foreground = TimelineLayer(
+            name: "Foreground",
+            trackIndex: 3,
+            source: .shape,
+            durationFrames: 30,
+            matteSourceLayerID: matteID,
+            matteMode: .alpha
+        )
+        let composition = TimelineComposition(
+            name: "Composite",
+            width: 1920,
+            height: 1080,
+            frameRate: 60,
+            durationFrames: 30,
+            layers: [foreground, matte, adjustment, background]
+        )
+
+        let active = TimelineFrameScheduler.activeLayers(
+            in: composition,
+            at: 12,
+            excluding: [matteID]
+        )
+
+        XCTAssertEqual(active.map(\.id), [background.id, adjustment.id, foreground.id])
+        XCTAssertEqual(active.first?.trackIndex, 0)
+        XCTAssertEqual(active.last?.matteSourceLayerID, matteID)
+    }
+
+    func testHiddenGroupSuppressesDescendantLayersInCompositeSchedule() {
+        let groupID = UUID()
+        let group = TimelineLayer(
+            id: groupID,
+            name: "Hidden Group",
+            trackIndex: 0,
+            source: .group,
+            durationFrames: 30,
+            isVisible: false
+        )
+        let child = TimelineLayer(
+            name: "Child",
+            trackIndex: 1,
+            source: .shape,
+            durationFrames: 30,
+            parentLayerID: groupID
+        )
+        let independent = TimelineLayer(name: "Independent", trackIndex: 2, source: .shape, durationFrames: 30)
+        let composition = TimelineComposition(
+            name: "Grouped Composite",
+            width: 1280,
+            height: 720,
+            frameRate: 30,
+            durationFrames: 30,
+            layers: [group, child, independent]
+        )
+
+        let active = TimelineFrameScheduler.activeLayers(in: composition, at: 4)
+
+        XCTAssertEqual(active.map(\.id), [independent.id])
+    }
+
 }
