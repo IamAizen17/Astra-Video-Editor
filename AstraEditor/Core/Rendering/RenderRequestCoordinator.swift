@@ -63,6 +63,7 @@ final class RenderRequestCoordinator {
     func cancel() {
         lock.lock()
         activeRequests.removeAll(keepingCapacity: true)
+        latestCompositionRevisions.removeAll(keepingCapacity: true)
         lock.unlock()
     }
 }
