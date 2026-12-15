@@ -87,14 +87,19 @@ enum TimelineAudioEffectRenderer {
         }
 
         do {
-            try await Task.detached(priority: .userInitiated) {
+            let renderTask = Task.detached(priority: .utility) {
                 try Self.render(
                     extractedURL: extractedURL,
                     outputURL: outputURL,
                     segment: segment,
                     frameRate: TimelineTimebase.normalizedFrameRate(frameRate)
                 )
-            }.value
+            }
+            try await withTaskCancellationHandler {
+                try await renderTask.value
+            } onCancel: {
+                renderTask.cancel()
+            }
         } catch {
             try? fileManager.removeItem(at: outputURL)
             throw error
@@ -215,6 +220,7 @@ enum TimelineAudioEffectRenderer {
         var renderedFrames = 0
         var contextRetries = 0
         renderLoop: while renderedFrames < outputFrameCount {
+            try Task.checkCancellation()
             let request = AVAudioFrameCount(min(2_048, outputFrameCount - renderedFrames))
             guard let buffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: request) else {
                 throw TimelineAudioEffectRenderError.renderProducedNoAudio
