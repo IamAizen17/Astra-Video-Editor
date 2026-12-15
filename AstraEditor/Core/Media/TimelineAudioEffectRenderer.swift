@@ -535,8 +535,8 @@ enum TimelineAudioEffectRenderer {
         guard outputFile.length > 0 else {
             throw TimelineAudioEffectRenderError.renderProducedNoAudio
         }
-        if outputFile.length < Int64(expectedFrameCount) {
-            let missingFrames = Int64(expectedFrameCount) - outputFile.length
+        var missingFrames = Int64(expectedFrameCount) - outputFile.length
+        while missingFrames > 0 {
             let frameCount = Int(min(missingFrames, 2_048))
             guard let silenceBuffer = AVAudioPCMBuffer(
                 pcmFormat: outputFormat,
