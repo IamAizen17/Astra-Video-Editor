@@ -563,7 +563,7 @@ struct EditorWorkspaceView: View {
         AnyView(workspaceBase
         .fullScreenCover(isPresented: $showingFullscreenComposition, onDismiss: {
             previewFullscreenMode = .off
-            requestPreviewOrientation(.portrait)
+            requestPreviewOrientation(UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait)
         }) {
             fullscreenCompositionPreview
         }
