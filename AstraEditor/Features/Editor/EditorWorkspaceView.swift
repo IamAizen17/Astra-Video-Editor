@@ -3892,15 +3892,32 @@ struct EditorWorkspaceView: View {
     }
 
     private func reconcileSelectionAfterHistoryRestore() {
-        let validIDs = Set((activeComposition?.layers ?? []).flatMap { layer in
+        let layers = activeComposition?.layers ?? []
+        let validAssetIDs = Set(layers.flatMap { layer in
             [layer.id, layer.sourceMediaID].compactMap { $0 }
         })
-        selectedAssetIDs.formIntersection(validIDs)
-        if let selectedAssetID, !validIDs.contains(selectedAssetID) {
+        let validLayerIDs = Set(layers.map(\.id))
+        let validClipIDs = Set(layers.flatMap { $0.clips.map(\.id) })
+        let validKeyframeIDs = Set(layers.flatMap { $0.displayKeyframes.map(\.id) })
+
+        selectedAssetIDs.formIntersection(validAssetIDs)
+        if let selectedAssetID, !validAssetIDs.contains(selectedAssetID) {
             self.selectedAssetID = selectedAssetIDs.first
         }
         if selectedAssetIDs.isEmpty {
             isSelectionMode = false
+        }
+        selectedKeyframeIDs.formIntersection(validKeyframeIDs)
+        if let selectedKeyframeLayerID, !validLayerIDs.contains(selectedKeyframeLayerID) {
+            self.selectedKeyframeLayerID = nil
+            selectedKeyframeIDs.removeAll()
+            selectedKeyframeProperty = nil
+        } else if selectedKeyframeIDs.isEmpty {
+            selectedKeyframeLayerID = nil
+            selectedKeyframeProperty = nil
+        }
+        if let selectedClipID, !validClipIDs.contains(selectedClipID) {
+            self.selectedClipID = nil
         }
     }
 
