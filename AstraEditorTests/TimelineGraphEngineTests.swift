@@ -788,18 +788,18 @@ final class TimelineGraphEngineTests: XCTestCase {
             frame: 0,
             property: "position",
             values: [0, 0],
+            interpolation: .linear,
             spatialOutTangent: [0, 12],
-            spatialBezierMode: .independent,
-            interpolation: .linear
+            spatialBezierMode: .independent
         )
         first.setEase(dimension: 0, outgoingSpeed: 2, outgoingInfluence: 0.4)
         var last = TimelineKeyframe(
             frame: 20,
             property: "position",
             values: [200, 0],
+            interpolation: .linear,
             spatialInTangent: [0, -12],
-            spatialBezierMode: .independent,
-            interpolation: .bezier
+            spatialBezierMode: .independent
         )
         last.setEase(dimension: 0, incomingSpeed: 0, incomingInfluence: 0.35)
         let keyframes = [first, last]
@@ -833,10 +833,10 @@ final class TimelineGraphEngineTests: XCTestCase {
             name: "Remapped source",
             trackIndex: 0,
             source: .media,
-            startFrame: 0,
-            durationFrames: 30,
             timeRemapKeyframes: keyframes,
-            timeRemapInterpolation: .frameBlend
+            timeRemapInterpolation: .frameBlend,
+            startFrame: 0,
+            durationFrames: 30
         )
         let evaluator = TimelineGraphEngine.compiledEvaluator(
             compositionID: UUID(),
