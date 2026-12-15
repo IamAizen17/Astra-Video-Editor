@@ -200,6 +200,7 @@ The editor has substantial existing functionality, but the workspace and timelin
 ### Audio and history implementation status (2026-12-15)
 
 - Reverse audio is not rendered yet. The scheduler skips reverse audio and the workspace now presents a clear unsupported-state warning.
+- Time-remapped audio layers are also withheld from scheduling with a clear warning; sample-accurate variable-rate audio remapping remains open.
 - Hold-frame clips intentionally contribute no audio because source time does not advance; the workspace reports this behavior.
 - Waveform work is cancellable, cached by file identity metadata and invalidated when the project media collection changes.
 - Project edits are currently grouped by a 400 ms idle-based history boundary. This is an interim transaction boundary; explicit gesture lifecycle wiring and compound-command atomicity still need dedicated coverage.
