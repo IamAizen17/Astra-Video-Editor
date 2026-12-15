@@ -2276,9 +2276,8 @@ enum TimelineGraphEngine {
             return cached
         }
 
-        // Composition revision is the animation-data invalidation boundary. Keep
-        // unrelated compositions and layers cached while retiring stale versions
-        // of this exact layer track.
+        // Composition revision invalidates the composition's older compiled tracks.
+        // Within the same revision, only this layer/property track is replaced.
         let staleKeys = compiledEvaluators.keys.filter {
             $0.compositionID == compositionID &&
             ($0.compositionRevision != compositionRevision ||
