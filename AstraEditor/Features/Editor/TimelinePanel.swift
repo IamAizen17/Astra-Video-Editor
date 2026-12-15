@@ -6,25 +6,6 @@ enum TimelineTrimEdge: Equatable {
     case trailing
 }
 
-enum TimelineLayerSelection {
-    static func rangeSelection(
-        layerIDs: [UUID],
-        anchorIndex: Int,
-        targetIndex: Int,
-        adding existing: Set<UUID> = []
-    ) -> Set<UUID> {
-        guard !layerIDs.isEmpty else { return existing }
-        let anchor = min(max(anchorIndex, 0), layerIDs.count - 1)
-        let target = min(max(targetIndex, 0), layerIDs.count - 1)
-        return existing.union(layerIDs[min(anchor, target)...max(anchor, target)])
-    }
-
-    static func primarySelection(layerIDs: [UUID], selectedIDs: Set<UUID>, preferredID: UUID? = nil) -> UUID? {
-        if let preferredID, selectedIDs.contains(preferredID), layerIDs.contains(preferredID) { return preferredID }
-        return layerIDs.first(where: { selectedIDs.contains($0) })
-    }
-}
-
 struct TimelinePanel: View {
     let media: [MediaAsset]
     let clips: [TimelineClip]
@@ -124,61 +105,20 @@ struct TimelinePanel: View {
     }
 
     private var orderedMedia: [MediaAsset] {
-        let trackByMediaID = Dictionary(grouping: clips, by: \.mediaID).mapValues { group in
-            group.map(\.trackIndex).max() ?? Int.min
-        }
-        let storedOrder = Dictionary(uniqueKeysWithValues: media.enumerated().map { ($0.element.id, $0.offset) })
-        let sortByTrack: (MediaAsset, MediaAsset) -> Bool = { leftAsset, rightAsset in
-            let left = trackByMediaID[leftAsset.id] ?? Int.min
-            let right = trackByMediaID[rightAsset.id] ?? Int.min
-            if left != right { return left > right }
-            return (storedOrder[leftAsset.id] ?? 0) < (storedOrder[rightAsset.id] ?? 0)
-        }
-        let orderedVisual = media.filter { $0.kind != .audio }.sorted(by: sortByTrack)
-        let orderedAudio = media.filter { $0.kind == .audio }.sorted(by: sortByTrack)
-        let allLayers = orderedVisual + orderedAudio
-        let layersByID = Dictionary(uniqueKeysWithValues: allLayers.map { ($0.id, $0) })
-        var childrenByParent: [UUID: [MediaAsset]] = [:]
-        for child in allLayers {
-            guard let parentID = layerParentIDs[child.id],
-                  let parent = layersByID[parentID],
-                  (child.kind == .audio) == (parent.kind == .audio) else { continue }
-            childrenByParent[parentID, default: []].append(child)
-        }
-
-        var ordered: [MediaAsset] = []
-        var visited = Set<UUID>()
-        func append(_ asset: MediaAsset) {
-            guard visited.insert(asset.id).inserted else { return }
-            ordered.append(asset)
-            guard !collapsedLayerIDs.contains(asset.id) else { return }
-            for child in (childrenByParent[asset.id] ?? []).sorted(by: sortByTrack) {
-                append(child)
-            }
-        }
-
-        for asset in allLayers where layerParentIDs[asset.id] == nil {
-            append(asset)
-        }
-        for asset in allLayers where !visited.contains(asset.id) {
-            append(asset)
-        }
-        return ordered
+        TimelineLayerHierarchy.orderedMedia(
+            media: media,
+            clips: clips,
+            parentIDs: layerParentIDs,
+            collapsedLayerIDs: collapsedLayerIDs
+        )
     }
 
     private func hierarchyDepth(for layerID: UUID) -> Int {
-        var depth = 0
-        var parentID = layerParentIDs[layerID]
-        var visited: Set<UUID> = [layerID]
-        while let currentID = parentID, visited.insert(currentID).inserted {
-            depth += 1
-            parentID = layerParentIDs[currentID]
-        }
-        return depth
+        TimelineLayerHierarchy.depth(of: layerID, parentIDs: layerParentIDs)
     }
 
     private func hasChildren(_ layerID: UUID) -> Bool {
-        layerParentIDs.values.contains(layerID)
+        TimelineLayerHierarchy.hasChildren(layerID, parentIDs: layerParentIDs)
     }
 
     private func toggleCollapsedLayer(_ layerID: UUID) {
