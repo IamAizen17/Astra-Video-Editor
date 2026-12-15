@@ -640,8 +640,8 @@ final class TimelineGraphEngineTests: XCTestCase {
         let compositionID = UUID()
         let layerID = UUID()
         let keyframes = [
-            TimelineKeyframe(frame: 0, property: "position", values: [0, 10]),
-            TimelineKeyframe(frame: 20, property: "position", values: [200, 210])
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 10], interpolation: .linear),
+            TimelineKeyframe(frame: 20, property: "position", values: [200, 210], interpolation: .linear)
         ]
 
         let first = TimelineGraphEngine.compiledEvaluator(
@@ -681,6 +681,15 @@ final class TimelineGraphEngineTests: XCTestCase {
             keyframes: keyframes,
             fallback: [0]
         )
+        let otherLayer = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 1,
+            layerID: UUID(),
+            property: "mode",
+            keyframes: keyframes,
+            fallback: [0],
+            forceHold: true
+        )
         let discrete = TimelineGraphEngine.compiledEvaluator(
             compositionID: compositionID,
             compositionRevision: 1,
@@ -701,6 +710,7 @@ final class TimelineGraphEngineTests: XCTestCase {
         )
 
         XCTAssertFalse(continuous === discrete)
+        XCTAssertFalse(discrete === otherLayer)
         XCTAssertFalse(discrete === updatedRevision)
         XCTAssertEqual(discrete.value(at: 5), [0])
         XCTAssertEqual(updatedRevision.value(at: 10), [1])
