@@ -1495,46 +1495,15 @@ struct TimelinePanel: View {
     }
 
     private func keyframeTrackRow(layout: TimelineCoordinateSpace) -> some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Text("KEYFRAMES")
-                    .font(.system(size: 7, weight: .bold, design: .monospaced))
-                    .tracking(0.8)
-                    .foregroundStyle(AstraTheme.secondaryText)
-                Spacer(minLength: 0)
-                Button(isKeyframeMultiSelectEnabled ? "DONE" : "MULTI") {
-                    isKeyframeMultiSelectEnabled.toggle()
-                    if !isKeyframeMultiSelectEnabled, selectedKeyframeIDs.count > 1 {
-                        selectedKeyframeIDs = selectedKeyframeIDs.sorted { $0.uuidString < $1.uuidString }.first.map { Set([$0]) } ?? []
-                    }
-                }
-                .font(.system(size: 6, weight: .bold, design: .monospaced))
-                .foregroundStyle(isKeyframeMultiSelectEnabled ? AstraTheme.accent : AstraTheme.secondaryText)
-            }
-            .frame(width: labelWidth, alignment: .leading)
-            .padding(.leading, 12)
-            .padding(.trailing, 6)
-            ZStack(alignment: .leading) {
-                Rectangle().fill(AstraTheme.accent.opacity(0.22)).frame(height: 1)
-                ForEach(keyframes) { keyframe in
-                    Button {
-                        onSeek(TimelineTimebase.seconds(for: layout.compositionFrame(forLocalFrame: keyframe.frame, layerStartFrame: selectedAssetID.flatMap { layerStartFrames[$0] } ?? 0), frameRate: frameRate))
-                    } label: {
-                        Image(systemName: "diamond.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(AstraTheme.accent)
-                            .frame(width: 14, height: 20)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: layout.centeredX(forFrame: layout.compositionFrame(forLocalFrame: keyframe.frame, layerStartFrame: selectedAssetID.flatMap { layerStartFrames[$0] } ?? 0), frameRate: frameRate, itemWidth: 14))
-                    .accessibilityLabel("\(keyframe.property) keyframe at frame \(keyframe.frame)")
-                }
-            }
-            .frame(width: layout.laneWidth, height: 22)
-            .clipped()
-        }
-        .background(AstraTheme.surface.opacity(0.65))
+        TimelineKeyframeLaneView(
+            keyframes: keyframes,
+            layerStartFrame: selectedAssetID.flatMap { layerStartFrames[$0] } ?? 0,
+            frameRate: frameRate,
+            layout: layout,
+            isMultiSelectEnabled: $isKeyframeMultiSelectEnabled,
+            selectedKeyframeIDs: $selectedKeyframeIDs,
+            onSeek: onSeek
+        )
     }
 
     private var emptyState: some View {
