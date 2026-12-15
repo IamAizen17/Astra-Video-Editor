@@ -324,4 +324,20 @@ enum TimelineWorkspaceCommandService {
         return duplicatedIDs
     }
 
+    @discardableResult
+    static func updateLayer(
+        project: inout EditorProject,
+        compositionID: UUID,
+        layerID: UUID,
+        mutation: (inout TimelineLayer) -> Void
+    ) -> Bool {
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
+                  $0.id == layerID || $0.sourceMediaID == layerID
+              }) else { return false }
+        mutation(&project.compositions[compositionIndex].layers[layerIndex])
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        return true
+    }
+
 }
