@@ -2628,6 +2628,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func duplicateSelectedLayers() {
+        let historySnapshot = beginExplicitTimelineTransaction()
         let assets = selectedAssets
         var duplicatedIDs: [UUID] = []
         let compositionID = activeCompositionID ?? project.rootCompositionID
@@ -2690,6 +2691,7 @@ struct EditorWorkspaceView: View {
             project.compositions[compositionIndex].layers
         )
         persistTimelineEdit(in: compositionID)
+        commitExplicitTimelineTransaction(from: historySnapshot)
         selectedAssetIDs = Set(duplicatedIDs)
         selectedAssetID = duplicatedIDs.first
         isSelectionMode = duplicatedIDs.count > 1
@@ -2736,6 +2738,7 @@ struct EditorWorkspaceView: View {
             project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
         }
         persistTimelineEdit(in: compositionID)
+        commitExplicitTimelineTransaction(from: historySnapshot)
         refreshCompositionPreview(idle: false)
     }
 
@@ -3526,10 +3529,12 @@ struct EditorWorkspaceView: View {
         let layerIDs = Set((activeComposition?.layers ?? [])
             .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
             .map(\.id))
+        let historySnapshot = beginExplicitTimelineTransaction()
         guard let groupID = TimelineGraphEngine.groupLayers(in: &project, selectedLayerIDs: layerIDs, compositionID: activeCompositionID) else {
             showNotice("Select at least two layers to create a group.")
             return
         }
+        commitExplicitTimelineTransaction(from: historySnapshot)
         store.save(project)
         selectedAssetID = groupID
         selectedAssetIDs = [groupID]
@@ -3551,6 +3556,7 @@ struct EditorWorkspaceView: View {
             return
         }
         let name = "Precomp \(project.compositions.count)"
+        let historySnapshot = beginExplicitTimelineTransaction()
         guard let compositionID = TimelineGraphEngine.precomposeProject(
             &project,
             selectedLayerIDs: Set((activeComposition?.layers ?? [])
@@ -3564,6 +3570,7 @@ struct EditorWorkspaceView: View {
             showNotice("The selected layers could not be precomposed.")
             return
         }
+        commitExplicitTimelineTransaction(from: historySnapshot)
         store.save(project)
         let newRevision = project.compositions.first(where: { $0.id == compositionID })?.revision ?? 0
         previewCache.invalidatePrecomposition(projectID: project.id, compositionID: compositionID, keeping: newRevision)
@@ -3976,6 +3983,7 @@ struct EditorWorkspaceView: View {
             return
         }
 
+        let historySnapshot = beginExplicitTimelineTransaction()
         let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
         let clip = layerClips[clipIndex]
         switch action {
@@ -4017,6 +4025,7 @@ struct EditorWorkspaceView: View {
             selectedAssetIDs = [splitLayerID]
             isSelectionMode = false
             persistTimelineEdit(in: compositionID)
+            commitExplicitTimelineTransaction(from: historySnapshot)
             refreshAudioMix()
             refreshCompositionPreview(idle: false)
             return
@@ -4179,6 +4188,7 @@ struct EditorWorkspaceView: View {
             }
             .map { $0.element.name } ?? []
         let name = selectedNames.first.map { "\($0) Precomp" } ?? "Precomposition"
+        let historySnapshot = beginExplicitTimelineTransaction()
         guard let composition = activeComposition,
               TimelineFrameScheduler.canEditLayers(
                 Set(composition.layers.filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }.map(\.id)),
@@ -4203,6 +4213,7 @@ struct EditorWorkspaceView: View {
         selectedAssetID = replacement.id
         selectedAssetIDs = [replacement.id]
         isSelectionMode = false
+        commitExplicitTimelineTransaction(from: historySnapshot)
         store.save(project)
         refreshCompositionPreview(idle: false)
     }
