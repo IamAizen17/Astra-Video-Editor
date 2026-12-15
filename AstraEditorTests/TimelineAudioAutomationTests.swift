@@ -375,7 +375,7 @@ final class TimelineAudioAutomationTests: XCTestCase {
         XCTAssertEqual(segments[1].fadeOutFrames, 9)
     }
 
-    func testReversePCMRenderingReversesSamplesAndPreservesDuration() throws {
+    func testReversePCMRenderingReversesSamplesAndPreservesDuration() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AstraReverseAudio-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -409,7 +409,7 @@ final class TimelineAudioAutomationTests: XCTestCase {
         XCTAssertGreaterThan(outputChannels[0][0], outputChannels[0][47_999])
     }
 
-    func testVariableRateRemapRendersContinuousSourceTraversal() throws {
+    func testVariableRateRemapRendersContinuousSourceTraversal() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AstraRemapAudio-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
