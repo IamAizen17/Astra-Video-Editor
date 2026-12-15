@@ -28,8 +28,8 @@ struct TimelineAudioSegment: Identifiable, Equatable {
 }
 
 enum TimelineAudioScheduler {
-    /// Clips whose audio cannot currently be represented by the AV composition mixer.
-    /// Hold-frame clips intentionally produce no audio because source time is stationary.
+    /// Audio modes that must not be scheduled as ordinary forward source ranges.
+    /// Hold-frame clips are silent; time-remapped precomposition audio is explicitly unsupported.
     static func unsupportedAudioClipDescriptions(
         in composition: TimelineComposition,
         project: EditorProject
