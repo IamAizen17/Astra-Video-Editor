@@ -119,4 +119,48 @@ final class TimelineWorkspaceCommandServiceTests: XCTestCase {
             before: audio.id
         ))
     }
+    func testDuplicateLayerCreatesIndependentMediaAndTimelineClip() throws {
+        var project = EditorProject.make(name: "Duplicate command")
+        let media = MediaAsset(originalName: "Original", relativePath: "Media/original.mov", kind: .video)
+        let clip = TimelineClip(
+            mediaID: media.id,
+            trackIndex: 0,
+            startFrame: 12,
+            sourceStartFrame: 4,
+            durationFrames: 20,
+            sourceDurationFrames: 100
+        )
+        let layer = TimelineLayer(
+            name: "Original",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: media.id,
+            clips: [clip],
+            startFrame: 12,
+            durationFrames: 20
+        )
+        project.media = [media]
+        project.clips = [clip]
+        project.compositions[0].layers = [layer]
+
+        let duplicatedIDs = TimelineWorkspaceCommandService.duplicateLayers(
+            project: &project,
+            assetIDs: [media.id],
+            compositionID: project.rootCompositionID
+        )
+
+        let duplicatedID = try XCTUnwrap(duplicatedIDs.first)
+        XCTAssertEqual(project.media.count, 2)
+        XCTAssertNotEqual(duplicatedID, media.id)
+        let duplicateLayer = try XCTUnwrap(project.compositions[0].layers.first { $0.sourceMediaID == duplicatedID })
+        let duplicateClip = try XCTUnwrap(duplicateLayer.clips.first)
+        XCTAssertEqual(duplicateLayer.startFrame, 42)
+        XCTAssertEqual(duplicateClip.startFrame, 42)
+        XCTAssertEqual(duplicateClip.sourceStartFrame, clip.sourceStartFrame)
+        XCTAssertNotEqual(duplicateClip.id, clip.id)
+        XCTAssertEqual(duplicateClip.mediaID, duplicatedID)
+        XCTAssertEqual(project.clips.count, 2)
+        XCTAssertTrue(project.clips.contains(duplicateClip))
+    }
+
 }
