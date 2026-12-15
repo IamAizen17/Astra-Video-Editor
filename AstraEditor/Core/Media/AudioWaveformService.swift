@@ -40,7 +40,6 @@ struct AudioWaveformService {
         } onCancel: {
             generation.cancel()
         }
-        try fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         try Task.checkCancellation()
         let encoded = try JSONEncoder().encode(result)
         try Task.checkCancellation()
