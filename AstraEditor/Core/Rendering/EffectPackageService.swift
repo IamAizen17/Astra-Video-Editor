@@ -80,7 +80,7 @@ enum EffectParameterEvaluator {
             let supplied = baseValues[definition.key] ?? definition.defaultValue
             let fallback = supplied.isFinite ? supplied : definition.defaultValue
             let evaluated: Double
-            if definition.supportsAnimation {
+            if definition.supportsAnimation, !keyframes.isEmpty {
                 let evaluator = compiledEvaluatorProvider?(
                     definition.key,
                     [fallback],
