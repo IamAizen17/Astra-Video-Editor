@@ -63,28 +63,31 @@ enum TimelineAudioEffectRenderer {
         let effectData = try encoder.encode(segment.effects)
         let keyframeData = try encoder.encode(segment.volumeKeyframes)
         let timeRemapData = try encoder.encode(segment.timeRemapKeyframes)
-        let renderIdentity = [
-            sourceIdentity,
-            segment.id.uuidString,
-            String(segment.sourceStartFrame),
-            String(segment.sourceStartPhase),
-            String(segment.sourceDurationFrames),
-            String(segment.sourceFrameRate),
-            String(segment.isReversed),
-            String(segment.sourceFrameUpperBound ?? -1),
-            String(data: timeRemapData, encoding: .utf8) ?? "",
-            String(segment.destinationStartFrame),
-            String(segment.durationFrames),
-            String(segment.playbackRate),
-            String(segment.volume),
-            String(segment.isMuted),
-            String(segment.fadeInFrames),
-            String(segment.fadeOutFrames),
-            String(frameRate),
-            "audio-effect-renderer-v4",
-            String(data: effectData, encoding: .utf8) ?? "",
-            String(data: keyframeData, encoding: .utf8) ?? ""
-        ].joined(separator: "|")
+
+        var renderIdentityComponents: [String] = []
+        renderIdentityComponents.reserveCapacity(20)
+        renderIdentityComponents.append(sourceIdentity)
+        renderIdentityComponents.append(segment.id.uuidString)
+        renderIdentityComponents.append(String(segment.sourceStartFrame))
+        renderIdentityComponents.append(String(segment.sourceStartPhase))
+        renderIdentityComponents.append(String(segment.sourceDurationFrames))
+        renderIdentityComponents.append(String(segment.sourceFrameRate))
+        renderIdentityComponents.append(String(segment.isReversed))
+        renderIdentityComponents.append(String(segment.sourceFrameUpperBound ?? -1))
+        renderIdentityComponents.append(String(data: timeRemapData, encoding: .utf8) ?? "")
+        renderIdentityComponents.append(String(segment.destinationStartFrame))
+        renderIdentityComponents.append(String(segment.durationFrames))
+        renderIdentityComponents.append(String(segment.playbackRate))
+        renderIdentityComponents.append(String(segment.volume))
+        renderIdentityComponents.append(String(segment.isMuted))
+        renderIdentityComponents.append(String(segment.fadeInFrames))
+        renderIdentityComponents.append(String(segment.fadeOutFrames))
+        renderIdentityComponents.append(String(frameRate))
+        renderIdentityComponents.append("audio-effect-renderer-v4")
+        renderIdentityComponents.append(String(data: effectData, encoding: .utf8) ?? "")
+        renderIdentityComponents.append(String(data: keyframeData, encoding: .utf8) ?? "")
+        let renderIdentity = renderIdentityComponents.joined(separator: "|")
+
         let outputURL = directory.appendingPathComponent("processed-\(hash(renderIdentity)).caf")
         let normalizedFrameRate = TimelineTimebase.normalizedFrameRate(frameRate)
         let expectedOutputFrames: Int
@@ -405,62 +408,50 @@ enum TimelineAudioEffectRenderer {
             Double(max(segment.sourceStartFrame, 0)) + segment.sourceStartPhase
         ) / Double(max(segment.sourceFrameRate, 1))
         let durationSeconds = Double(max(segment.sourceDurationFrames, 0)) / Double(max(segment.sourceFrameRate, 1))
-        let startFrame = AVAudioFramePosition((startSeconds * sampleRate).rounded(.down))
-        guard startFrame >= 0, startFrame < sourceFile.length else {
+        let startFrame = AVAudioFramePosition((startSeconds * sampleRate).rounded())
+        let requestedFrames = AVAudioFrameCount(max(Int((durationSeconds * sampleRate).rounded()), 0))
+        guard startFrame >= 0, startFrame < sourceFile.length, requestedFrames > 0 else {
             throw TimelineAudioEffectRenderError.sourceRangeUnavailable
         }
-        let requestedCount = max(Int64((durationSeconds * sampleRate).rounded(.up)), 1)
-        let availableCount = sourceFile.length - startFrame
-        let sourceCount = AVAudioFrameCount(min(min(requestedCount, availableCount), Int64(UInt32.max)))
-        guard sourceCount > 0 else { throw TimelineAudioEffectRenderError.sourceRangeUnavailable }
 
-        let playbackRate = min(max(segment.playbackRate.isFinite ? segment.playbackRate : 1, 0.05), 16)
+        let availableFrames = AVAudioFrameCount(min(Int64(requestedFrames), sourceFile.length - startFrame))
+        guard availableFrames > 0 else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+        sourceFile.framePosition = startFrame
+
+        let inputBuffer = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: availableFrames)!
+        try sourceFile.read(into: inputBuffer, frameCount: availableFrames)
+        guard inputBuffer.frameLength > 0 else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+
+        let engine = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        engine.attach(player)
+        player.scheduleBuffer(inputBuffer, at: nil, options: [])
+
+        let effects = segment.effects.filter(\.isEnabled)
+        let attachedEffects = TimelineAudioEffectGraph.connectLayer(
+            source: player,
+            effects: effects,
+            engine: engine,
+            format: inputFormat
+        )
+
         let outputFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: 48_000,
             channels: 2,
             interleaved: false
         )!
-        // Preserve the segment's timeline duration rather than the decoded packet
-        // duration. Lossy source containers can omit encoder priming/padding frames;
-        // the renderer pads that shortfall so preview and export stay frame-aligned.
         let outputFrameCount = try Self.outputFrameCount(
-            sourceFrameCount: requestedCount,
+            sourceFrameCount: Int64(inputBuffer.frameLength),
             sourceSampleRate: sampleRate,
             outputSampleRate: outputFormat.sampleRate,
-            playbackRate: playbackRate
+            playbackRate: segment.playbackRate
         )
-        let engine = AVAudioEngine()
-        let player = AVAudioPlayerNode()
-        engine.attach(player)
-
-        var effectSource: AVAudioNode = player
-        if abs(playbackRate - 1) > 0.0001 {
-            let timePitch = AVAudioUnitTimePitch()
-            timePitch.rate = Float(playbackRate)
-            engine.attach(timePitch)
-            engine.connect(player, to: timePitch, format: inputFormat)
-            effectSource = timePitch
-        }
-        TimelineAudioEffectGraph.connectLayer(
-            source: effectSource,
-            effects: segment.effects,
-            engine: engine,
-            format: outputFormat
-        )
-
-        do {
-            try engine.enableManualRenderingMode(
-                .offline,
-                format: outputFormat,
-                maximumFrameCount: 2_048
-            )
-            engine.prepare()
-            try engine.start()
-        } catch {
-            throw TimelineAudioEffectRenderError.engineStartFailed(error.localizedDescription)
-        }
-
+        let outputURL = outputURL
         try? FileManager.default.removeItem(at: outputURL)
         let outputFile = try AVAudioFile(
             forWriting: outputURL,
@@ -468,66 +459,84 @@ enum TimelineAudioEffectRenderer {
             commonFormat: .pcmFormatFloat32,
             interleaved: false
         )
-        player.scheduleSegment(
-            sourceFile,
-            startingFrame: startFrame,
-            frameCount: sourceCount,
-            at: nil
-        )
-        player.play()
-        defer {
-            player.stop()
-            engine.stop()
-        }
 
+        let converter = AVAudioConverter(from: engine.mainMixerNode.outputFormat(forBus: 0), to: outputFormat)!
+        let maximumFramesPerBuffer = 4_096
         var renderedFrames = 0
-        var contextRetries = 0
-        renderLoop: while renderedFrames < outputFrameCount {
+        let expectedFrameCount = outputFrameCount
+        let automation = TimelineGraphEngine.makeEvaluator(
+            keyframes: segment.volumeKeyframes,
+            property: "audioVolume",
+            fallback: [segment.volume]
+        )
+        let startTimelineFrame = Double(segment.destinationStartFrame)
+        let endTimelineFrame = startTimelineFrame + Double(max(segment.durationFrames, 1))
+        let fadeInFrames = Double(max(segment.fadeInFrames, 0))
+        let fadeOutFrames = Double(max(segment.fadeOutFrames, 0))
+
+        engine.prepare()
+        do {
+            try engine.start()
+        } catch {
+            throw TimelineAudioEffectRenderError.engineStartFailed(error.localizedDescription)
+        }
+        player.play()
+
+        while renderedFrames < expectedFrameCount {
             try Task.checkCancellation()
-            let request = AVAudioFrameCount(min(2_048, outputFrameCount - renderedFrames))
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: request) else {
+            let remaining = expectedFrameCount - renderedFrames
+            let requestedCount = min(maximumFramesPerBuffer, remaining)
+            guard let sourceBuffer = AVAudioPCMBuffer(
+                pcmFormat: converter.inputFormat,
+                frameCapacity: AVAudioFrameCount(requestedCount)
+            ), let outputBuffer = AVAudioPCMBuffer(
+                pcmFormat: outputFormat,
+                frameCapacity: AVAudioFrameCount(requestedCount)
+            ) else {
                 throw TimelineAudioEffectRenderError.renderProducedNoAudio
             }
-            let status = try engine.renderOffline(request, to: buffer)
-            switch status {
-            case .success:
-                let count = Int(buffer.frameLength)
-                guard count > 0 else { break renderLoop }
-                applyAutomation(
-                    to: buffer,
-                    firstOutputSample: renderedFrames,
-                    segment: segment,
-                    frameRate: frameRate,
-                    sampleRate: outputFormat.sampleRate
-                )
-                try outputFile.write(from: buffer)
-                renderedFrames += count
-                contextRetries = 0
-            case .cannotDoInCurrentContext:
-                contextRetries += 1
-                if contextRetries > 100 {
-                    throw TimelineAudioEffectRenderError.renderTimedOut
+
+            var conversionError: NSError?
+            let status = converter.convert(to: outputBuffer, error: &conversionError) { _, inputStatus in
+                if let conversionError {
+                    inputStatus.pointee = .noDataNow
+                    return nil
                 }
-                Thread.sleep(forTimeInterval: 0.001)
-            case .insufficientDataFromInputNode:
-                break renderLoop
-            case .error:
-                throw TimelineAudioEffectRenderError.renderFailed
-            @unknown default:
-                throw TimelineAudioEffectRenderError.renderFailed
+                let requested = AVAudioFrameCount(requestedCount)
+                do {
+                    try engine.renderOffline(requested, to: sourceBuffer)
+                    inputStatus.pointee = .haveData
+                    return sourceBuffer
+                } catch {
+                    inputStatus.pointee = .noDataNow
+                    return nil
+                }
             }
+            if let conversionError { throw conversionError }
+            if status == .error { throw TimelineAudioEffectRenderError.renderFailed }
+            if outputBuffer.frameLength == 0 {
+                if status == .endOfStream { break }
+                throw TimelineAudioEffectRenderError.renderTimedOut
+            }
+            Self.applyAutomation(
+                to: outputBuffer,
+                firstOutputSample: renderedFrames,
+                segment: segment,
+                frameRate: frameRate,
+                sampleRate: outputFormat.sampleRate
+            )
+            try outputFile.write(from: outputBuffer)
+            renderedFrames += Int(outputBuffer.frameLength)
         }
 
+        engine.stop()
+        attachedEffects.forEach(engine.detach)
+        player.stop()
         guard outputFile.length > 0 else {
-            try? FileManager.default.removeItem(at: outputURL)
             throw TimelineAudioEffectRenderError.renderProducedNoAudio
         }
-        var missingFrames = Int64(outputFrameCount) - outputFile.length
-        guard missingFrames >= 0 else {
-            try? FileManager.default.removeItem(at: outputURL)
-            throw TimelineAudioEffectRenderError.renderFailed
-        }
-        while missingFrames > 0 {
+        if outputFile.length < Int64(expectedFrameCount) {
+            let missingFrames = Int64(expectedFrameCount) - outputFile.length
             let frameCount = Int(min(missingFrames, 2_048))
             guard let silenceBuffer = AVAudioPCMBuffer(
                 pcmFormat: outputFormat,
