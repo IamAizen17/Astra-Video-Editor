@@ -38,7 +38,14 @@ enum TimelineAudioScheduler {
             guard visited.insert(current.id).inserted else { return }
             defer { visited.remove(current.id) }
 
-            for layer in current.layers where layer.isVisible {
+            let visibleLayerIDs = TimelineFrameScheduler.visibleLayerIDs(in: current)
+            for layer in current.layers where visibleLayerIDs.contains(layer.id) {
+                if layer.timeRemapKeyframes?.isEmpty == false {
+                    if layer.source == .media || layer.source == .precomposition {
+                        unsupported.append("Audio time remapping is unsupported for layer \(layer.id.uuidString).")
+                    }
+                    continue
+                }
                 if layer.source == .precomposition,
                    let nestedID = layer.precompositionID,
                    let nested = project.compositions.first(where: { $0.id == nestedID }) {
@@ -184,7 +191,8 @@ enum TimelineAudioScheduler {
         let soloIncludedLayerIDs = TimelineFrameScheduler.soloIncludedLayerIDs(in: composition, soloLayerID: soloLayerID, includeAdjustmentDependencies: false)
 
         for layer in composition.layers where visibleLayerIDs.contains(layer.id) {
-            guard !hiddenLayerIDs.contains(layer.id) else { continue }
+            guard !hiddenLayerIDs.contains(layer.id),
+                  layer.timeRemapKeyframes?.isEmpty != false else { continue }
             let matchesSolo = soloIncludedLayerIDs?.contains(layer.id) ?? false
             let nestedContainsSolo: Bool
             if let soloLayerID, layer.source == .precomposition,
