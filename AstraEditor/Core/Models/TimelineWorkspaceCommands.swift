@@ -255,13 +255,12 @@ enum TimelineWorkspaceCommandService {
 
     static func duplicateLayers(
         project: inout EditorProject,
-        assetIDs: Set<UUID>,
+        assets: [MediaAsset],
         compositionID: UUID
     ) -> [UUID] {
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else {
             return []
         }
-        let assets = project.media.filter { assetIDs.contains($0.id) }
         let compositionSnapshot = project.compositions[compositionIndex]
         var duplicatedIDs: [UUID] = []
 
