@@ -4255,5 +4255,21 @@ final class RenderQueuePersistenceTests: XCTestCase {
     }
 
 
+    func testCompoundProjectEditRecordsOneAtomicUndoTransaction() throws {
+        let before = EditorProject.make(name: "Before compound edit")
+        var after = before
+        after.name = "After compound edit"
+        after.compositions[0].revision += 1
+        var history = TimelineProjectHistory()
+
+        history.recordTransaction(before: before, after: after)
+        history.recordTransaction(before: before, after: after)
+
+        XCTAssertEqual(try history.memoryReport().undoSnapshotCount, 1)
+        XCTAssertEqual(history.undo(current: after), before)
+        XCTAssertEqual(history.redo(current: before), after)
+    }
+
+
 }
 
