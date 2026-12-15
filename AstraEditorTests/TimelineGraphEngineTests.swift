@@ -790,7 +790,7 @@ final class TimelineGraphEngineTests: XCTestCase {
             values: [0, 0],
             spatialOutTangent: [0, 12],
             spatialBezierMode: .independent,
-            interpolation: .bezier
+            interpolation: .linear
         )
         first.setEase(dimension: 0, outgoingSpeed: 2, outgoingInfluence: 0.4)
         var last = TimelineKeyframe(
