@@ -146,5 +146,88 @@ final class TimelineAudioAutomationTests: XCTestCase {
         XCTAssertEqual(segment.volumeKeyframes.map(\.frame), [120, 150])
         XCTAssertEqual(segment.volumeKeyframes.map(\.values), [[0.25], [1]])
     }
+    func testReverseAndHoldFrameAudioAreReportedInsteadOfSilentlyOmitted() throws {
+        var project = EditorProject.make(name: "Unsupported audio clip modes")
+        let media = MediaAsset(
+            originalName: "Audio",
+            relativePath: "Media/audio.m4a",
+            kind: .audio
+        )
+        let reverseClip = TimelineClip(
+            mediaID: media.id,
+            trackIndex: 0,
+            startFrame: 0,
+            sourceStartFrame: 20,
+            durationFrames: 10,
+            isReversed: true,
+            sourceDurationFrames: 30
+        )
+        let holdClip = TimelineClip(
+            mediaID: media.id,
+            trackIndex: 0,
+            startFrame: 10,
+            sourceStartFrame: 5,
+            durationFrames: 10,
+            isHoldFrame: true,
+            sourceDurationFrames: 30
+        )
+        let layer = TimelineLayer(
+            name: media.originalName,
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: media.id,
+            clips: [reverseClip, holdClip],
+            startFrame: 0,
+            durationFrames: 20
+        )
+        project.media = [media]
+        project.compositions[0].durationFrames = 30
+        project.compositions[0].layers = [layer]
+        let composition = try XCTUnwrap(project.compositions.first)
+
+        let descriptions = TimelineAudioScheduler.unsupportedAudioClipDescriptions(
+            in: composition,
+            project: project
+        )
+
+        XCTAssertEqual(descriptions.count, 2)
+        XCTAssertTrue(descriptions.contains(where: { $0.contains("Reverse audio is unsupported") }))
+        XCTAssertTrue(descriptions.contains(where: { $0.contains("intentionally silent") }))
+        XCTAssertTrue(TimelineAudioScheduler.segments(in: composition, project: project).isEmpty)
+    }
+
+    func testHiddenAudioLayerDoesNotReportUnsupportedClipModes() throws {
+        var project = EditorProject.make(name: "Hidden audio layer")
+        let media = MediaAsset(
+            originalName: "Audio",
+            relativePath: "Media/audio.m4a",
+            kind: .audio
+        )
+        let clip = TimelineClip(
+            mediaID: media.id,
+            trackIndex: 0,
+            sourceStartFrame: 20,
+            durationFrames: 10,
+            isReversed: true,
+            sourceDurationFrames: 30
+        )
+        let layer = TimelineLayer(
+            name: media.originalName,
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: media.id,
+            clips: [clip],
+            isVisible: false
+        )
+        project.media = [media]
+        project.compositions[0].layers = [layer]
+        let composition = try XCTUnwrap(project.compositions.first)
+
+        XCTAssertTrue(TimelineAudioScheduler.unsupportedAudioClipDescriptions(
+            in: composition,
+            project: project
+        ).isEmpty)
+    }
+
 }
 
