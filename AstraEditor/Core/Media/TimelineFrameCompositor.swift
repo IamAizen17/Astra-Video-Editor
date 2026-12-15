@@ -1019,6 +1019,17 @@ final class TimelineFrameCompositor {
         var resolvedNodes: [AstraEffectInstance] = []
 
         for reference in (layer.packageEffects ?? []).filter(\.isEnabled) {
+            let compiledEvaluatorProvider: (String, [Double], Bool) -> TimelineGraphEngine.Evaluator = { property, fallback, forceHold in
+                TimelineGraphEngine.compiledEvaluator(
+                    compositionID: composition.id,
+                    compositionRevision: composition.revision,
+                    layerID: layer.id,
+                    property: "package:\(reference.id.uuidString):\(property)",
+                    keyframes: reference.keyframes ?? [],
+                    fallback: fallback,
+                    forceHold: forceHold
+                )
+            }
             let normalizedID = AstraEffectParameterValueBridge.normalizedPackageID(reference.packageID)
             if let package = nativePackages[normalizedID] {
                 guard package.manifest.version == reference.packageVersion else {
@@ -1029,7 +1040,8 @@ final class TimelineFrameCompositor {
                 let values = AstraEffectParameterValueBridge.evaluatedValues(
                     for: reference,
                     manifest: package.manifest,
-                    atFrame: localFrame
+                    atFrame: localFrame,
+                    compiledEvaluatorProvider: compiledEvaluatorProvider
                 )
                 let lookInstance = AstraEffectInstance(
                     package: package,
@@ -1088,7 +1100,8 @@ final class TimelineFrameCompositor {
                     definitions: legacyPackage.manifest.parameters,
                     baseValues: reference.parameters,
                     keyframes: reference.keyframes ?? [],
-                    atFrame: localFrame
+                    atFrame: localFrame,
+                    compiledEvaluatorProvider: compiledEvaluatorProvider
                 )
                 var typedParameterOverrides = EffectShaderABIV2.evaluatedValues(
                     definitions: legacyPackage.manifest.typedParameters ?? [],
