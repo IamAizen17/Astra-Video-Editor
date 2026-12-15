@@ -4172,7 +4172,6 @@ final class RenderQueuePersistenceTests: XCTestCase {
                 name: "Layer \(index)",
                 trackIndex: index,
                 source: .shape,
-                shape: TimelineShape(kind: .rectangle),
                 startFrame: index,
                 durationFrames: 900
             )
@@ -4186,6 +4185,73 @@ final class RenderQueuePersistenceTests: XCTestCase {
             }
             XCTAssertEqual(try? history.memoryReport().undoSnapshotCount, 60)
         }
+    }
+
+
+    func testInterruptedAtomicManifestWriteKeepsLastCommittedProject() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraAtomicWrite-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let repository = ProjectRepository(rootDirectory: root)
+        let original = EditorProject.make(name: "Committed version")
+        try repository.save(original)
+
+        var update = original
+        update.name = "Uncommitted version"
+        let interruptedRepository = ProjectRepository(
+            rootDirectory: root,
+            injectedWriteFailurePoint: .beforeAtomicReplacement
+        )
+        XCTAssertThrowsError(try interruptedRepository.save(update))
+
+        let loaded = try repository.loadProjects()
+        XCTAssertEqual(loaded.projects.first(where: { $0.id == original.id })?.name, "Committed version")
+    }
+
+    func testInterruptedWriteBackupRecoversAfterManifestCorruption() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraCrashRecovery-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let repository = ProjectRepository(rootDirectory: root)
+        let original = EditorProject.make(name: "Last known good")
+        try repository.save(original)
+        var update = original
+        update.name = "Interrupted update"
+        let interruptedRepository = ProjectRepository(
+            rootDirectory: root,
+            injectedWriteFailurePoint: .afterBackupCreation
+        )
+        XCTAssertThrowsError(try interruptedRepository.save(update))
+
+        let manifest = try repository.projectsDirectory()
+            .appendingPathComponent("\(original.id.uuidString).json")
+        try Data("partial manifest".utf8).write(to: manifest, options: .atomic)
+
+        let recovered = try repository.loadProjects()
+        XCTAssertEqual(recovered.projects.first(where: { $0.id == original.id })?.name, "Last known good")
+        XCTAssertTrue(recovered.warnings.contains(where: { $0.localizedCaseInsensitiveContains("recovered") }))
+    }
+
+    @MainActor
+    func testProjectStoreFlushPersistsLatestPendingEditImmediately() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AstraFlushLifecycle-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repository = ProjectRepository(rootDirectory: root)
+        let store = ProjectStore(repository: repository)
+        var project = EditorProject.make(name: "Lifecycle original")
+        project.name = "Lifecycle latest"
+        store.save(project)
+
+        await store.flushPendingSaves(project)
+
+        let persisted = try repository.loadProjects().projects.first(where: { $0.id == project.id })
+        XCTAssertEqual(persisted?.name, "Lifecycle latest")
     }
 
 
