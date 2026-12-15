@@ -167,7 +167,8 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [x] Bound composition render requests to two, limit decode concurrency to two on low-memory and three on higher-memory devices, cap decoder sessions/generators, keep look-ahead prefetch single-task and serialize proxy generation.
 - [x] Reject stale composition-revision requests and retain the preview generation and monotonic frame-store sequence publication guards.
 - [x] Test nested precomposition cache identity and revision invalidation.
-- [ ] Complete pixel-level multi-layer fixtures for blend modes and alpha/luma mattes, plus masks, adjustment layers, groups and visibility. Scheduler tests now cover matte-source exclusion, adjustment ordering and hidden-group visibility. The model currently has alpha/luma matte modes but no independent first-class mask stack.
+- [x] Add pixel-level blend-mode and alpha/luma matte primitive tests; scheduler tests cover matte-source exclusion, adjustment ordering and hidden-group visibility.
+- [ ] Add end-to-end multi-layer composite fixtures and a first-class mask stack. The current layer model supports alpha/luma mattes but has no independent editable mask stack.
 - [x] Test that preview quality changes do not alter explicit export scale or output dimensions.
 - [ ] Measure frame presentation, dropped frames, memory and thermal behavior on physical devices.
 - [ ] Qualify 1080p 60 FPS targets on supported hardware rather than assuming performance from Simulator.
