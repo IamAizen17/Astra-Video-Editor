@@ -141,7 +141,7 @@ final class TimelineViewportModelTests: XCTestCase {
     }
 
     func testGestureArbiterRejectsConcurrentMutationsAndTracksCancellation() {
-        var arbiter = TimelineGestureArbiter()
+        var arbiter = TimelineInteractionController()
         XCTAssertTrue(arbiter.begin(.clipMove))
         XCTAssertEqual(arbiter.owner, .clipMove)
         XCTAssertEqual(arbiter.phase, .active)
@@ -207,7 +207,7 @@ final class TimelineViewportModelTests: XCTestCase {
     }
 
     func testPinchZoomGestureHasExclusiveOwnershipAndCancellation() {
-        var arbiter = TimelineGestureArbiter()
+        var arbiter = TimelineInteractionController()
         XCTAssertTrue(arbiter.begin(.pinchZoom))
         XCTAssertFalse(arbiter.begin(.viewportPan))
         XCTAssertFalse(arbiter.begin(.clipMove))
