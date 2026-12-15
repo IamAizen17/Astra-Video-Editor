@@ -288,7 +288,8 @@ enum EffectShaderABIV2 {
         definitions: [EffectPackageTypedParameter],
         baseValues: [String: EffectParameterValue],
         keyframes: [TimelineKeyframe],
-        atFrame frame: Int
+        atFrame frame: Int,
+        compiledEvaluatorProvider: ((String, [Double], Bool) -> TimelineGraphEngine.Evaluator)? = nil
     ) -> [String: EffectParameterValue] {
         var result = baseValues
         for definition in definitions where definition.supportsAnimation && definition.type.isShaderValue {
@@ -310,18 +311,22 @@ enum EffectShaderABIV2 {
                 continue
             }
             guard !fallback.isEmpty else { continue }
-            let propertyFrames = keyframes.filter { $0.property == definition.key }
-            guard !propertyFrames.isEmpty else { continue }
             let discrete = definition.type == .boolean || definition.type == .enumeration
-            let frames = discrete ? propertyFrames.map {
-                TimelineKeyframe(frame: $0.frame, property: $0.property, values: $0.values, interpolation: .hold)
-            } : propertyFrames
-            var values = TimelineGraphEngine.evaluate(
-                keyframes: frames,
+            let evaluator = compiledEvaluatorProvider?(
+                definition.key,
+                fallback,
+                discrete
+            ) ?? TimelineGraphEngine.compiledEvaluator(
+                compositionID: UUID(),
+                compositionRevision: 0,
+                layerID: UUID(),
                 property: definition.key,
-                at: max(frame, 0),
-                fallback: fallback
+                keyframes: keyframes,
+                fallback: fallback,
+                forceHold: discrete
             )
+            guard !evaluator.isEmpty else { continue }
+            var values = evaluator.value(at: Double(max(frame, 0)))
             guard values.count == fallback.count, values.allSatisfy(\.isFinite) else { continue }
             if let minimum = definition.minimum, let maximum = definition.maximum,
                definition.type == .float || definition.type == .angle || definition.type == .integer {
