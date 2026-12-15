@@ -464,7 +464,7 @@ struct TimelinePanel: View {
                 guard !active, draggingKeyframeID != nil else { return }
                 resetKeyframeDrag(cancel: true)
             }
-            })
+            )
         }
         .modifier(TimelinePinchZoomModifier(viewport: $viewport, gestureArbiter: $gestureArbiter, leadingInset: Double(labelWidth), trailingInset: Double(reorderControlWidth)))
         .background(AstraTheme.background)
