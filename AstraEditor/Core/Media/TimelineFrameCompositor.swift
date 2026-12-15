@@ -406,8 +406,7 @@ final class TimelineFrameCompositor {
         return previewCacheImage(from: rendered)
     }
 
-    // Parallel CIImage output keeps the established UIImage renderer intact for still-cache and export consumers.
-    // Both paths share the same layer ordering, transforms, effects, mattes, and source evaluation.
+    // The CIImage compositor is the single composition implementation. UIImage consumers adapt its result at the cache boundary.
     func renderPreviewCIImage(
         composition: TimelineComposition,
         project: EditorProject,
@@ -619,7 +618,10 @@ final class TimelineFrameCompositor {
                     os_signpost(.end, log: Self.performanceLog, name: "CompositionLayerTransformBlend", signpostID: compositeSignpostID)
                     return nil
                 }
-                guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
+                guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else {
+                    os_signpost(.end, log: Self.performanceLog, name: "CompositionLayerTransformBlend", signpostID: compositeSignpostID)
+                    return nil
+                }
                 let matteLayerImage = makeCompositionLayerImage(
                     CIImage(cgImage: matteCGImage),
                     for: matteLayer,
