@@ -334,7 +334,7 @@ enum TimelineAudioEffectRenderer {
             let lowerFrame = max(Int64(floor(minimumSourceSample)), 0)
             let upperFrame = min(Int64(ceil(maximumSourceSample)) + 2, sourceFile.length)
             let sourceCount = upperFrame - lowerFrame
-            guard sourceCount > 0, sourceCount <= 12_000_000,
+            guard sourceCount > 0, sourceCount <= 4_000_000,
                   let sourceBuffer = AVAudioPCMBuffer(
                     pcmFormat: inputFormat,
                     frameCapacity: AVAudioFrameCount(sourceCount)
