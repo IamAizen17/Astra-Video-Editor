@@ -817,7 +817,13 @@ struct EditorWorkspaceView: View {
             MemoryPressureMonitor.shared.handleUIKitMemoryWarning()
         }
         .onAppear { loadAudioWaveforms() }
-        .onChange(of: project.media) { _ in loadAudioWaveforms() }
+        .onChange(of: project.media) { _ in
+            for task in waveformTasks.values { task.cancel() }
+            waveformTasks.removeAll()
+            waveformTaskTokens.removeAll()
+            audioWaveforms.removeAll()
+            loadAudioWaveforms()
+        }
         .onChange(of: activeCompositionID) { _ in loadAudioWaveforms() }
         .onChange(of: scenePhase, perform: handleScenePhase)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification), perform: handleAudioSessionInterruption)
