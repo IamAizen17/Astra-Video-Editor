@@ -412,7 +412,7 @@ final class TimelineAudioAutomationTests: XCTestCase {
         try TimelineAudioEffectRenderer.renderMappedSource(extractedURL: sourceURL, outputURL: outputURL, segment: segment, rootFrameRate: 30)
         let outputFile = try AVAudioFile(forReading: outputURL)
         XCTAssertEqual(outputFile.length, 48_000)
-        let output = AVAudioPCMBuffer(pcmFormat: outputFile.processingFormat, frameCapacity: 48_000)!
+        let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000)!
         try outputFile.read(into: output, frameCount: 48_000)
         let outputChannels = try XCTUnwrap(output.floatChannelData)
         XCTAssertGreaterThan(outputChannels[0][0], outputChannels[0][47_999])
