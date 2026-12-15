@@ -1,5 +1,6 @@
 import CoreImage
 import CoreGraphics
+import Foundation
 import os
 
 struct RenderGraph {
@@ -128,8 +129,12 @@ struct RenderGraph {
         var index = 0
         while index < nodes.count {
             switch nodes[index] {
-            case .operation(let operation):
+            case .operation(let label, let operation):
+                let signpostID = OSSignpostID(log: Self.performanceLog)
+                os_signpost(.begin, log: Self.performanceLog, name: "CoreImageEffect", signpostID: signpostID,
+                            "effect=%{public}@ index=%d", label as NSString, index)
                 output = operation(output, context)
+                os_signpost(.end, log: Self.performanceLog, name: "CoreImageEffect", signpostID: signpostID)
                 index += 1
             case .astraPackage:
                 guard let astraPackageExecutor else { throw MetalExecutionError.deviceUnavailable }
