@@ -3883,7 +3883,12 @@ struct EditorWorkspaceView: View {
         historyCommitTask = nil
         guard let snapshot = pendingHistorySnapshot else { return }
         pendingHistorySnapshot = nil
+        let changeNotYetObserved = lastHistoryProject != project
         timelineHistory.recordTransaction(before: snapshot, after: project)
+        lastHistoryProject = project
+        if changeNotYetObserved {
+            isApplyingHistory = true
+        }
     }
 
     private func reconcileSelectionAfterHistoryRestore() {
