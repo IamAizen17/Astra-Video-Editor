@@ -203,11 +203,12 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [x] Keep timeline viewport state and shared transform ownership in the dedicated `TimelineViewport.swift` model.
 - [x] Extract gesture arbitration and gesture transaction lifecycle into `TimelineInteractionController.swift`.
 - [x] Extract scrollable track-list composition, layer hierarchy labels and disclosure controls into reusable SwiftUI views.
-- [ ] Extract clip-lane rendering into reusable components.
+- [x] Extract reusable clip visual and audio waveform rendering into `TimelineClipLaneItemView.swift`; gesture arbitration remains owned by the interaction layer.
 - [x] Extract keyframe-lane rendering into `TimelineKeyframeLaneView.swift`.
-- [ ] Move editor commands and project mutations out of `EditorWorkspaceView` into command/operation services.
-- [ ] Split `TimelineModels.swift` into domain models, editing operations, graph evaluation and history modules.
-- [ ] Split `TimelineFrameCompositor.swift` into layer composition, source resolution, effect processing and output publication.
+- [x] Extract clip trim/move and visual/audio track reorder mutations into `TimelineWorkspaceCommandService.swift`.
+- [ ] Move remaining group, ungroup, duplicate, precompose, layer and effect commands out of `EditorWorkspaceView`.
+- [x] Split `TimelineModels.swift` into domain models, `TimelineEditingOperations.swift`, `TimelineGraphEvaluation.swift` and `TimelineProjectHistory.swift`.
+- [x] Split compositor source resolution, layer composition, effect processing and output publication into dedicated extension files.
 - [ ] Keep SwiftUI view bodies declarative; move sorting, graph compilation, project synchronization and expensive allocations out of body evaluation.
 - [ ] Add diagnostics for edit transactions, timeline coordinate conversion, playback scheduling and render scheduling.
 
@@ -217,13 +218,13 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [x] Scrub ruler without changing viewport offset.
 - [x] Zoom around a fixed anchor without content jump.
 - [x] Playback-follow without breaking manual navigation.
-- [ ] Move clips left/right and clamp at frame zero.
-- [ ] Trim either edge inward/outward within source bounds.
-- [ ] Trim forward, reverse, hold and retimed clips.
-- [ ] Reorder visual tracks and audio tracks independently.
-- [ ] Save/reopen after reorder and preserve exact order.
+- [x] Move clips left/right and clamp at frame zero.
+- [x] Trim either edge inward/outward within source bounds.
+- [x] Trim forward, reverse, hold and retimed clips.
+- [x] Reorder visual tracks and audio tracks independently.
+- [x] Save/reopen after reorder and preserve exact order.
 - [ ] Lock a track and reject destructive and positional edits.
-- [ ] Solo ordinary layers, groups, nested compositions and audio layers.
+- [x] Solo ordinary layers, groups, nested compositions and audio layers.
 - [ ] Group/ungroup while preserving render order and animation.
 - [ ] Deterministically select multiple layers and undo the operation.
 - [ ] Move keyframes while preserving Bezier evaluation.
