@@ -510,5 +510,34 @@ final class TimelineAudioAutomationTests: XCTestCase {
     }
 
 
+    func testTimeRemappedPrecompositionAudioIsExplicitlyRejected() throws {
+        var project = EditorProject.make(name: "Remapped precomposition audio")
+        let media = MediaAsset(originalName: "Nested audio", relativePath: "Media/nested.m4a", kind: .audio)
+        let clip = TimelineClip(mediaID: media.id, trackIndex: 0, startFrame: 0, durationFrames: 30, sourceDurationFrames: 90)
+        let audioLayer = TimelineLayer(name: "Nested audio", trackIndex: 0, source: .media, sourceMediaID: media.id, clips: [clip], durationFrames: 30)
+        let nested = TimelineComposition(name: "Nested", width: 1080, height: 1080, frameRate: 30, durationFrames: 30, layers: [audioLayer])
+        let precompLayer = TimelineLayer(
+            name: "Remapped precomp",
+            trackIndex: 0,
+            source: .precomposition,
+            precompositionID: nested.id,
+            durationFrames: 30,
+            timeRemapKeyframes: [
+                TimelineKeyframe(frame: 0, property: "timeRemap", values: [0]),
+                TimelineKeyframe(frame: 30, property: "timeRemap", values: [60])
+            ]
+        )
+        project.media = [media]
+        project.compositions[0].durationFrames = 30
+        project.compositions[0].layers = [precompLayer]
+        project.compositions.append(nested)
+
+        let root = try XCTUnwrap(project.compositions.first)
+        let warnings = TimelineAudioScheduler.unsupportedAudioClipDescriptions(in: root, project: project)
+        XCTAssertTrue(warnings.contains(where: { $0.contains("Time-remapped precomposition audio is unsupported") }))
+        XCTAssertTrue(TimelineAudioScheduler.segments(in: root, project: project).isEmpty)
+    }
+
+
 }
 
