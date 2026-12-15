@@ -290,6 +290,13 @@ enum TimelineAudioEffectRenderer {
                     outputChannels[1][frame] = 0
                     continue
                 }
+                if remapEvaluator != nil,
+                   let nextPosition = sourceSamplePosition(min(written + frame + 1, outputCount - 1)),
+                   abs(nextPosition - position) < 1e-9 {
+                    outputChannels[0][frame] = 0
+                    outputChannels[1][frame] = 0
+                    continue
+                }
                 let relative = position - Double(lowerFrame)
                 let first = Int(floor(relative))
                 let second = min(first + 1, Int(sourceBuffer.frameLength) - 1)
