@@ -13,6 +13,7 @@ struct TimelineAudioSegment: Identifiable, Equatable {
     var sourceFrameRate: Int = 30
     var isReversed: Bool = false
     var timeRemapKeyframes: [TimelineKeyframe] = []
+    var sourceFrameUpperBound: Int? = nil
     let playbackRate: Double
     let volume: Double
     let isMuted: Bool
@@ -94,7 +95,7 @@ enum TimelineAudioScheduler {
                 $0.id.uuidString, $0.layerID.uuidString, $0.mediaID.uuidString,
                 String($0.trackIndex), String($0.sourceStartFrame), String($0.sourceStartPhase), String($0.destinationStartFrame),
                 String($0.durationFrames), String($0.sourceDurationFrames), String($0.sourceFrameRate),
-                String($0.isReversed), String($0.playbackRate),
+                String($0.isReversed), String($0.sourceFrameUpperBound ?? -1), String($0.playbackRate),
                 (try? JSONEncoder().encode($0.timeRemapKeyframes)).flatMap { String(data: $0, encoding: .utf8) } ?? "",
                 String($0.volume), String($0.isMuted), String($0.fadeInFrames), String($0.fadeOutFrames),
                 automation, effects
@@ -376,6 +377,7 @@ enum TimelineAudioScheduler {
                     sourceFrameRate: composition.frameRate,
                     isReversed: remapKeyframes.isEmpty && clip.reversesPlayback,
                     timeRemapKeyframes: remapKeyframes,
+                    sourceFrameUpperBound: clip.sourceDurationFrames,
                     playbackRate: rate,
                     volume: min(max(volume, 0), 4),
                     isMuted: isMuted,
