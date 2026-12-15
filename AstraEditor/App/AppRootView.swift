@@ -30,7 +30,6 @@ struct AppRootView: View {
                     case .settings: SettingsView()
                     }
                 }
-                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .id(activeTheme))
             }
@@ -59,6 +58,7 @@ struct AppRootView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This permanently deletes the selected project files and imported media. This action cannot be undone.")
+            }
             )
         }
         .tint(AstraTheme.accent)
