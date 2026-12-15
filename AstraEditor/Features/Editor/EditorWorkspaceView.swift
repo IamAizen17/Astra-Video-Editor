@@ -3873,7 +3873,7 @@ struct EditorWorkspaceView: View {
         historyCommitTask?.cancel()
         historyCommitTask = nil
         pendingHistorySnapshot = nil
-        timelineHistory.record(snapshot)
+        timelineHistory.recordTransaction(before: snapshot, after: project)
         lastHistoryProject = project
         isApplyingHistory = true
     }
@@ -3883,9 +3883,7 @@ struct EditorWorkspaceView: View {
         historyCommitTask = nil
         guard let snapshot = pendingHistorySnapshot else { return }
         pendingHistorySnapshot = nil
-        if snapshot != project {
-            timelineHistory.record(snapshot)
-        }
+        timelineHistory.recordTransaction(before: snapshot, after: project)
     }
 
     private func reconcileSelectionAfterHistoryRestore() {
@@ -3937,7 +3935,7 @@ struct EditorWorkspaceView: View {
             updateSelectedKeyframes(canonicalKeyframes)
         }
         if let snapshot = graphKeyframeEditSnapshot, snapshot != project {
-            timelineHistory.record(snapshot)
+            timelineHistory.recordTransaction(before: snapshot, after: project)
         }
         graphKeyframeEditSnapshot = nil
         isPreviewingGraphKeyframeEdit = false
