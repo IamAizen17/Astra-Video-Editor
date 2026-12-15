@@ -98,6 +98,9 @@ actor PreviewVideoFrameDecoder {
     private let transformedImageCache: NSCache<NSString, UIImage>
     private let maximumSequentialFrameGap = 75
     private let maximumSessionCount: Int
+    private let maximumConcurrentDecodeCount: Int
+    private var activeDecodeCount = 0
+    private var decodeWaiters: [CheckedContinuation<Void, Never>] = []
     private let maximumDecodedFrameCount: Int
     private let maximumDecodedFrameBytes: Int
     private var decodedFrameRing: PreviewDecodedFrameRing<PreviewDecodedFrameBox>
@@ -107,6 +110,7 @@ actor PreviewVideoFrameDecoder {
     init() {
         let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
         maximumSessionCount = lowMemoryDevice ? 3 : 4
+        maximumConcurrentDecodeCount = lowMemoryDevice ? 2 : 3
         maximumDecodedFrameCount = lowMemoryDevice ? 24 : 48
         maximumDecodedFrameBytes = lowMemoryDevice ? 64 * 1_024 * 1_024 : 128 * 1_024 * 1_024
         decodedFrameRing = PreviewDecodedFrameRing(
@@ -149,6 +153,10 @@ actor PreviewVideoFrameDecoder {
             decodedFrameCacheHitCount += 1
             return image(from: cached, maximumSize: maximumSize)
         }
+
+        await acquireDecodePermit()
+        defer { releaseDecodePermit() }
+        guard !Task.isCancelled else { return nil }
 
         if let generator = transformedGenerators[key] {
             generator.maximumSize = maximumSize
@@ -269,6 +277,24 @@ actor PreviewVideoFrameDecoder {
         let actualFrameKey = "\(key)#frame-\(decodedFrame)" as NSString
         decodedFrameRing.insert(box, forKey: actualFrameKey as String, cost: max(CVPixelBufferGetDataSize(buffer), 1))
         return image(from: box, maximumSize: maximumSize)
+    }
+
+    private func acquireDecodePermit() async {
+        if activeDecodeCount < maximumConcurrentDecodeCount {
+            activeDecodeCount += 1
+            return
+        }
+        await withCheckedContinuation { continuation in
+            decodeWaiters.append(continuation)
+        }
+    }
+
+    private func releaseDecodePermit() {
+        if decodeWaiters.isEmpty {
+            activeDecodeCount = max(activeDecodeCount - 1, 0)
+        } else {
+            decodeWaiters.removeFirst().resume()
+        }
     }
 
     func cancelAll() {
