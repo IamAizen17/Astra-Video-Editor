@@ -337,7 +337,11 @@ final class TimelineAudioAutomationTests: XCTestCase {
             timeRemapKeyframes: [
                 TimelineKeyframe(frame: 0, property: "timeRemap", values: [0]),
                 TimelineKeyframe(frame: 30, property: "timeRemap", values: [30])
-            ]
+            ],
+            audioSettings: TimelineAudioSettings(volumeKeyframes: [
+                TimelineKeyframe(frame: 0, property: "audioVolume", values: [0.5]),
+                TimelineKeyframe(frame: 30, property: "audioVolume", values: [1])
+            ])
         )
         let nested = TimelineComposition(name: "30 FPS nested", width: 1080, height: 1080, frameRate: 30, durationFrames: 30, layers: [audioLayer])
         let precompLayer = TimelineLayer(name: "Nested composition", trackIndex: 0, source: .precomposition, precompositionID: nested.id, startFrame: 0, durationFrames: 60)
@@ -355,6 +359,7 @@ final class TimelineAudioAutomationTests: XCTestCase {
         XCTAssertEqual(segment.sourceFrameUpperBound, 90)
         XCTAssertEqual(segment.destinationStartFrame, 0)
         XCTAssertEqual(segment.timeRemapKeyframes.map(\.frame), [0, 60])
+        XCTAssertEqual(segment.volumeKeyframes.map(\.frame), [0, 60])
     }
 
     func testSplitKeepsFadeInAndFadeOutAtOuterClipBoundariesOnly() throws {
