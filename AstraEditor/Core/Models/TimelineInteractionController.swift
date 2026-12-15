@@ -48,6 +48,7 @@ struct TimelineInteractionController: Equatable {
         guard owner == nil else { return owner == nextOwner }
         owner = nextOwner
         phase = .active
+        AstraTimelineDiagnostics.event("GestureBegin", detail: nextOwner.rawValue)
         return true
     }
 
@@ -56,6 +57,7 @@ struct TimelineInteractionController: Equatable {
         guard owner == completedOwner else { return false }
         owner = nil
         phase = .committed
+        AstraTimelineDiagnostics.event("GestureCommit", detail: completedOwner.rawValue)
         return true
     }
 
@@ -64,6 +66,7 @@ struct TimelineInteractionController: Equatable {
         guard owner == cancelledOwner else { return false }
         owner = nil
         phase = .cancelled
+        AstraTimelineDiagnostics.event("GestureCancel", detail: cancelledOwner.rawValue)
         return true
     }
 }
