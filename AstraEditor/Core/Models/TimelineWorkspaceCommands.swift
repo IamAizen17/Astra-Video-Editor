@@ -386,8 +386,8 @@ enum TimelineWorkspaceCommandService {
             }
             let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
             if !layerClips.isEmpty {
-                let first = layerClips.map(\\.startFrame).min() ?? 0
-                let last = layerClips.map(\\.endFrame).max() ?? first + 1
+                let first = layerClips.map(\.startFrame).min() ?? 0
+                let last = layerClips.map(\.endFrame).max() ?? first + 1
                 project.compositions[compositionIndex].layers[layerIndex].startFrame = first
                 project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
             }
