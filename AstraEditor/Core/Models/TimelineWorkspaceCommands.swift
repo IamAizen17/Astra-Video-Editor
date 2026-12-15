@@ -164,4 +164,93 @@ enum TimelineWorkspaceCommandService {
         project.compositions[compositionIndex].layers = reordered
         return true
     }
+    @discardableResult
+    static func addElement(
+        project: inout EditorProject,
+        source: TimelineLayerSource,
+        name: String,
+        compositionID: UUID?,
+        atFrame: Int
+    ) -> UUID? {
+        TimelineGraphEngine.addElement(
+            to: &project,
+            source: source,
+            name: name,
+            compositionID: compositionID,
+            atFrame: atFrame
+        )
+    }
+
+    @discardableResult
+    static func parentLayers(
+        project: inout EditorProject,
+        childLayerIDs: Set<UUID>,
+        parentLayerID: UUID,
+        compositionID: UUID?
+    ) -> Bool {
+        TimelineGraphEngine.parentLayers(
+            in: &project,
+            childLayerIDs: childLayerIDs,
+            to: parentLayerID,
+            compositionID: compositionID
+        )
+    }
+
+    static func unparentLayers(
+        project: inout EditorProject,
+        layerIDs: Set<UUID>,
+        compositionID: UUID?
+    ) {
+        TimelineGraphEngine.unparentLayers(
+            in: &project,
+            layerIDs: layerIDs,
+            compositionID: compositionID
+        )
+    }
+
+    @discardableResult
+    static func groupLayers(
+        project: inout EditorProject,
+        layerIDs: Set<UUID>,
+        compositionID: UUID?
+    ) -> UUID? {
+        TimelineGraphEngine.groupLayers(
+            in: &project,
+            selectedLayerIDs: layerIDs,
+            compositionID: compositionID
+        )
+    }
+
+    @discardableResult
+    static func ungroupLayer(
+        project: inout EditorProject,
+        layerID: UUID,
+        compositionID: UUID?
+    ) -> Bool {
+        TimelineGraphEngine.ungroupLayers(
+            in: &project,
+            groupLayerID: layerID,
+            compositionID: compositionID
+        )
+    }
+
+    @discardableResult
+    static func precomposeLayers(
+        project: inout EditorProject,
+        layerIDs: Set<UUID>,
+        name: String,
+        compositionID: UUID?,
+        matteMode: TimelineMatteMode? = nil,
+        excludeTopLayer: Bool = false
+    ) -> UUID? {
+        TimelineGraphEngine.precomposeProject(
+            &project,
+            selectedLayerIDs: layerIDs,
+            name: name,
+            compositionID: compositionID,
+            matteMode: matteMode,
+            excludeTopLayer: excludeTopLayer
+        )
+    }
+
 }
