@@ -1652,6 +1652,13 @@ struct TimelineComposition: Codable, Identifiable, Equatable {
     }
 }
 
+struct TimelineProjectHistoryMemoryReport: Equatable {
+    let undoSnapshotCount: Int
+    let redoSnapshotCount: Int
+    let estimatedSerializedBytes: Int
+    let largestSnapshotBytes: Int
+}
+
 struct TimelineProjectHistory {
     private(set) var undoSnapshots: [EditorProject] = []
     private(set) var redoSnapshots: [EditorProject] = []
@@ -1686,6 +1693,25 @@ struct TimelineProjectHistory {
     mutating func reset() {
         undoSnapshots.removeAll(keepingCapacity: false)
         redoSnapshots.removeAll(keepingCapacity: false)
+    }
+
+    /// Diagnostic serialized-size estimate. This measures retained project payload size,
+    /// not Swift heap usage or copy-on-write page sharing.
+    func memoryReport() throws -> TimelineProjectHistoryMemoryReport {
+        let encoder = JSONEncoder()
+        var totalBytes = 0
+        var largestSnapshotBytes = 0
+        for snapshot in undoSnapshots + redoSnapshots {
+            let byteCount = try encoder.encode(snapshot).count
+            totalBytes += byteCount
+            largestSnapshotBytes = max(largestSnapshotBytes, byteCount)
+        }
+        return TimelineProjectHistoryMemoryReport(
+            undoSnapshotCount: undoSnapshots.count,
+            redoSnapshotCount: redoSnapshots.count,
+            estimatedSerializedBytes: totalBytes,
+            largestSnapshotBytes: largestSnapshotBytes
+        )
     }
 
     private func appendBounded(_ project: EditorProject, to snapshots: inout [EditorProject]) {
