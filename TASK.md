@@ -1440,6 +1440,7 @@ Implementation commits: `879c1962` (timeline marker type-erasure boundary), `0b2
 - [x] Add explicit preview full-screen modes: Off, Landscape and Portrait. Full-screen is opt-in and requests the selected supported scene orientation; exiting restores the device's normal orientation policy.
 - [x] Consolidate transform, effects, shape, text, appearance/blend, audio, speed, time-remap and graph tools under one contextual inspector surface with a shared title and close affordance.
 - [x] Reduce inspector height so the timeline remains visible while editing properties.
+- [x] Make inspector navigation mutually exclusive and dismiss the active keyboard when the inspector closes.
 - [ ] Verify timeline resizing, mode persistence and inspector context on small iPhones, large iPhones and iPads in portrait and landscape.
 - [ ] Verify orientation requests and restoration on physical iPhone and iPad hardware; Simulator layout checks do not prove device rotation behavior.
 - [ ] Audit all inspector panels for explicit commit/cancel semantics, undo grouping, numeric field focus, keyboard dismissal and live-preview rollback.
