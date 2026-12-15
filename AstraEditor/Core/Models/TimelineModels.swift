@@ -2252,7 +2252,7 @@ enum TimelineGraphEngine {
     private static let compiledEvaluatorLock = NSLock()
     private static var compiledEvaluators: [CompiledEvaluatorKey: Evaluator] = [:]
     private static var compiledEvaluatorOrder: [CompiledEvaluatorKey] = []
-    private static let maximumCompiledEvaluatorCount = 4_096
+    private static let maximumCompiledEvaluatorCount = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024 ? 1_024 : 4_096
 
     static func compiledEvaluator(
         compositionID: UUID,
