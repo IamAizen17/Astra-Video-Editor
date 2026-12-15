@@ -274,6 +274,7 @@ final class TimelineAudioAutomationTests: XCTestCase {
         let segments = TimelineAudioScheduler.segments(in: composition, project: project)
         XCTAssertEqual(segments.count, 1)
         XCTAssertEqual(try XCTUnwrap(segments.first).timeRemapKeyframes.count, 2)
+        XCTAssertEqual(try XCTUnwrap(segments.first).sourceFrameUpperBound, 120)
     }
 
     func testAudioSoloMuteAndVisibilityMatchVisualTrackSemantics() throws {
@@ -351,6 +352,7 @@ final class TimelineAudioAutomationTests: XCTestCase {
         XCTAssertEqual(segment.durationFrames, 60)
         XCTAssertEqual(segment.sourceDurationFrames, 30)
         XCTAssertEqual(segment.sourceFrameRate, 30)
+        XCTAssertEqual(segment.sourceFrameUpperBound, 90)
         XCTAssertEqual(segment.destinationStartFrame, 0)
         XCTAssertEqual(segment.timeRemapKeyframes.map(\.frame), [0, 60])
     }
