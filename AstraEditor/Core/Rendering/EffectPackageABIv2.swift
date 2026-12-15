@@ -291,6 +291,7 @@ enum EffectShaderABIV2 {
         atFrame frame: Int,
         compiledEvaluatorProvider: ((String, [Double], Bool) -> TimelineGraphEngine.Evaluator)? = nil
     ) -> [String: EffectParameterValue] {
+        guard !keyframes.isEmpty else { return baseValues }
         var result = baseValues
         for definition in definitions where definition.supportsAnimation && definition.type.isShaderValue {
             guard let base = baseValues[definition.key] ?? definition.defaultValue else { continue }
