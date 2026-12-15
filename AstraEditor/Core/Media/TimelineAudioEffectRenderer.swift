@@ -85,10 +85,26 @@ enum TimelineAudioEffectRenderer {
             String(data: keyframeData, encoding: .utf8) ?? ""
         ].joined(separator: "|")
         let outputURL = directory.appendingPathComponent("processed-\(hash(renderIdentity)).caf")
-        if fileManager.fileExists(atPath: outputURL.path),
-           ((try? fileManager.attributesOfItem(atPath: outputURL.path)[.size] as? NSNumber)?.intValue ?? 0) > 0 {
+        let normalizedFrameRate = TimelineTimebase.normalizedFrameRate(frameRate)
+        let expectedOutputFrames: Int
+        if segment.isReversed || !segment.timeRemapKeyframes.isEmpty {
+            expectedOutputFrames = max(Int((Double(segment.durationFrames) / Double(normalizedFrameRate) * 48_000).rounded()), 1)
+        } else {
+            let sourceFramesAtOutputRate = Int64(ceil(
+                Double(max(segment.sourceDurationFrames, 1)) * 48_000 / Double(max(segment.sourceFrameRate, 1))
+            ))
+            expectedOutputFrames = try Self.outputFrameCount(
+                sourceFrameCount: sourceFramesAtOutputRate,
+                sourceSampleRate: 48_000,
+                outputSampleRate: 48_000,
+                playbackRate: segment.playbackRate
+            )
+        }
+        let cachedOutputFrames = (try? AVAudioFile(forReading: outputURL).length) ?? 0
+        if cachedOutputFrames == Int64(expectedOutputFrames) {
             return outputURL
         }
+        try? fileManager.removeItem(at: outputURL)
 
         do {
             let renderInputURL: URL
