@@ -2665,44 +2665,18 @@ struct EditorWorkspaceView: View {
 
     private func applySelectedTimelineClips(_ operation: ([TimelineClip]) -> [TimelineClip]) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
-        let composition = project.compositions[compositionIndex]
-        let selectedLayers = composition.layers.filter {
-            (selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true) &&
-            TimelineFrameScheduler.canEditLayer($0.id, in: composition)
-        }
-        guard !selectedLayers.isEmpty else { return }
         let historySnapshot = beginExplicitTimelineTransaction()
-        let clips = selectedLayers.flatMap { layer -> [TimelineClip] in
-            if layer.clips.isEmpty {
-                return [TimelineClip(id: layer.id, mediaID: layer.id, trackIndex: layer.trackIndex, startFrame: layer.startFrame, durationFrames: layer.durationFrames)]
-            }
-            return layer.clips
+        var updatedProject = project
+        guard TimelineWorkspaceCommandService.applyClipOperation(
+            project: &updatedProject,
+            assetIDs: selectedAssetIDs,
+            compositionID: compositionID,
+            operation: operation
+        ) else {
+            commitExplicitTimelineTransaction(from: historySnapshot)
+            return
         }
-        let updated = operation(clips)
-        let updatedByID = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0) })
-
-        for layerIndex in project.compositions[compositionIndex].layers.indices where selectedAssetIDs.contains(project.compositions[compositionIndex].layers[layerIndex].id) || project.compositions[compositionIndex].layers[layerIndex].sourceMediaID.map(selectedAssetIDs.contains) == true {
-            let layerID = project.compositions[compositionIndex].layers[layerIndex].id
-            if project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
-                if let synthetic = updatedByID[layerID] {
-                    project.compositions[compositionIndex].layers[layerIndex].startFrame = synthetic.startFrame
-                }
-            } else {
-                project.compositions[compositionIndex].layers[layerIndex].clips = project.compositions[compositionIndex].layers[layerIndex].clips.map { updatedByID[$0.id] ?? $0 }
-            }
-            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
-            if !layerClips.isEmpty {
-                let first = layerClips.map(\.startFrame).min() ?? 0
-                let last = layerClips.map(\.endFrame).max() ?? first + 1
-                project.compositions[compositionIndex].layers[layerIndex].startFrame = first
-                project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
-            }
-        }
-
-        if compositionID == project.rootCompositionID {
-            project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
-        }
+        project = updatedProject
         persistTimelineEdit(in: compositionID)
         commitExplicitTimelineTransaction(from: historySnapshot)
         refreshCompositionPreview(idle: false)
