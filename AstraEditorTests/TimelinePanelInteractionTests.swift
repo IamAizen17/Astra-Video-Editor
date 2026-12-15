@@ -117,4 +117,33 @@ final class TimelinePanelInteractionTests: XCTestCase {
         XCTAssertTrue(TimelineLayerHierarchy.hasChildren(parent.id, parentIDs: parents))
         XCTAssertFalse(TimelineLayerHierarchy.hasChildren(child.id, parentIDs: parents))
     }
+
+    func testCollapsingNestedGroupHidesAllDescendants() {
+        let root = MediaAsset(originalName: "Root", relativePath: "root", kind: .group)
+        let nested = MediaAsset(originalName: "Nested", relativePath: "nested", kind: .group)
+        let child = MediaAsset(originalName: "Child", relativePath: "child", kind: .video)
+        let sibling = MediaAsset(originalName: "Sibling", relativePath: "sibling", kind: .video)
+        let media = [root, nested, child, sibling]
+        let clips = media.enumerated().map {
+            TimelineClip(mediaID: $0.element.id, trackIndex: media.count - $0.offset, startFrame: 0, durationFrames: 30)
+        }
+        let parents = [nested.id: root.id, child.id: nested.id]
+
+        let collapsedNested = TimelineLayerHierarchy.orderedMedia(
+            media: media,
+            clips: clips,
+            parentIDs: parents,
+            collapsedLayerIDs: [nested.id]
+        )
+        XCTAssertEqual(collapsedNested.map(\.id), [root.id, nested.id, sibling.id])
+
+        let collapsedRoot = TimelineLayerHierarchy.orderedMedia(
+            media: media,
+            clips: clips,
+            parentIDs: parents,
+            collapsedLayerIDs: [root.id]
+        )
+        XCTAssertEqual(collapsedRoot.map(\.id), [root.id, sibling.id])
+    }
+
 }
