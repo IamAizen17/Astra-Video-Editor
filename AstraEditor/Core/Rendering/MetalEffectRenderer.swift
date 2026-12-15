@@ -187,7 +187,7 @@ final class MetalEffectRenderer {
         for sourceEffect in effects where sourceEffect.isEnabled {
             var effect = sourceEffect
             effect.parameters = effect.evaluatedParameters(atFrame: frame)
-            graph.append { input, _ in
+            graph.append({ input, _ in
                 switch effect.kind {
                 case .radialBlur:
                     let filter = CIFilter.zoomBlur()
@@ -227,7 +227,7 @@ final class MetalEffectRenderer {
                     filter.inputImage = input
                     return filter.outputImage?.cropped(to: input.extent) ?? input
                 }
-            }
+            }, label: effect.kind.rawValue)
         }
     }
 }
