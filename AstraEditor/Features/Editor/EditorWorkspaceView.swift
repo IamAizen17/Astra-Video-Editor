@@ -2717,6 +2717,7 @@ struct EditorWorkspaceView: View {
             TimelineFrameScheduler.canEditLayer($0.id, in: composition)
         }
         guard !selectedLayers.isEmpty else { return }
+        let historySnapshot = beginExplicitTimelineTransaction()
         let clips = selectedLayers.flatMap { layer -> [TimelineClip] in
             if layer.clips.isEmpty {
                 return [TimelineClip(id: layer.id, mediaID: layer.id, trackIndex: layer.trackIndex, startFrame: layer.startFrame, durationFrames: layer.durationFrames)]
