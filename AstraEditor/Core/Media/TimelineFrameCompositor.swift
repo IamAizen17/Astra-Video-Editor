@@ -5,7 +5,7 @@ import UIKit
 import ImageIO
 import os
 
-private extension CGPoint {
+extension CGPoint {
     static func interpolate(from start: CGPoint, to end: CGPoint, fraction: CGFloat) -> CGPoint {
         CGPoint(
             x: start.x + (end.x - start.x) * fraction,
@@ -39,13 +39,13 @@ private extension CGPoint {
     }
 }
 
-private struct TextGlyphLayoutItem {
+struct TextGlyphLayoutItem {
     let text: String
     let rect: CGRect
     let characterIndex: Int
 }
 
-private final class TextGlyphLayoutBox {
+final class TextGlyphLayoutBox {
     let items: [TextGlyphLayoutItem]
     let attributes: [NSAttributedString.Key: Any]
     let characterCount: Int
@@ -57,16 +57,16 @@ private final class TextGlyphLayoutBox {
     }
 }
 
-private final class EffectLayerRenderSession {
+final class EffectLayerRenderSession {
     var activeLayers: Set<UUID> = []
     var renderedLayers: [String: CIImage] = [:]
 }
 
 
-private final class CompositionPreviewPixelBufferPool {
-    private let lock = NSLock()
-    private var pool: CVPixelBufferPool?
-    private var dimensions: (width: Int, height: Int)?
+final class CompositionPreviewPixelBufferPool {
+    let lock = NSLock()
+    var pool: CVPixelBufferPool?
+    var dimensions: (width: Int, height: Int)?
 
     func flush() {
         lock.lock()
@@ -132,39 +132,39 @@ final class TimelineFrameCompositor {
         return min(1, dimension / max(width, height))
     }
 
-    private static let signatureLock = NSLock()
-    private static var signatureCache: [UUID: (revision: Int, packageSignature: String, signature: String)] = [:]
-    private static let performanceLog = OSLog(
+    static let signatureLock = NSLock()
+    static var signatureCache: [UUID: (revision: Int, packageSignature: String, signature: String)] = [:]
+    static let performanceLog = OSLog(
         subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor",
         category: "PreviewPerformance"
     )
-    private static var isMainThreadForDiagnostics: Bool { Thread.isMainThread }
-    private let generatorLock = NSLock()
-    private var generators: [String: AVAssetImageGenerator] = [:]
-    private var generatorAccessOrder: [String] = []
-    private let maximumGeneratorCount = 6
-    private let effectRenderer = MetalEffectRenderer()
-    private let previewPixelBufferPool = CompositionPreviewPixelBufferPool()
-    private static let previewPixelBufferContext = CIContext(options: [.cacheIntermediates: false])
-    private static let previewPixelBufferColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-    private let videoFrameDecoder = PreviewVideoFrameDecoder()
-    private let previewQualityController = PreviewQualityController()
-    private let previewScaleLock = NSLock()
-    private var lastPreviewScale: (projectID: UUID, compositionID: UUID, revision: Int, quality: String, soloLayerID: UUID?, hiddenLayerID: UUID?, scale: CGFloat)?
-    private let context: CIContext = {
+    static var isMainThreadForDiagnostics: Bool { Thread.isMainThread }
+    let generatorLock = NSLock()
+    var generators: [String: AVAssetImageGenerator] = [:]
+    var generatorAccessOrder: [String] = []
+    let maximumGeneratorCount = 6
+    let effectRenderer = MetalEffectRenderer()
+    let previewPixelBufferPool = CompositionPreviewPixelBufferPool()
+    static let previewPixelBufferContext = CIContext(options: [.cacheIntermediates: false])
+    static let previewPixelBufferColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    let videoFrameDecoder = PreviewVideoFrameDecoder()
+    let previewQualityController = PreviewQualityController()
+    let previewScaleLock = NSLock()
+    var lastPreviewScale: (projectID: UUID, compositionID: UUID, revision: Int, quality: String, soloLayerID: UUID?, hiddenLayerID: UUID?, scale: CGFloat)?
+    let context: CIContext = {
         let lowMemoryDevice = ProcessInfo.processInfo.physicalMemory <= 4 * 1_024 * 1_024 * 1_024
         return CIContext(options: [.cacheIntermediates: !lowMemoryDevice])
     }()
-    private let requestCoordinator = RenderRequestCoordinator()
-    private let packageCacheLock = NSLock()
-    private let mediaDimensionsLock = NSLock()
-    private var mediaDimensionsCache: [UUID: CGSize] = [:]
-    private var compiledPackages: [String: CompiledEffectPackage]?
-    private var migratedAstraPackages: [String: AstraCompiledEffectPackage] = [:]
-    private var bundledAstraPackagesForCache: [String: AstraCompiledEffectPackage]?
-    private var installedAstraPackagesForCache: [String: AstraCompiledEffectPackage]?
-    private var packageChangeObserver: NSObjectProtocol?
-    private let effectTemporalFrameCache = EffectPackageTemporalFrameCache()
+    let requestCoordinator = RenderRequestCoordinator()
+    let packageCacheLock = NSLock()
+    let mediaDimensionsLock = NSLock()
+    var mediaDimensionsCache: [UUID: CGSize] = [:]
+    var compiledPackages: [String: CompiledEffectPackage]?
+    var migratedAstraPackages: [String: AstraCompiledEffectPackage] = [:]
+    var bundledAstraPackagesForCache: [String: AstraCompiledEffectPackage]?
+    var installedAstraPackagesForCache: [String: AstraCompiledEffectPackage]?
+    var packageChangeObserver: NSObjectProtocol?
+    let effectTemporalFrameCache = EffectPackageTemporalFrameCache()
     init() {
         packageChangeObserver = NotificationCenter.default.addObserver(
             forName: .astraEffectPackagesDidChange,
@@ -188,13 +188,13 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private let rasterLayerCache: NSCache<NSString, UIImage> = {
+    let rasterLayerCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 128
         cache.totalCostLimit = 64 * 1_024 * 1_024
         return cache
     }()
-    private let textGlyphLayoutCache: NSCache<NSString, TextGlyphLayoutBox> = {
+    let textGlyphLayoutCache: NSCache<NSString, TextGlyphLayoutBox> = {
         let cache = NSCache<NSString, TextGlyphLayoutBox>()
         cache.countLimit = 96
         return cache
@@ -717,12 +717,12 @@ final class TimelineFrameCompositor {
 
 
 
-    private func coreImage(from image: UIImage) -> CIImage? {
+    func coreImage(from image: UIImage) -> CIImage? {
         if let converted = CIImage(image: image) { return converted }
         return image.cgImage.map { CIImage(cgImage: $0) }
     }
 
-    private func evaluatedEffects(
+    func evaluatedEffects(
         for layer: TimelineLayer,
         composition: TimelineComposition,
         atFrame frame: Int
@@ -753,7 +753,7 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func effectLayerCacheKey(
+    func effectLayerCacheKey(
         layer: TimelineLayer,
         frame: Int,
         composition: TimelineComposition,
@@ -772,7 +772,7 @@ final class TimelineFrameCompositor {
         ].joined(separator: ":")
     }
 
-    private func renderLayerWithEffects(
+    func renderLayerWithEffects(
         _ layer: TimelineLayer,
         sourceImage: CIImage,
         atFrame frame: Int,
@@ -836,7 +836,7 @@ final class TimelineFrameCompositor {
         return output
     }
 
-    private func renderLayerReferenceImage(
+    func renderLayerReferenceImage(
         layerID: UUID,
         atFrame frame: Int,
         composition: TimelineComposition,
@@ -906,7 +906,7 @@ final class TimelineFrameCompositor {
         )
     }
 
-    private func resolvedPackageEffectNodes(
+    func resolvedPackageEffectNodes(
         for layer: TimelineLayer,
         inputImage: CIImage,
         atFrame frame: Int,
@@ -1084,7 +1084,7 @@ final class TimelineFrameCompositor {
         return resolvedNodes
     }
 
-    private func resolveAstraEffectInstance(
+    func resolveAstraEffectInstance(
         _ instance: AstraEffectInstance,
         inputImage: CIImage,
         atFrame frame: Int,
@@ -1195,7 +1195,7 @@ final class TimelineFrameCompositor {
         )
     }
 
-    private func migratedPackage(for package: CompiledEffectPackage) throws -> AstraCompiledEffectPackage {
+    func migratedPackage(for package: CompiledEffectPackage) throws -> AstraCompiledEffectPackage {
         packageCacheLock.lock()
         if let cached = migratedAstraPackages[package.manifest.id] {
             packageCacheLock.unlock()
@@ -1213,7 +1213,7 @@ final class TimelineFrameCompositor {
         return migrated
     }
 
-    private func packageEffectNodes(for layer: TimelineLayer, atFrame frame: Int) throws -> [PackageEffectNode] {
+    func packageEffectNodes(for layer: TimelineLayer, atFrame frame: Int) throws -> [PackageEffectNode] {
         let references = (layer.packageEffects ?? []).filter(\.isEnabled)
         guard !references.isEmpty else { return [] }
         packageCacheLock.lock()
@@ -1277,7 +1277,7 @@ final class TimelineFrameCompositor {
         return nodes
     }
 
-    private func imageGenerator(
+    func imageGenerator(
         for key: String,
         assetURL: URL,
         maximumSize: CGSize,
@@ -1368,7 +1368,7 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func beginRequest(projectID: UUID, composition: TimelineComposition, frame: Int, width: Int, height: Int, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> UUID {
+    func beginRequest(projectID: UUID, composition: TimelineComposition, frame: Int, width: Int, height: Int, soloLayerID: UUID? = nil, hiddenLayerID: UUID? = nil) -> UUID {
         return requestCoordinator.begin(RenderRequestIdentity(projectID: projectID, compositionID: composition.id,
             compositionRevision: composition.revision, frame: max(frame, 0), width: max(width, 1), height: max(height, 1),
             colourSpace: "linear-srgb-premultiplied-v2-nv12",
@@ -1418,7 +1418,7 @@ final class TimelineFrameCompositor {
         )
     }
 
-    private func rememberPreviewScale(
+    func rememberPreviewScale(
         _ scale: CGFloat,
         for composition: TimelineComposition,
         project: EditorProject,
@@ -1462,7 +1462,7 @@ final class TimelineFrameCompositor {
         return "w\(width)-h\(height)-linear-srgb-v2-nv12-p\(String(proxyHash, radix: 16))-e\(Self.staticEffectStackSignature(for: composition))\(soloVariant)\(hiddenVariant)"
     }
 
-    private func installedPackageSnapshot() -> [String: CompiledEffectPackage] {
+    func installedPackageSnapshot() -> [String: CompiledEffectPackage] {
         packageCacheLock.lock()
         let cached = compiledPackages
         packageCacheLock.unlock()
@@ -1476,11 +1476,11 @@ final class TimelineFrameCompositor {
         return result
     }
 
-    private func bundledPackageSnapshot() -> [String: CompiledEffectPackage] {
+    func bundledPackageSnapshot() -> [String: CompiledEffectPackage] {
         installedPackageSnapshot()
     }
 
-    private func installedAstraPackageSnapshot() -> [String: AstraCompiledEffectPackage] {
+    func installedAstraPackageSnapshot() -> [String: AstraCompiledEffectPackage] {
         packageCacheLock.lock()
         let cached = installedAstraPackagesForCache
         packageCacheLock.unlock()
@@ -1495,11 +1495,11 @@ final class TimelineFrameCompositor {
         return result
     }
 
-    private func bundledAstraPackageSnapshot() -> [String: AstraCompiledEffectPackage] {
+    func bundledAstraPackageSnapshot() -> [String: AstraCompiledEffectPackage] {
         installedAstraPackageSnapshot()
     }
 
-    private func packageContractSignature(for composition: TimelineComposition) -> String {
+    func packageContractSignature(for composition: TimelineComposition) -> String {
         let installedReferences = composition.layers.flatMap { $0.packageEffects ?? [] }
         let builtInEffects = composition.layers.flatMap { ($0.effects ?? []).filter(\.isEnabled) }
         guard !installedReferences.isEmpty || !builtInEffects.isEmpty else { return "" }
@@ -1562,7 +1562,7 @@ final class TimelineFrameCompositor {
         return String(hash, radix: 16)
     }
 
-    private func effectStackSignature(for composition: TimelineComposition) -> String {
+    func effectStackSignature(for composition: TimelineComposition) -> String {
         let packageSignature = packageContractSignature(for: composition)
         Self.signatureLock.lock()
         if let cached = Self.signatureCache[composition.id],
@@ -1596,7 +1596,7 @@ final class TimelineFrameCompositor {
         return signature
     }
 
-    private func cacheVariantWithContracts(
+    func cacheVariantWithContracts(
         for composition: TimelineComposition,
         project: EditorProject,
         renderScaleOverride: CGFloat? = nil,
@@ -1626,7 +1626,7 @@ final class TimelineFrameCompositor {
         return "w\(width)-h\(height)-linear-srgb-v2-nv12-p\(String(proxyHash, radix: 16))-e\(effectStackSignature(for: composition))\(soloVariant)\(hiddenVariant)"
     }
 
-    private static func staticEffectStackSignature(for composition: TimelineComposition) -> String {
+    static func staticEffectStackSignature(for composition: TimelineComposition) -> String {
         struct Descriptor: Codable {
             let layerID: UUID
             let effects: [TimelineEffect]?
@@ -1643,14 +1643,14 @@ final class TimelineFrameCompositor {
         return String(hash, radix: 16)
     }
 
-    private func makeRenderer(size: CGSize) -> UIGraphicsImageRenderer {
+    func makeRenderer(size: CGSize) -> UIGraphicsImageRenderer {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
         return UIGraphicsImageRenderer(size: size, format: format)
     }
 
-    private func transparentCanvas(using renderer: UIGraphicsImageRenderer, size: CGSize) -> UIImage {
+    func transparentCanvas(using renderer: UIGraphicsImageRenderer, size: CGSize) -> UIImage {
         renderer.image { output in
             output.cgContext.clear(CGRect(origin: .zero, size: size))
         }
@@ -1665,368 +1665,6 @@ final class TimelineFrameCompositor {
         case "1/16": return 67.5
         default: return autoDimension
         }
-    }
-
-    private func previewDimension(for quality: String) -> CGFloat {
-        Self.previewDimension(for: quality, autoDimension: previewQualityController.dimension())
-    }
-
-    private func image(
-        for layer: TimelineLayer,
-        localFrame: Int,
-        composition: TimelineComposition,
-        project: EditorProject,
-        repository: ProjectRepository,
-        cache: PreviewFrameCache,
-        depth: Int,
-        requestID: UUID,
-        renderScale: CGFloat,
-        usePrecompositionCache: Bool,
-        isRealTimePlayback: Bool,
-        textureQuality: MetalTextureQuality,
-        usePreviewProxies: Bool
-    ) async -> UIImage? {
-        switch layer.source {
-        case .media:
-            guard let mediaID = layer.sourceMediaID,
-                  let asset = project.media.first(where: { $0.id == mediaID }) else { return nil }
-            let renderSize = CGSize(
-                width: max(CGFloat(composition.width) * renderScale, 1),
-                height: max(CGFloat(composition.height) * renderScale, 1)
-            )
-            let resolvedSourceSize = sourceSize(for: layer, project: project, repository: repository)
-            let useProxy = Self.shouldUsePreviewProxy(
-                enabled: usePreviewProxies,
-                settings: project.previewSettings,
-                renderSize: renderSize
-            )
-            guard let url = try? repository.previewMediaURL(for: asset, projectID: project.id, useProxy: useProxy) else { return nil }
-            switch asset.kind {
-            case .image:
-                let attributes = (try? FileManager.default.attributesOfItem(atPath: url.path)) ?? [:]
-                let fileSize = (attributes[.size] as? NSNumber)?.int64Value ?? 0
-                let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-                let key = "image-\(mediaID.uuidString)-\(url.path)-\(Int(renderSize.width))x\(Int(renderSize.height))-\(fileSize)-\(modified)"
-                if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
-                let decodeSize = sourceRenderSize(for: composition, renderScale: renderScale)
-                let decoded = await Self.decodeImageThumbnail(at: url, maximumPixelSize: Int(max(decodeSize.width, decodeSize.height).rounded(.up)))
-                guard requestCoordinator.isCurrent(requestID), let decoded else { return nil }
-                rasterLayerCache.setObject(decoded, forKey: key as NSString, cost: Self.imageCost(decoded))
-                return decoded
-            case .video:
-                let remapEvaluator: TimelineGraphEngine.Evaluator?
-                if let keyframes = layer.timeRemapKeyframes, !keyframes.isEmpty {
-                    remapEvaluator = TimelineGraphEngine.compiledEvaluator(
-                        compositionID: composition.id,
-                        compositionRevision: composition.revision,
-                        layerID: layer.id,
-                        property: "timeRemap",
-                        keyframes: keyframes,
-                        fallback: [0]
-                    )
-                } else {
-                    remapEvaluator = nil
-                }
-                guard let sample = TimelineFrameScheduler.sourceFrameSample(
-                    for: layer,
-                    at: localFrame + layer.startFrame,
-                    compiledTimeRemapEvaluator: remapEvaluator
-                ) else { return nil }
-                let maximumSize = sourceRenderSize(for: composition, renderScale: renderScale)
-                let sourceFrameRate = TimelineTimebase.normalizedFrameRate(composition.frameRate)
-                guard let first = await loadVideoFrame(
-                    sample.lowerFrame,
-                    url: url,
-                    mediaID: mediaID,
-                    projectID: project.id,
-                    renderSize: maximumSize,
-                    frameRate: sourceFrameRate,
-                    requestID: requestID,
-                    cache: cache,
-                    isRealTimePlayback: isRealTimePlayback
-                ) else { return nil }
-                guard sample.upperFrame != sample.lowerFrame, sample.blendFraction > 0 else { return first }
-                guard let second = await loadVideoFrame(
-                    sample.upperFrame,
-                    url: url,
-                    mediaID: mediaID,
-                    projectID: project.id,
-                    renderSize: maximumSize,
-                    frameRate: sourceFrameRate,
-                    requestID: requestID,
-                    cache: cache,
-                    isRealTimePlayback: isRealTimePlayback
-                ) else { return first }
-                let renderer = UIGraphicsImageRenderer(size: first.size)
-                return renderer.image { _ in
-                    let bounds = CGRect(origin: .zero, size: first.size)
-                    first.draw(in: bounds)
-                    second.draw(in: bounds, blendMode: .normal, alpha: CGFloat(min(max(sample.blendFraction, 0), 1)))
-                }
-            case .audio, .unknown, .precomposition, .shape, .text, .null, .adjustment, .group, .camera:
-                return nil
-            }
-        case .shape:
-            guard let shape = layer.shape else { return nil }
-            let width = max(Int((CGFloat(composition.width) * renderScale).rounded(.up)), 1)
-            let height = max(Int((CGFloat(composition.height) * renderScale).rounded(.up)), 1)
-            let hasAnimatedOperators = shape.operators?.contains(where: { $0.isEnabled && $0.keyframes?.isEmpty == false }) == true
-            let frameIdentity = hasAnimatedOperators ? "-frame-\(localFrame)" : ""
-            let key = "shape-\(composition.id.uuidString)-r\(composition.revision)-\(Self.cacheFingerprint(shape))\(frameIdentity)-\(width)x\(height)"
-            if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
-            let rendered = renderShape(
-                shape,
-                scale: renderScale,
-                frame: localFrame,
-                composition: composition,
-                layer: layer
-            )
-            rasterLayerCache.setObject(rendered, forKey: key as NSString, cost: Self.imageCost(rendered))
-            return rendered
-        case .text:
-            let text = layer.text ?? layer.name
-            let style = layer.textStyle ?? TimelineTextStyle()
-            let width = max(Int((CGFloat(composition.width) * renderScale).rounded(.up)), 1)
-            let height = max(Int((CGFloat(composition.height) * renderScale).rounded(.up)), 1)
-            let size = CGSize(width: width, height: height)
-            let animators = (layer.textAnimators ?? []).filter(\.isEnabled)
-            if !animators.isEmpty {
-                let hasAnimatedAnimators = animators.contains { $0.keyframes?.isEmpty == false }
-                let frameIdentity = hasAnimatedAnimators ? "-frame-\(localFrame)" : ""
-                let descriptor = AnimatedTextRasterDescriptor(
-                    text: text,
-                    style: style,
-                    animators: animators,
-                    width: width,
-                    height: height
-                )
-                let key = "animated-text-\(composition.id.uuidString)-r\(composition.revision)-\(Self.cacheFingerprint(descriptor))\(frameIdentity)"
-                if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
-                let layout = textGlyphLayout(text, style: style, size: size)
-                let rendered = renderAnimatedText(
-                    layout,
-                    animators: animators,
-                    frame: localFrame,
-                    scale: renderScale,
-                    size: size,
-                    composition: composition,
-                    layer: layer
-                )
-                rasterLayerCache.setObject(rendered, forKey: key as NSString, cost: Self.imageCost(rendered))
-                return rendered
-            }
-            let key = "text-\(composition.id.uuidString)-r\(composition.revision)-\(Self.cacheFingerprint(TextRasterDescriptor(text: text, style: style, width: width, height: height)))"
-            if let cached = rasterLayerCache.object(forKey: key as NSString) { return cached }
-            let rendered = renderText(text, style: style, size: size)
-            rasterLayerCache.setObject(rendered, forKey: key as NSString, cost: Self.imageCost(rendered))
-            return rendered
-        case .precomposition:
-            guard let id = layer.precompositionID,
-                  let nested = project.compositions.first(where: { $0.id == id }) else { return nil }
-            let nestedFrame = TimelineFrameScheduler.nestedCompositionFrame(parentLocalFrame: localFrame, parentFrameRate: composition.frameRate, nestedFrameRate: nested.frameRate, nestedDurationFrames: TimelineEngine.timelineDurationFrames(for: nested))
-            let nestedOutputSize = CGSize(width: max(CGFloat(nested.width) * renderScale, 1), height: max(CGFloat(nested.height) * renderScale, 1))
-            let nestedCacheVariant = Self.cacheVariant(for: nested, project: project, renderScaleOverride: renderScale)
-            if usePrecompositionCache {
-                let cachedNestedFrame: UIImage?
-                if isRealTimePlayback {
-                    cachedNestedFrame = await cache.cachedPrecompositionFrame(
-                        projectID: project.id,
-                        compositionID: nested.id,
-                        revision: nested.revision,
-                        frame: nestedFrame,
-                        cacheVariant: nestedCacheVariant
-                    )
-                } else {
-                    cachedNestedFrame = await cache.precompositionFrame(
-                        projectID: project.id,
-                        compositionID: nested.id,
-                        revision: nested.revision,
-                        frame: nestedFrame,
-                        cacheVariant: nestedCacheVariant
-                    )
-                }
-                if let cachedNestedFrame {
-                    return requestCoordinator.isCurrent(requestID) ? cachedNestedFrame : nil
-                }
-            }
-            let rendered = await render(
-                composition: nested,
-                project: project,
-                repository: repository,
-                cache: cache,
-                frame: nestedFrame,
-                depth: depth + 1,
-                outputSize: nestedOutputSize,
-                renderScaleOverride: renderScale,
-                usePrecompositionCache: usePrecompositionCache,
-                requestID: requestID,
-                isRealTimePlayback: isRealTimePlayback,
-                textureQuality: textureQuality,
-                usePreviewProxies: usePreviewProxies
-            )
-            guard requestCoordinator.isCurrent(requestID) else { return nil }
-            if usePrecompositionCache, let rendered {
-                await cache.cachePrecompositionFrame(
-                    rendered,
-                    projectID: project.id,
-                    compositionID: nested.id,
-                    revision: nested.revision,
-                    frame: nestedFrame,
-                    cacheVariant: nestedCacheVariant,
-                    persistToDisk: !isRealTimePlayback
-                )
-            }
-            return rendered
-        case .null, .adjustment, .group, .camera:
-            return nil
-        }
-    }
-
-
-    private func loadVideoFrame(
-        _ sourceFrame: Int,
-        url: URL,
-        mediaID: UUID,
-        projectID: UUID,
-        renderSize: CGSize,
-        frameRate: Int,
-        requestID: UUID,
-        cache: PreviewFrameCache,
-        isRealTimePlayback: Bool
-    ) async -> UIImage? {
-        let cached: UIImage?
-        if isRealTimePlayback {
-            cached = await cache.cachedMediaFrame(
-                projectID: projectID,
-                mediaID: mediaID,
-                sourceFrame: sourceFrame,
-                renderSize: renderSize
-            )
-        } else {
-            cached = await cache.image(
-                projectID: projectID,
-                mediaID: mediaID,
-                sourceFrame: sourceFrame,
-                renderSize: renderSize
-            )
-        }
-        if let cached {
-            os_signpost(.event, log: Self.performanceLog, name: "PreviewVideoDecodeCacheHit",
-                        "frame=%d media=%{public}@", sourceFrame, mediaID.uuidString as NSString)
-            return requestCoordinator.isCurrent(requestID) ? cached : nil
-        }
-        guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
-        let decodeSignpostID = OSSignpostID(log: Self.performanceLog)
-        os_signpost(.begin, log: Self.performanceLog, name: "PreviewVideoDecode", signpostID: decodeSignpostID,
-                    "frame=%d media=%{public}@", sourceFrame, mediaID.uuidString as NSString)
-        let decodedFrame = await videoFrameDecoder.image(
-            at: url,
-            frame: sourceFrame,
-            frameRate: frameRate,
-            maximumSize: renderSize
-        )
-        os_signpost(.end, log: Self.performanceLog, name: "PreviewVideoDecode", signpostID: decodeSignpostID)
-        if let decoded = decodedFrame, requestCoordinator.isCurrent(requestID), !Task.isCancelled {
-            await cache.cacheMediaFrame(
-                decoded,
-                projectID: projectID,
-                mediaID: mediaID,
-                frame: sourceFrame,
-                renderSize: renderSize,
-                persistToDisk: !isRealTimePlayback
-            )
-            return decoded
-        }
-        guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
-        let tolerance = CMTime(value: 1, timescale: Int32(frameRate))
-        let key = url.path + "#\(Int(renderSize.width))x\(Int(renderSize.height))#fps-\(frameRate)#\(isRealTimePlayback ? "realtime" : "exact")"
-        let generator = imageGenerator(for: key, assetURL: url, maximumSize: renderSize, tolerance: tolerance)
-        let fallbackSignpostID = OSSignpostID(log: Self.performanceLog)
-        os_signpost(.begin, log: Self.performanceLog, name: "PreviewVideoGeneratorFallback", signpostID: fallbackSignpostID,
-                    "frame=%d media=%{public}@", sourceFrame, mediaID.uuidString as NSString)
-        do {
-            let time = CMTime(value: Int64(max(sourceFrame, 0)), timescale: Int32(frameRate))
-            let result = try await generator.image(at: time)
-            os_signpost(.end, log: Self.performanceLog, name: "PreviewVideoGeneratorFallback", signpostID: fallbackSignpostID)
-            guard requestCoordinator.isCurrent(requestID), !Task.isCancelled else { return nil }
-            let decoded = UIImage(cgImage: result.image)
-            await cache.cacheMediaFrame(
-                decoded,
-                projectID: projectID,
-                mediaID: mediaID,
-                frame: sourceFrame,
-                renderSize: renderSize,
-                persistToDisk: !isRealTimePlayback
-            )
-            return decoded
-        } catch {
-            os_signpost(.end, log: Self.performanceLog, name: "PreviewVideoGeneratorFallback", signpostID: fallbackSignpostID)
-            return nil
-        }
-    }
-
-    func sourceSize(for layer: TimelineLayer, project: EditorProject, repository: ProjectRepository) -> CGSize? {
-        guard layer.source == .media,
-              let mediaID = layer.sourceMediaID,
-              let asset = project.media.first(where: { $0.id == mediaID }) else { return nil }
-
-        mediaDimensionsLock.lock()
-        if let cached = mediaDimensionsCache[mediaID] {
-            mediaDimensionsLock.unlock()
-            return cached
-        }
-        mediaDimensionsLock.unlock()
-
-        let dimensions: CGSize?
-        if let width = asset.pixelWidth, let height = asset.pixelHeight, width > 0, height > 0 {
-            dimensions = CGSize(width: CGFloat(width), height: CGFloat(height))
-        } else if let url = try? repository.mediaURL(for: asset, projectID: project.id) {
-            switch asset.kind {
-            case .image:
-                if let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil),
-                   let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any],
-                   let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
-                   let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
-                   width > 0, height > 0 {
-                    let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
-                    dimensions = (5...8).contains(orientation)
-                        ? CGSize(width: CGFloat(height), height: CGFloat(width))
-                        : CGSize(width: CGFloat(width), height: CGFloat(height))
-                } else {
-                    dimensions = nil
-                }
-            case .video:
-                let videoAsset = AVURLAsset(url: url)
-                if let track = videoAsset.tracks(withMediaType: .video).first {
-                    let bounds = CGRect(origin: .zero, size: track.naturalSize).applying(track.preferredTransform)
-                    let width = abs(bounds.width)
-                    let height = abs(bounds.height)
-                    dimensions = width > 0 && height > 0 ? CGSize(width: width, height: height) : nil
-                } else {
-                    dimensions = nil
-                }
-            default:
-                dimensions = nil
-            }
-        } else {
-            dimensions = nil
-        }
-
-        if let dimensions, dimensions.width > 0, dimensions.height > 0 {
-            mediaDimensionsLock.lock()
-            mediaDimensionsCache[mediaID] = dimensions
-            mediaDimensionsLock.unlock()
-            return dimensions
-        }
-        return nil
-    }
-
-    private func sourceRenderSize(for composition: TimelineComposition, renderScale: CGFloat) -> CGSize {
-        let safeScale = max(renderScale.isFinite ? renderScale : 1, 0.01)
-        return CGSize(
-            width: max((CGFloat(composition.width) * safeScale).rounded(.up), 1),
-            height: max((CGFloat(composition.height) * safeScale).rounded(.up), 1)
-        )
     }
 
     func makeCompositionLayerImage(
@@ -2216,7 +1854,7 @@ final class TimelineFrameCompositor {
     }
 
 
-    private func evaluatedTransform(for layer: TimelineLayer, composition: TimelineComposition, frame: Int) -> TimelineTransform {
+    func evaluatedTransform(for layer: TimelineLayer, composition: TimelineComposition, frame: Int) -> TimelineTransform {
         var transform = layer.transform
         let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame)
         func value(_ property: String, fallback: [Double]) -> [Double] {
@@ -2267,7 +1905,7 @@ final class TimelineFrameCompositor {
         return result
     }
 
-    private static func cgBlendMode(for mode: TimelineBlendMode) -> CGBlendMode {
+    static func cgBlendMode(for mode: TimelineBlendMode) -> CGBlendMode {
         switch mode {
         case .normal: return .normal
         case .multiply: return .multiply
@@ -2280,7 +1918,7 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func renderShape(
+    func renderShape(
         _ shape: TimelineShape,
         scale: CGFloat,
         frame: Int,
@@ -2319,7 +1957,7 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func shapePath(
+    func shapePath(
         _ shape: TimelineShape,
         rect: CGRect,
         frame: Int,
@@ -2381,7 +2019,7 @@ final class TimelineFrameCompositor {
         return result
     }
 
-    private func trimmedPath(
+    func trimmedPath(
         _ path: UIBezierPath,
         startPercent: Double,
         endPercent: Double,
@@ -2446,7 +2084,7 @@ final class TimelineFrameCompositor {
         return result
     }
 
-    private func flattenedPoints(_ path: CGPath) -> [CGPoint] {
+    func flattenedPoints(_ path: CGPath) -> [CGPoint] {
         var points: [CGPoint] = []
         var current = CGPoint.zero
         var subpathStart = CGPoint.zero
@@ -2494,7 +2132,7 @@ final class TimelineFrameCompositor {
     }
 
 
-    private func renderText(_ text: String, style: TimelineTextStyle, size: CGSize) -> UIImage {
+    func renderText(_ text: String, style: TimelineTextStyle, size: CGSize) -> UIImage {
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
             let paragraph = NSMutableParagraphStyle()
@@ -2531,7 +2169,7 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func textGlyphLayout(_ text: String, style: TimelineTextStyle, size: CGSize) -> TextGlyphLayoutBox {
+    func textGlyphLayout(_ text: String, style: TimelineTextStyle, size: CGSize) -> TextGlyphLayoutBox {
         let key = Self.cacheFingerprint(TextRasterDescriptor(
             text: text,
             style: style,
@@ -2573,7 +2211,7 @@ final class TimelineFrameCompositor {
         return result
     }
 
-    private func textAttributes(_ style: TimelineTextStyle) -> [NSAttributedString.Key: Any] {
+    func textAttributes(_ style: TimelineTextStyle) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         switch style.alignment {
         case .left: paragraph.alignment = .left
@@ -2605,7 +2243,7 @@ final class TimelineFrameCompositor {
         return attributes
     }
 
-    private func renderAnimatedText(
+    func renderAnimatedText(
         _ layout: TextGlyphLayoutBox,
         animators: [TimelineTextAnimator],
         frame: Int,
@@ -2689,7 +2327,7 @@ final class TimelineFrameCompositor {
         }
     }
 
-    private func textRangeAmount(
+    func textRangeAmount(
         _ selector: TimelineTextRangeSelector,
         characterIndex: Int,
         characterCount: Int
@@ -2697,7 +2335,7 @@ final class TimelineFrameCompositor {
         selector.amount(atCharacterIndex: characterIndex, characterCount: characterCount)
     }
 
-    private struct EvaluatedTextAnimator {
+    struct EvaluatedTextAnimator {
         let id: UUID
         let selector: TimelineTextRangeSelector
         let opacity: Double
@@ -2708,14 +2346,14 @@ final class TimelineFrameCompositor {
         let tracking: Double
     }
 
-    private struct TextRasterDescriptor: Codable {
+    struct TextRasterDescriptor: Codable {
         let text: String
         let style: TimelineTextStyle
         let width: Int
         let height: Int
     }
 
-    private struct AnimatedTextRasterDescriptor: Codable {
+    struct AnimatedTextRasterDescriptor: Codable {
         let text: String
         let style: TimelineTextStyle
         let animators: [TimelineTextAnimator]
@@ -2723,7 +2361,7 @@ final class TimelineFrameCompositor {
         let height: Int
     }
 
-    private static func cacheFingerprint<Value: Encodable>(_ value: Value) -> String {
+    static func cacheFingerprint<Value: Encodable>(_ value: Value) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = (try? encoder.encode(value)) ?? Data()
@@ -2732,12 +2370,12 @@ final class TimelineFrameCompositor {
         return String(hash, radix: 16)
     }
 
-    private static func imageCost(_ image: UIImage) -> Int {
+    static func imageCost(_ image: UIImage) -> Int {
         guard let cgImage = image.cgImage else { return 1 }
         return cgImage.bytesPerRow * cgImage.height
     }
 
-    private static func decodeImageThumbnail(at url: URL, maximumPixelSize: Int) async -> UIImage? {
+    static func decodeImageThumbnail(at url: URL, maximumPixelSize: Int) async -> UIImage? {
         await Task.detached(priority: .userInitiated) {
             autoreleasepool {
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -2753,7 +2391,7 @@ final class TimelineFrameCompositor {
         }.value
     }
 
-    private func color(_ hex: String) -> UIColor {
+    func color(_ hex: String) -> UIColor {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
         let value = UInt64(cleaned, radix: 16) ?? 0x57E99A
         let red = CGFloat((value >> 16) & 0xFF) / 255
