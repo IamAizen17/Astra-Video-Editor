@@ -274,6 +274,7 @@ struct TimelinePanel: View {
     }
 
     var body: some View {
+        AnyView(
         GeometryReader { geometry in
             let laneWidth = max(geometry.size.width - labelWidth - reorderControlWidth, 1)
             let layout = TimelineCoordinateSpace(
@@ -480,6 +481,7 @@ struct TimelinePanel: View {
         } message: {
             Text("Enter hours, minutes, seconds and frames.")
         }
+        )
     }
 
     private func ruler(layout: TimelineCoordinateSpace, duration: Double) -> some View {
