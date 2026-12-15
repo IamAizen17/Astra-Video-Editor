@@ -1,0 +1,167 @@
+import Foundation
+
+enum TimelineTrimEdge: Equatable {
+    case leading
+    case trailing
+}
+
+/// Applies project mutations for timeline edit commands without depending on SwiftUI state.
+enum TimelineWorkspaceCommandService {
+    @discardableResult
+    static func trimClip(
+        project: inout EditorProject,
+        compositionID: UUID,
+        id: UUID,
+        edge: TimelineTrimEdge,
+        to frame: Int
+    ) -> Bool {
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
+                  $0.id == id || $0.sourceMediaID == id || $0.clips.contains(where: { $0.id == id })
+              }) else { return false }
+        let composition = project.compositions[compositionIndex]
+        let originalLayer = composition.layers[layerIndex]
+        guard TimelineFrameScheduler.canEditLayer(originalLayer.id, in: composition) else { return false }
+
+        var layer = originalLayer
+        let originalStartFrame = layer.startFrame
+        if (layer.id == id || layer.sourceMediaID == id), layer.clips.isEmpty {
+            let originalEnd = layer.endFrame
+            switch edge {
+            case .leading:
+                let newStartFrame = min(max(frame, 0), max(originalEnd - 1, 0))
+                layer.rebaseKeyframes(from: originalStartFrame, to: newStartFrame)
+                layer.startFrame = newStartFrame
+                layer.durationFrames = max(originalEnd - layer.startFrame, 1)
+            case .trailing:
+                layer.durationFrames = max(frame - layer.startFrame, 1)
+            }
+            if layer.precompositionID != nil {
+                layer.followsPrecompositionDuration = false
+            }
+        } else if let clipIndex = layer.clips.firstIndex(where: { $0.id == id }) {
+            let layerClips = layer.clips
+            let clip = layerClips[clipIndex]
+            let trimmed: TimelineClip?
+            switch edge {
+            case .leading:
+                trimmed = TimelineEngine.trimStart(clip, to: frame, adjacentClips: layerClips)
+            case .trailing:
+                trimmed = TimelineEngine.trimEnd(clip, to: frame, adjacentClips: layerClips)
+            }
+            guard let trimmed else { return false }
+            layer.clips[clipIndex] = trimmed
+            if compositionID == project.rootCompositionID,
+               let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
+                project.clips[projectClipIndex] = trimmed
+            }
+            let first = layer.clips.map(\\.startFrame).min() ?? 0
+            let last = layer.clips.map(\\.endFrame).max() ?? first + 1
+            layer.rebaseKeyframes(from: originalStartFrame, to: first)
+            layer.startFrame = first
+            layer.durationFrames = max(last - first, 1)
+        } else {
+            return false
+        }
+
+        project.compositions[compositionIndex].layers[layerIndex] = layer
+        return true
+    }
+
+    @discardableResult
+    static func moveClip(
+        project: inout EditorProject,
+        compositionID: UUID,
+        id: UUID,
+        to startFrame: Int
+    ) -> Bool {
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
+                  $0.id == id || $0.sourceMediaID == id || $0.clips.contains(where: { $0.id == id })
+              }) else { return false }
+        let composition = project.compositions[compositionIndex]
+        let originalLayer = composition.layers[layerIndex]
+        guard TimelineFrameScheduler.canEditLayer(originalLayer.id, in: composition) else { return false }
+
+        let isLayerTarget = originalLayer.id == id || originalLayer.sourceMediaID == id
+        if isLayerTarget {
+            if project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
+                project.compositions[compositionIndex].layers[layerIndex].startFrame = max(startFrame, 0)
+            } else {
+                let currentStart = project.compositions[compositionIndex].layers[layerIndex].clips.map(\\.startFrame).min() ?? 0
+                let delta = max(startFrame, 0) - currentStart
+                project.compositions[compositionIndex].layers[layerIndex].clips = project.compositions[compositionIndex].layers[layerIndex].clips.map {
+                    TimelineEngine.move($0, by: delta)
+                }
+                if compositionID == project.rootCompositionID {
+                    let updatedByID = Dictionary(uniqueKeysWithValues: project.compositions[compositionIndex].layers[layerIndex].clips.map { ($0.id, $0) })
+                    project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
+                }
+            }
+        } else if let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: { $0.id == id }) {
+            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+            let clip = layerClips[clipIndex]
+            guard let moved = TimelineEngine.move(clip, to: startFrame, adjacentClips: layerClips) else { return false }
+            project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = moved
+            if compositionID == project.rootCompositionID,
+               let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
+                project.clips[projectClipIndex] = moved
+            }
+        } else {
+            return false
+        }
+
+        let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+        if !layerClips.isEmpty {
+            let first = layerClips.map(\\.startFrame).min() ?? 0
+            let last = layerClips.map(\\.endFrame).max() ?? first + 1
+            project.compositions[compositionIndex].layers[layerIndex].startFrame = first
+            project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
+        }
+        return true
+    }
+
+    @discardableResult
+    static func reorderLayer(
+        project: inout EditorProject,
+        compositionID: UUID,
+        sourceID: UUID,
+        before targetID: UUID
+    ) -> Bool {
+        guard sourceID != targetID,
+              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return false }
+        let composition = project.compositions[compositionIndex]
+        func isAudioLayer(_ layer: TimelineLayer) -> Bool {
+            guard let mediaID = layer.sourceMediaID,
+                  let asset = project.media.first(where: { $0.id == mediaID }) else { return false }
+            return asset.kind == .audio
+        }
+        guard let sourceLayer = composition.layers.first(where: { $0.id == sourceID || $0.sourceMediaID == sourceID }),
+              let targetLayer = composition.layers.first(where: { $0.id == targetID || $0.sourceMediaID == targetID }),
+              TimelineFrameScheduler.canEditLayer(sourceLayer.id, in: composition),
+              TimelineFrameScheduler.canEditLayer(targetLayer.id, in: composition),
+              sourceLayer.parentLayerID == targetLayer.parentLayerID,
+              isAudioLayer(sourceLayer) == isAudioLayer(targetLayer) else { return false }
+        let displaySortedLayers = composition.layers.enumerated().sorted {
+            if $0.element.trackIndex != $1.element.trackIndex {
+                return $0.element.trackIndex > $1.element.trackIndex
+            }
+            return $0.offset < $1.offset
+        }.map(\\.element)
+        let displayOrder = displaySortedLayers.map(\\.id)
+        guard let destinationIndex = TimelineEngine.insertionIndex(
+            before: targetLayer.id,
+            movingLayerID: sourceLayer.id,
+            in: displayOrder
+        ) else { return false }
+        let reordered = TimelineEngine.reorderLayers(
+            composition.layers,
+            displayOrder: displayOrder,
+            movingLayerID: sourceLayer.id,
+            toIndex: destinationIndex
+        )
+        guard reordered != composition.layers else { return false }
+        project.compositions[compositionIndex].layers = reordered
+        return true
+    }
+}
