@@ -273,7 +273,12 @@ enum TimelineAudioEffectRenderer {
                 let upperValue = remappedSourceFrames[upperIndex]
                 guard lowerValue.isFinite, upperValue.isFinite else { return nil }
                 let fraction = subdivisionPosition - Double(lowerIndex)
-                sourceFrame = lowerValue + (upperValue - lowerValue) * fraction
+                let remappedFrame = lowerValue + (upperValue - lowerValue) * fraction
+                if let sourceFrameUpperBound = segment.sourceFrameUpperBound {
+                    sourceFrame = min(max(remappedFrame, 0), Double(max(sourceFrameUpperBound - 1, 0)))
+                } else {
+                    sourceFrame = remappedFrame
+                }
             } else {
                 let elapsedSeconds = Double(outputSample) / outputFormat.sampleRate
                 let direction = segment.isReversed ? -1.0 : 1.0
