@@ -108,4 +108,28 @@ final class CompositionPreviewFrameStoreTests: XCTestCase {
         XCTAssertFalse(coordinator.isCurrent(stale))
     }
 
+    func testCancelledRenderSessionCanReopenOlderSavedRevision() {
+        let coordinator = RenderRequestCoordinator()
+        let projectID = UUID()
+        let compositionID = UUID()
+        func identity(_ revision: Int) -> RenderRequestIdentity {
+            RenderRequestIdentity(
+                projectID: projectID,
+                compositionID: compositionID,
+                compositionRevision: revision,
+                frame: 0,
+                width: 1920,
+                height: 1080,
+                colourSpace: "linear-srgb",
+                effectStackRevision: "effects"
+            )
+        }
+
+        _ = coordinator.begin(identity(9))
+        coordinator.cancel()
+        let reopened = coordinator.begin(identity(3))
+
+        XCTAssertTrue(coordinator.isCurrent(reopened))
+    }
+
 }
