@@ -181,7 +181,7 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [ ] Verify audio automation evaluation and effect processing use layer-local time consistently.
 - [ ] Verify audio fades at clip boundaries and across split segments.
 - [ ] Verify nested composition audio scheduling and frame-rate conversion.
-- [ ] Implement consistent solo/mute/visibility semantics for audio and visual tracks.
+- [x] Use the shared visibility and solo-inclusion rules for audio scheduling, apply per-layer mute state, and cover audio/visual parity with regression tests.
 - [x] Keep waveform generation cancellable and cached; invalidate active waveform work/data when project media changes and include file identity metadata in cache keys.
 - [ ] Stress test many audio tracks and effects without blocking UI or preview scheduling.
 
