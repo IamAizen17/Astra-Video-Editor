@@ -259,6 +259,8 @@ enum TimelineAudioScheduler {
                 ? [TimelineClip(id: layer.id, mediaID: mediaID, trackIndex: layer.trackIndex,
                     startFrame: layer.startFrame, sourceStartFrame: 0, durationFrames: layer.durationFrames)]
                 : layer.clips
+            let firstClipStartFrame = clips.map(\.startFrame).min() ?? layer.startFrame
+            let lastClipEndFrame = clips.map(\.endFrame).max() ?? layer.endFrame
 
             for clip in clips {
                 guard !clip.holdsSourceFrame,
@@ -320,8 +322,14 @@ enum TimelineAudioScheduler {
                 guard sourceDurationValue.isFinite, sourceDurationValue >= 1,
                       sourceDurationValue < Double(Int.max) else { continue }
 
-                let localFadeIn = Double(min(max(settings.fadeInFrames, 0), duration)) / frameRate
-                let localFadeOut = Double(min(max(settings.fadeOutFrames, 0), duration)) / frameRate
+                let appliesLayerFadeIn = clip.startFrame == firstClipStartFrame
+                let appliesLayerFadeOut = clip.endFrame == lastClipEndFrame
+                let localFadeIn = appliesLayerFadeIn
+                    ? Double(min(max(settings.fadeInFrames, 0), duration)) / frameRate
+                    : 0
+                let localFadeOut = appliesLayerFadeOut
+                    ? Double(min(max(settings.fadeOutFrames, 0), duration)) / frameRate
+                    : 0
                 let clipFadeInEnd = destinationStartSeconds + localFadeIn
                 let clipFadeOutStart = destinationEndSeconds - localFadeOut
                 let effectiveFadeInEnd = max(inheritedFadeInEndTime ?? destinationStartSeconds, clipFadeInEnd)
