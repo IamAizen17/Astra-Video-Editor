@@ -1970,6 +1970,7 @@ enum TimelineEngine {
         let sourceLayer = composition.layers[sourceIndex]
         guard TimelineFrameScheduler.canEditLayer(sourceLayer.id, in: composition) else { return nil }
         let originalClip = sourceLayer.clips[clipIndex]
+        let carriesLayerFadeOut = originalClip.endFrame >= (sourceLayer.clips.map(\.endFrame).max() ?? originalClip.endFrame)
         guard let (leftClip, rightClip) = split(originalClip, at: frame) else { return nil }
         let splitLocalFrame = TimelineKeyframeEditing.localFrame(
             compositionFrame: frame,
@@ -1978,7 +1979,7 @@ enum TimelineEngine {
 
         var updatedSource = sourceLayer
         updatedSource.clips[clipIndex] = leftClip
-        if var audioSettings = updatedSource.audioSettings {
+        if carriesLayerFadeOut, var audioSettings = updatedSource.audioSettings {
             audioSettings.fadeOutFrames = 0
             updatedSource.audioSettings = audioSettings
         }
@@ -2064,6 +2065,9 @@ enum TimelineEngine {
             audioSettings: sourceLayer.audioSettings.map { settings in
                 var updated = settings
                 updated.fadeInFrames = 0
+                if !carriesLayerFadeOut {
+                    updated.fadeOutFrames = 0
+                }
                 updated.volumeKeyframes = settings.volumeKeyframes.map {
                     TimelineGraphEngine.rebasedKeyframes($0, after: splitLocalFrame)
                 }
