@@ -164,7 +164,7 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [x] Consolidate duplicated composition logic between preview CIImage and final render paths.
 - [x] Keep preview and export rendering on the same compositor path; explicit export dimensions/scale take precedence over preview quality.
 - [x] Add Instruments signposts for per-layer source, effects, adjustment, transform/blend, Core Image/Metal effect batches, pixel-buffer conversion and frame presentation.
-- [x] Bound composition render requests to two, serialize decode access, cap decoder sessions/generators, keep look-ahead prefetch single-task and serialize proxy generation.
+- [x] Bound composition render requests to two, limit decode concurrency to two on low-memory and three on higher-memory devices, cap decoder sessions/generators, keep look-ahead prefetch single-task and serialize proxy generation.
 - [x] Reject stale composition-revision requests and retain the preview generation and monotonic frame-store sequence publication guards.
 - [x] Test nested precomposition cache identity and revision invalidation.
 - [ ] Complete pixel-level multi-layer fixtures for blend modes and alpha/luma mattes, plus masks, adjustment layers, groups and visibility. Scheduler tests now cover matte-source exclusion, adjustment ordering and hidden-group visibility. The model currently has alpha/luma matte modes but no independent first-class mask stack.
