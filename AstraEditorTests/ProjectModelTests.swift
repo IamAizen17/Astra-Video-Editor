@@ -4245,6 +4245,8 @@ final class RenderQueuePersistenceTests: XCTestCase {
         let repository = ProjectRepository(rootDirectory: root)
         let store = ProjectStore(repository: repository)
         var project = EditorProject.make(name: "Lifecycle original")
+        let originalModifiedAt = Date(timeIntervalSince1970: 1_000)
+        project.modifiedAt = originalModifiedAt
         project.name = "Lifecycle latest"
         store.save(project)
 
@@ -4252,6 +4254,7 @@ final class RenderQueuePersistenceTests: XCTestCase {
 
         let persisted = try repository.loadProjects().projects.first(where: { $0.id == project.id })
         XCTAssertEqual(persisted?.name, "Lifecycle latest")
+        XCTAssertGreaterThan(persisted?.modifiedAt ?? .distantPast, originalModifiedAt)
     }
 
 
