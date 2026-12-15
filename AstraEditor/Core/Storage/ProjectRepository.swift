@@ -16,7 +16,7 @@ enum ProjectRepositoryError: LocalizedError {
     }
 }
 
-enum ProjectRepositoryWriteFailurePoint: Equatable {
+enum ProjectRepositoryWriteFailurePoint: Equatable, Sendable {
     case afterBackupCreation
     case beforeAtomicReplacement
 }
