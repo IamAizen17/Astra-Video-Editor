@@ -160,7 +160,7 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [x] Preserve the MTKView/Metal-backed preview display and existing frame-store sequence guard.
 - [x] Compile and cache keyframe evaluators by composition revision, layer ID and property.
 - [x] Invalidate compiled animation data only when the relevant layer/revision changes.
-- [x] Avoid repeated keyframe filtering, sorting and allocations in per-frame compositor paths for transforms, remapping, built-in/package effects, shape operators and text animators.
+- [x] Avoid repeated keyframe filtering, sorting and keyframe-array allocations in per-frame compositor paths for transforms, remapping, built-in/package effects, shape operators and text animators. Evaluated value arrays and output images still allocate as required.
 - [x] Consolidate duplicated composition logic between preview CIImage and final render paths.
 - [x] Keep preview and export rendering on the same compositor path; explicit export dimensions/scale take precedence over preview quality.
 - [x] Add Instruments signposts for per-layer source, effects, adjustment, transform/blend, Core Image/Metal effect batches, pixel-buffer conversion and frame presentation.
