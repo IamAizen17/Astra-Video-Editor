@@ -10,6 +10,9 @@ struct TimelineAudioSegment: Identifiable, Equatable {
     let destinationStartFrame: Int
     let durationFrames: Int
     let sourceDurationFrames: Int
+    var sourceFrameRate: Int = 30
+    var isReversed: Bool = false
+    var timeRemapKeyframes: [TimelineKeyframe] = []
     let playbackRate: Double
     let volume: Double
     let isMuted: Bool
@@ -40,12 +43,6 @@ enum TimelineAudioScheduler {
 
             let visibleLayerIDs = TimelineFrameScheduler.visibleLayerIDs(in: current)
             for layer in current.layers where visibleLayerIDs.contains(layer.id) {
-                if layer.timeRemapKeyframes?.isEmpty == false {
-                    if layer.source == .media || layer.source == .precomposition {
-                        unsupported.append("Audio time remapping is unsupported for layer \(layer.id.uuidString).")
-                    }
-                    continue
-                }
                 if layer.source == .precomposition,
                    let nestedID = layer.precompositionID,
                    let nested = project.compositions.first(where: { $0.id == nestedID }) {
@@ -57,9 +54,7 @@ enum TimelineAudioScheduler {
                       let asset = project.media.first(where: { $0.id == mediaID }),
                       asset.kind == .audio || asset.kind == .video else { continue }
                 for clip in layer.clips {
-                    if clip.reversesPlayback {
-                        unsupported.append("Reverse audio is unsupported for clip \(clip.id.uuidString).")
-                    } else if clip.holdsSourceFrame {
+                    if clip.holdsSourceFrame {
                         unsupported.append("Hold-frame clip \(clip.id.uuidString) is intentionally silent.")
                     }
                 }
@@ -94,7 +89,9 @@ enum TimelineAudioScheduler {
             return [
                 $0.id.uuidString, $0.layerID.uuidString, $0.mediaID.uuidString,
                 String($0.trackIndex), String($0.sourceStartFrame), String($0.sourceStartPhase), String($0.destinationStartFrame),
-                String($0.durationFrames), String($0.sourceDurationFrames), String($0.playbackRate),
+                String($0.durationFrames), String($0.sourceDurationFrames), String($0.sourceFrameRate),
+                String($0.isReversed), String($0.playbackRate),
+                (try? JSONEncoder().encode($0.timeRemapKeyframes)).flatMap { String(data: $0, encoding: .utf8) } ?? "",
                 String($0.volume), String($0.isMuted), String($0.fadeInFrames), String($0.fadeOutFrames),
                 automation, effects
             ].joined(separator: ":")
@@ -191,8 +188,7 @@ enum TimelineAudioScheduler {
         let soloIncludedLayerIDs = TimelineFrameScheduler.soloIncludedLayerIDs(in: composition, soloLayerID: soloLayerID, includeAdjustmentDependencies: false)
 
         for layer in composition.layers where visibleLayerIDs.contains(layer.id) {
-            guard !hiddenLayerIDs.contains(layer.id),
-                  layer.timeRemapKeyframes?.isEmpty != false else { continue }
+            guard !hiddenLayerIDs.contains(layer.id) else { continue }
             let matchesSolo = soloIncludedLayerIDs?.contains(layer.id) ?? false
             let nestedContainsSolo: Bool
             if let soloLayerID, layer.source == .precomposition,
@@ -265,7 +261,7 @@ enum TimelineAudioScheduler {
                 : layer.clips
 
             for clip in clips {
-                guard !clip.reversesPlayback, !clip.holdsSourceFrame,
+                guard !clip.holdsSourceFrame,
                       clip.startFrame < composition.durationFrames else { continue }
                 let duration = min(
                     max(clip.maximumPlayableDurationFrames, 0),
@@ -282,19 +278,48 @@ enum TimelineAudioScheduler {
                 guard clippedEnd > clippedStart else { continue }
 
                 let trimDeltaSeconds = clippedStart - destinationStartSeconds
-                let sourceStartSeconds = (
-                    Double(max(clip.sourceStartFrame, 0)) + clip.sourceFramePhase
-                ) / frameRate + trimDeltaSeconds * rate
                 let destinationStartFrame = max(Int((clippedStart * Double(rootFrameRate)).rounded()), 0)
                 let destinationDurationFrames = max(Int(((clippedEnd - clippedStart) * Double(rootFrameRate)).rounded()), 1)
-                let exactSourceStartFrame = sourceStartSeconds * Double(rootFrameRate)
-                guard exactSourceStartFrame.isFinite, exactSourceStartFrame >= 0,
+                let localOffsetFrames = trimDeltaSeconds * frameRate
+
+                let remapKeyframes = (layer.timeRemapKeyframes ?? []).map { keyframe -> TimelineKeyframe in
+                    var mapped = keyframe
+                    let compositionFrame = TimelineKeyframeEditing.compositionFrame(
+                        localFrame: keyframe.frame,
+                        layerStartFrame: layer.startFrame
+                    )
+                    mapped.frame = max(Int(((timeOffset + Double(compositionFrame) / frameRate) * Double(rootFrameRate)).rounded()), 0)
+                    mapped.property = "timeRemap"
+                    return mapped
+                }.sorted { $0.frame < $1.frame }
+
+                let exactSourceStartFrame: Double
+                if !remapKeyframes.isEmpty {
+                    let evaluator = TimelineGraphEngine.makeEvaluator(
+                        keyframes: remapKeyframes,
+                        property: "timeRemap",
+                        fallback: [Double(clip.sourceStartFrame)]
+                    )
+                    let rootLocalFrame = (clippedStart - timeOffset) * frameRate - Double(layer.startFrame)
+                    guard let mappedSourceFrame = evaluator.value(at: rootLocalFrame).first,
+                          mappedSourceFrame.isFinite else { continue }
+                    exactSourceStartFrame = mappedSourceFrame
+                } else {
+                    let direction = clip.reversesPlayback ? -1.0 : 1.0
+                    exactSourceStartFrame = Double(max(clip.sourceStartFrame, 0))
+                        + clip.sourceFramePhase
+                        + direction * localOffsetFrames * rate
+                }
+
+                guard exactSourceStartFrame.isFinite,
+                      exactSourceStartFrame >= 0,
                       exactSourceStartFrame < Double(Int.max) else { continue }
                 let roundedSourceStartFrame = exactSourceStartFrame.rounded()
                 let sourceStartFrame = Int(roundedSourceStartFrame)
                 let sourceStartPhase = exactSourceStartFrame - roundedSourceStartFrame
-                let sourceDurationValue = (Double(destinationDurationFrames) * rate).rounded()
-                guard sourceDurationValue.isFinite, sourceDurationValue < Double(Int.max) else { continue }
+                let sourceDurationValue = (localDuration * frameRate * rate).rounded(.up)
+                guard sourceDurationValue.isFinite, sourceDurationValue >= 1,
+                      sourceDurationValue < Double(Int.max) else { continue }
 
                 let localFadeIn = Double(min(max(settings.fadeInFrames, 0), duration)) / frameRate
                 let localFadeOut = Double(min(max(settings.fadeOutFrames, 0), duration)) / frameRate
@@ -334,6 +359,9 @@ enum TimelineAudioScheduler {
                     destinationStartFrame: destinationStartFrame,
                     durationFrames: destinationDurationFrames,
                     sourceDurationFrames: max(Int(sourceDurationValue), 1),
+                    sourceFrameRate: composition.frameRate,
+                    isReversed: remapKeyframes.isEmpty && clip.reversesPlayback,
+                    timeRemapKeyframes: remapKeyframes,
                     playbackRate: rate,
                     volume: min(max(volume, 0), 4),
                     isMuted: isMuted,
