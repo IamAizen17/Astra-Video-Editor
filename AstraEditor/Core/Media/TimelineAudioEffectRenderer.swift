@@ -255,7 +255,7 @@ enum TimelineAudioEffectRenderer {
             guard !overflow, subdivisionCount <= 1_000_000 else {
                 throw TimelineAudioEffectRenderError.sourceRangeUnavailable
             }
-            return (0...subdivisionCount).map { subdivision in
+            return try (0...subdivisionCount).map { subdivision in
                 if subdivision.isMultiple(of: 16_384) { try Task.checkCancellation() }
                 let rootFrame = Double(segment.destinationStartFrame)
                     + Double(subdivision) / Double(remapSubdivisionsPerFrame)
