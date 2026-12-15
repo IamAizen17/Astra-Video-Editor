@@ -278,7 +278,7 @@ enum TimelineWorkspaceCommandService {
             copy.id = UUID()
             copy.regenerateKeyframeIDs()
             copy.name += " Copy"
-            let occupiedTracks = Set(project.compositions[compositionIndex].layers.map(\\.trackIndex))
+            let occupiedTracks = Set(project.compositions[compositionIndex].layers.map(\.trackIndex))
             let duplicatesAudio = copy.sourceMediaID.flatMap { mediaID in
                 project.media.first(where: { $0.id == mediaID })?.kind == .audio ? mediaID : nil
             } != nil
