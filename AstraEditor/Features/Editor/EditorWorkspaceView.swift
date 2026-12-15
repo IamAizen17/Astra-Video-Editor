@@ -687,6 +687,7 @@ struct EditorWorkspaceView: View {
     }
 
     var body: some View {
+        AnyView(
         AnyView(workspaceSheetGroupThree
         .overlay(alignment: .top) { importStatusOverlay }
         .confirmationDialog("Duplicate media detected", isPresented: $showingDuplicateImportDialog, titleVisibility: .visible) {
@@ -730,6 +731,7 @@ struct EditorWorkspaceView: View {
         } message: {
             Text(notice)
         }
+        )
     }
 
 
