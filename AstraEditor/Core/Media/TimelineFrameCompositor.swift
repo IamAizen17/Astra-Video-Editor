@@ -728,9 +728,10 @@ final class TimelineFrameCompositor {
         atFrame frame: Int
     ) -> [TimelineEffect] {
         (layer.effects ?? []).map { sourceEffect in
+            guard let keyframes = sourceEffect.keyframes, !keyframes.isEmpty else { return sourceEffect }
             var effect = sourceEffect
             var parameters = effect.kind.defaultParameters.merging(effect.parameters) { _, supplied in supplied }
-            let animatedProperties = Set(effect.keyframes?.map(\.property) ?? [])
+            let animatedProperties = Set(keyframes.map(\.property))
             let properties = Set(parameters.keys).union(animatedProperties)
             for property in properties {
                 let fallback = parameters[property] ?? effect.kind.defaultParameters[property] ?? 0
@@ -739,7 +740,7 @@ final class TimelineFrameCompositor {
                     compositionRevision: composition.revision,
                     layerID: layer.id,
                     property: "effect:\(effect.id.uuidString):\(property)",
-                    keyframes: effect.keyframes ?? [],
+                    keyframes: keyframes,
                     fallback: [fallback]
                 )
                 if let value = evaluator.value(at: Double(max(frame, 0))).first, value.isFinite {
