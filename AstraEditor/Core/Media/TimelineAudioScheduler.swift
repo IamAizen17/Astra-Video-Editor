@@ -311,8 +311,13 @@ enum TimelineAudioScheduler {
                         fallback: [Double(clip.sourceStartFrame)]
                     )
                     guard let mappedSourceFrame = evaluator.value(at: Double(destinationStartFrame)).first,
-                          mappedSourceFrame.isFinite else { continue }
-                    exactSourceStartFrame = mappedSourceFrame
+                          mappedSourceFrame.isFinite,
+                          mappedSourceFrame > -Double(Int.max - 1),
+                          mappedSourceFrame < Double(Int.max - 1) else { continue }
+                    let maximumSourceFrame = clip.sourceDurationFrames.map {
+                        max($0 - 1, 0)
+                    } ?? (Int.max - 2)
+                    exactSourceStartFrame = min(max(mappedSourceFrame, 0), Double(maximumSourceFrame))
                 } else {
                     let direction = clip.reversesPlayback ? -1.0 : 1.0
                     exactSourceStartFrame = Double(max(clip.sourceStartFrame, 0))
