@@ -3010,27 +3010,37 @@ struct EditorWorkspaceView: View {
                 showingNotice = true
             }
         }
-        let signature = TimelineAudioScheduler.signature(
-            in: composition,
-            project: project,
-            soloLayerID: soloLayerID,
-            hiddenLayerID: hiddenLayerID
-        )
-        guard signature != audioMixSignature, signature != audioMixPendingSignature else { return }
         audioMixTask?.cancel()
         let generation = UUID()
         audioMixGeneration = generation
-        audioMixPendingSignature = signature
+        audioMixPendingSignature = "pending:\(generation.uuidString)"
         let projectSnapshot = project
+        let compositionSnapshot = composition
         let repositorySnapshot = repository
+        let soloSnapshot = soloLayerID
+        let hiddenSnapshot = hiddenLayerID
         audioMixTask = Task { @MainActor in
             do {
+                let signature = await Task.detached(priority: .utility) {
+                    TimelineAudioScheduler.signature(
+                        in: compositionSnapshot,
+                        project: projectSnapshot,
+                        soloLayerID: soloSnapshot,
+                        hiddenLayerID: hiddenSnapshot
+                    )
+                }.value
+                guard !Task.isCancelled, audioMixGeneration == generation else { return }
+                if signature == audioMixSignature {
+                    audioMixPendingSignature = nil
+                    return
+                }
+                audioMixPendingSignature = signature
                 let item = try await TimelineAudioMixer().makePlayerItem(
                     project: projectSnapshot,
-                    composition: composition,
+                    composition: compositionSnapshot,
                     repository: repositorySnapshot,
-                    soloLayerID: soloLayerID,
-                    hiddenLayerID: hiddenLayerID
+                    soloLayerID: soloSnapshot,
+                    hiddenLayerID: hiddenSnapshot
                 )
                 guard !Task.isCancelled, audioMixGeneration == generation else { return }
                 audioMixSignature = signature
