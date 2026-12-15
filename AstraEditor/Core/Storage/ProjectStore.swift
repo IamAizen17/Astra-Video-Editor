@@ -297,7 +297,14 @@ final class ProjectStore: ObservableObject {
     }
 
     func flushPendingSaves(_ latestProject: EditorProject? = nil) async {
-        if let latestProject { pendingSaves[latestProject.id] = latestProject }
+        if let latestProject {
+            var latest = latestProject
+            latest.modifiedAt = max(
+                latest.modifiedAt,
+                pendingSaves[latest.id]?.modifiedAt ?? latest.modifiedAt
+            )
+            pendingSaves[latest.id] = latest
+        }
         let debounceTasks = Array(saveTasks.values)
         for task in debounceTasks { task.cancel() }
         saveTasks.removeAll()
