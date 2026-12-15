@@ -316,14 +316,16 @@ enum EffectShaderABIV2 {
                 definition.key,
                 fallback,
                 discrete
-            ) ?? TimelineGraphEngine.compiledEvaluator(
-                compositionID: UUID(),
-                compositionRevision: 0,
-                layerID: UUID(),
+            ) ?? TimelineGraphEngine.makeEvaluator(
+                keyframes: discrete
+                    ? keyframes.map {
+                        $0.property == definition.key
+                            ? TimelineKeyframe(frame: $0.frame, property: $0.property, values: $0.values, interpolation: .hold)
+                            : $0
+                    }
+                    : keyframes,
                 property: definition.key,
-                keyframes: keyframes,
-                fallback: fallback,
-                forceHold: discrete
+                fallback: fallback
             )
             guard !evaluator.isEmpty else { continue }
             var values = evaluator.value(at: Double(max(frame, 0)))
