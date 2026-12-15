@@ -190,10 +190,11 @@ final class TimelineAudioAutomationTests: XCTestCase {
             project: project
         )
 
-        XCTAssertEqual(descriptions.count, 2)
-        XCTAssertTrue(descriptions.contains(where: { $0.contains("Reverse audio is unsupported") }))
+        XCTAssertEqual(descriptions.count, 1)
         XCTAssertTrue(descriptions.contains(where: { $0.contains("intentionally silent") }))
-        XCTAssertTrue(TimelineAudioScheduler.segments(in: composition, project: project).isEmpty)
+        let segments = TimelineAudioScheduler.segments(in: composition, project: project)
+        XCTAssertEqual(segments.count, 1)
+        XCTAssertTrue(try XCTUnwrap(segments.first).isReversed)
     }
 
     func testHiddenAudioLayerDoesNotReportUnsupportedClipModes() throws {
@@ -267,8 +268,10 @@ final class TimelineAudioAutomationTests: XCTestCase {
             project: project
         )
 
-        XCTAssertTrue(descriptions.contains(where: { $0.contains("Audio time remapping is unsupported") }))
-        XCTAssertTrue(TimelineAudioScheduler.segments(in: composition, project: project).isEmpty)
+        XCTAssertTrue(descriptions.isEmpty)
+        let segments = TimelineAudioScheduler.segments(in: composition, project: project)
+        XCTAssertEqual(segments.count, 1)
+        XCTAssertEqual(try XCTUnwrap(segments.first).timeRemapKeyframes.count, 2)
     }
 
     func testAudioSoloMuteAndVisibilityMatchVisualTrackSemantics() throws {
@@ -315,6 +318,145 @@ final class TimelineAudioAutomationTests: XCTestCase {
         let visibleSoloLayers = TimelineFrameScheduler.activeLayers(in: composition, at: 0)
         XCTAssertEqual(visibleSoloLayers.map(\.id), [soloLayer.id])
     }
+
+    func testNestedAudioUsesNestedSourceFrameRateAndRootDestinationFrameRate() throws {
+        var project = EditorProject.make(name: "Nested audio frame-rate conversion")
+        let media = MediaAsset(originalName: "Nested", relativePath: "Media/nested.m4a", kind: .audio)
+        let clip = TimelineClip(mediaID: media.id, trackIndex: 0, startFrame: 0, sourceStartFrame: 0, durationFrames: 30, sourceDurationFrames: 90)
+        let audioLayer = TimelineLayer(name: "Nested audio", trackIndex: 0, source: .media, sourceMediaID: media.id, clips: [clip], startFrame: 0, durationFrames: 30)
+        let nested = TimelineComposition(name: "30 FPS nested", width: 1080, height: 1080, frameRate: 30, durationFrames: 30, layers: [audioLayer])
+        let precompLayer = TimelineLayer(name: "Nested composition", trackIndex: 0, source: .precomposition, precompositionID: nested.id, startFrame: 0, durationFrames: 60)
+        project.media = [media]
+        project.compositions[0].frameRate = 60
+        project.compositions[0].durationFrames = 60
+        project.compositions[0].layers = [precompLayer]
+        project.compositions.append(nested)
+
+        let segments = TimelineAudioScheduler.segments(in: try XCTUnwrap(project.compositions.first), project: project)
+        let segment = try XCTUnwrap(segments.first)
+        XCTAssertEqual(segment.durationFrames, 60)
+        XCTAssertEqual(segment.sourceDurationFrames, 30)
+        XCTAssertEqual(segment.sourceFrameRate, 30)
+        XCTAssertEqual(segment.destinationStartFrame, 0)
+    }
+
+    func testSplitKeepsFadeInAndFadeOutAtOuterClipBoundariesOnly() throws {
+        var project = EditorProject.make(name: "Split audio fades")
+        let media = MediaAsset(originalName: "Audio", relativePath: "Media/audio.m4a", kind: .audio)
+        let clip = TimelineClip(mediaID: media.id, trackIndex: 0, startFrame: 0, sourceStartFrame: 0, durationFrames: 30, sourceDurationFrames: 90)
+        let layer = TimelineLayer(name: "Audio", trackIndex: 0, source: .media, sourceMediaID: media.id, clips: [clip], startFrame: 0, durationFrames: 30, audioSettings: TimelineAudioSettings(fadeInFrames: 6, fadeOutFrames: 9))
+        project.media = [media]
+        project.compositions[0].durationFrames = 30
+        project.compositions[0].layers = [layer]
+        let splitID = try XCTUnwrap(TimelineEngine.splitClipIntoNewLayer(clip.id, at: 15, in: &project.compositions[0]))
+        var splitMedia = media
+        splitMedia.id = splitID
+        project.media.append(splitMedia)
+
+        let segments = TimelineAudioScheduler.segments(in: project.compositions[0], project: project)
+            .sorted { $0.destinationStartFrame < $1.destinationStartFrame }
+        XCTAssertEqual(segments.count, 2)
+        XCTAssertEqual(segments[0].fadeInFrames, 6)
+        XCTAssertEqual(segments[0].fadeOutFrames, 0)
+        XCTAssertEqual(segments[1].fadeInFrames, 0)
+        XCTAssertEqual(segments[1].fadeOutFrames, 9)
+    }
+
+    func testReversePCMRenderingReversesSamplesAndPreservesDuration() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AstraReverseAudio-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceURL = root.appendingPathComponent("ramp.caf")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 96_000)!
+        buffer.frameLength = 96_000
+        let channels = try XCTUnwrap(buffer.floatChannelData)
+        for frame in 0..<96_000 {
+            let value = Float(frame) / 96_000
+            channels[0][frame] = value
+            channels[1][frame] = value
+        }
+        let sourceFile = try AVAudioFile(forWriting: sourceURL, settings: format.settings)
+        try sourceFile.write(from: buffer)
+        let segment = TimelineAudioSegment(
+            id: UUID(), layerID: UUID(), mediaID: UUID(), trackIndex: 0,
+            sourceStartFrame: 59, sourceStartPhase: 0,
+            destinationStartFrame: 0, durationFrames: 30, sourceDurationFrames: 30,
+            sourceFrameRate: 30, isReversed: true,
+            playbackRate: 1, volume: 1, isMuted: false,
+            fadeInFrames: 0, fadeOutFrames: 0, volumeKeyframes: [], effects: []
+        )
+        let outputURL = root.appendingPathComponent("reverse.caf")
+        try TimelineAudioEffectRenderer.renderMappedSource(extractedURL: sourceURL, outputURL: outputURL, segment: segment, rootFrameRate: 30)
+        let outputFile = try AVAudioFile(forReading: outputURL)
+        XCTAssertEqual(outputFile.length, 48_000)
+        let output = AVAudioPCMBuffer(pcmFormat: outputFile.processingFormat, frameCapacity: 48_000)!
+        try outputFile.read(into: output, frameCount: 48_000)
+        let outputChannels = try XCTUnwrap(output.floatChannelData)
+        XCTAssertGreaterThan(outputChannels[0][0], outputChannels[0][47_999])
+    }
+
+    func testVariableRateRemapRendersContinuousSourceTraversal() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AstraRemapAudio-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceURL = root.appendingPathComponent("ramp.caf")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 96_000)!
+        buffer.frameLength = 96_000
+        let channels = try XCTUnwrap(buffer.floatChannelData)
+        for frame in 0..<96_000 {
+            let value = Float(frame) / 96_000
+            channels[0][frame] = value
+            channels[1][frame] = value
+        }
+        let sourceFile = try AVAudioFile(forWriting: sourceURL, settings: format.settings)
+        try sourceFile.write(from: buffer)
+        let segment = TimelineAudioSegment(
+            id: UUID(), layerID: UUID(), mediaID: UUID(), trackIndex: 0,
+            sourceStartFrame: 0, sourceStartPhase: 0,
+            destinationStartFrame: 0, durationFrames: 30, sourceDurationFrames: 60,
+            sourceFrameRate: 30, isReversed: false,
+            timeRemapKeyframes: [
+                TimelineKeyframe(frame: 0, property: "timeRemap", values: [0]),
+                TimelineKeyframe(frame: 30, property: "timeRemap", values: [60])
+            ],
+            playbackRate: 1, volume: 1, isMuted: false,
+            fadeInFrames: 0, fadeOutFrames: 0, volumeKeyframes: [], effects: []
+        )
+        let outputURL = root.appendingPathComponent("remapped.caf")
+        try TimelineAudioEffectRenderer.renderMappedSource(extractedURL: sourceURL, outputURL: outputURL, segment: segment, rootFrameRate: 30)
+        let outputFile = try AVAudioFile(forReading: outputURL)
+        XCTAssertEqual(outputFile.length, 48_000)
+        let output = AVAudioPCMBuffer(pcmFormat: outputFile.processingFormat, frameCapacity: 48_000)!
+        try outputFile.read(into: output, frameCount: 48_000)
+        let outputChannels = try XCTUnwrap(output.floatChannelData)
+        XCTAssertLessThan(outputChannels[0][0], 0.02)
+        XCTAssertGreaterThan(outputChannels[0][47_999], 0.9)
+    }
+
+    func testAudioSchedulerScalesAcrossNinetySixSimultaneousTracks() {
+        var project = EditorProject.make(name: "Audio scheduler stress")
+        var media: [MediaAsset] = []
+        var layers: [TimelineLayer] = []
+        for index in 0..<96 {
+            let asset = MediaAsset(originalName: "Track \(index)", relativePath: "Media/track-\(index).m4a", kind: .audio)
+            let clip = TimelineClip(mediaID: asset.id, trackIndex: index, startFrame: 0, durationFrames: 1_800, sourceDurationFrames: 3_600)
+            let automation = [
+                TimelineKeyframe(frame: 0, property: "audioVolume", values: [0.5]),
+                TimelineKeyframe(frame: 1_800, property: "audioVolume", values: [1])
+            ]
+            media.append(asset)
+            layers.append(TimelineLayer(name: asset.originalName, trackIndex: index, source: .media, sourceMediaID: asset.id, clips: [clip], startFrame: 0, durationFrames: 1_800, audioSettings: TimelineAudioSettings(volumeKeyframes: automation)))
+        }
+        project.media = media
+        project.compositions[0].durationFrames = 1_800
+        project.compositions[0].layers = layers
+        let segments = TimelineAudioScheduler.segments(in: project.compositions[0], project: project)
+        XCTAssertEqual(segments.count, 96)
+        XCTAssertEqual(Set(segments.map(\.layerID)).count, 96)
+    }
+
 
 }
 
