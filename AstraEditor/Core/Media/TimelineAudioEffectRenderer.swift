@@ -237,7 +237,7 @@ enum TimelineAudioEffectRenderer {
         let sourceFPS = Double(TimelineTimebase.normalizedFrameRate(segment.sourceFrameRate))
         let outputCountValue = Double(max(segment.durationFrames, 1)) / fps * outputFormat.sampleRate
         guard outputCountValue.isFinite, outputCountValue >= 1,
-              outputCountValue <= 12_000_000 else {
+              outputCountValue < Double(Int.max - 1) else {
             throw TimelineAudioEffectRenderError.sourceRangeUnavailable
         }
         let outputCount = Int(outputCountValue.rounded())
@@ -290,35 +290,6 @@ enum TimelineAudioEffectRenderer {
             return position
         }
 
-        var minimumSourceSample = Double.greatestFiniteMagnitude
-        var maximumSourceSample = 0.0
-        for sample in 0..<outputCount {
-            if sample.isMultiple(of: 16_384) { try Task.checkCancellation() }
-            guard let position = sourceSamplePosition(sample) else { continue }
-            minimumSourceSample = min(minimumSourceSample, position)
-            maximumSourceSample = max(maximumSourceSample, position)
-        }
-        guard minimumSourceSample.isFinite, maximumSourceSample >= minimumSourceSample else {
-            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
-        }
-        let lowerFrame = max(Int64(floor(minimumSourceSample)), 0)
-        let upperFrame = min(Int64(ceil(maximumSourceSample)) + 2, sourceFile.length)
-        let sourceCount = upperFrame - lowerFrame
-        guard sourceCount > 0, sourceCount <= 12_000_000 else {
-            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
-        }
-        guard let sourceBuffer = AVAudioPCMBuffer(
-            pcmFormat: inputFormat,
-            frameCapacity: AVAudioFrameCount(sourceCount)
-        ) else {
-            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
-        }
-        sourceFile.framePosition = AVAudioFramePosition(lowerFrame)
-        try sourceFile.read(into: sourceBuffer, frameCount: AVAudioFrameCount(sourceCount))
-        guard let sourceChannels = sourceBuffer.floatChannelData else {
-            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
-        }
-
         try? FileManager.default.removeItem(at: outputURL)
         let outputFile = try AVAudioFile(
             forWriting: outputURL,
@@ -331,13 +302,54 @@ enum TimelineAudioEffectRenderer {
         while written < outputCount {
             try Task.checkCancellation()
             let count = min(2_048, outputCount - written)
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: AVAudioFrameCount(count)),
-                  let outputChannels = buffer.floatChannelData else {
+            guard let buffer = AVAudioPCMBuffer(
+                pcmFormat: outputFormat,
+                frameCapacity: AVAudioFrameCount(count)
+            ), let outputChannels = buffer.floatChannelData else {
                 throw TimelineAudioEffectRenderError.renderProducedNoAudio
             }
             buffer.frameLength = AVAudioFrameCount(count)
+
+            var positions = Array(repeating: Double.nan, count: count)
+            var minimumSourceSample = Double.greatestFiniteMagnitude
+            var maximumSourceSample = 0.0
             for frame in 0..<count {
-                guard let position = sourceSamplePosition(written + frame) else {
+                guard let position = sourceSamplePosition(written + frame) else { continue }
+                positions[frame] = position
+                minimumSourceSample = min(minimumSourceSample, position)
+                maximumSourceSample = max(maximumSourceSample, position)
+            }
+
+            if !minimumSourceSample.isFinite {
+                for frame in 0..<count {
+                    outputChannels[0][frame] = 0
+                    outputChannels[1][frame] = 0
+                }
+                try outputFile.write(from: buffer)
+                written += count
+                continue
+            }
+
+            let lowerFrame = max(Int64(floor(minimumSourceSample)), 0)
+            let upperFrame = min(Int64(ceil(maximumSourceSample)) + 2, sourceFile.length)
+            let sourceCount = upperFrame - lowerFrame
+            guard sourceCount > 0, sourceCount <= 12_000_000,
+                  let sourceBuffer = AVAudioPCMBuffer(
+                    pcmFormat: inputFormat,
+                    frameCapacity: AVAudioFrameCount(sourceCount)
+                  ) else {
+                throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+            }
+            sourceFile.framePosition = AVAudioFramePosition(lowerFrame)
+            try sourceFile.read(into: sourceBuffer, frameCount: AVAudioFrameCount(sourceCount))
+            guard sourceBuffer.frameLength > 0,
+                  let sourceChannels = sourceBuffer.floatChannelData else {
+                throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+            }
+
+            for frame in 0..<count {
+                let position = positions[frame]
+                guard position.isFinite else {
                     outputChannels[0][frame] = 0
                     outputChannels[1][frame] = 0
                     continue
@@ -358,9 +370,9 @@ enum TimelineAudioEffectRenderer {
                     continue
                 }
                 let fraction = Float(relative - Double(first))
+                let rightChannel = min(inputChannels - 1, 1)
                 let leftFirst = sourceChannels[0][first]
                 let leftSecond = sourceChannels[0][second]
-                let rightChannel = min(inputChannels - 1, 1)
                 let rightFirst = sourceChannels[rightChannel][first]
                 let rightSecond = sourceChannels[rightChannel][second]
                 outputChannels[0][frame] = leftFirst + (leftSecond - leftFirst) * fraction
