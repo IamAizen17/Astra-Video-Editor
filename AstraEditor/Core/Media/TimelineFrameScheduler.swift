@@ -140,7 +140,11 @@ enum TimelineFrameScheduler {
         sourceFrameSample(for: layer, at: compositionFrame)?.lowerFrame
     }
 
-    static func sourceFrameSample(for layer: TimelineLayer, at compositionFrame: Int) -> TimelineSourceFrameSample? {
+    static func sourceFrameSample(
+        for layer: TimelineLayer,
+        at compositionFrame: Int,
+        compiledTimeRemapEvaluator: TimelineGraphEngine.Evaluator? = nil
+    ) -> TimelineSourceFrameSample? {
         let localFrame = compositionFrame - layer.startFrame
         guard localFrame >= 0 else { return nil }
 
@@ -161,12 +165,11 @@ enum TimelineFrameScheduler {
             return TimelineSourceFrameSample(lowerFrame: baseFrame, upperFrame: baseFrame, blendFraction: 0)
         }
 
-        let evaluated = TimelineGraphEngine.evaluate(
+        let evaluated = (compiledTimeRemapEvaluator ?? TimelineGraphEngine.makeEvaluator(
             keyframes: remap,
             property: "timeRemap",
-            at: localFrame,
             fallback: [Double(baseFrame)]
-        )
+        )).value(at: Double(localFrame))
         guard let sourceValue = evaluated.first, sourceValue.isFinite, sourceValue > -Double(Int.max - 1), sourceValue < Double(Int.max - 1) else {
             return nil
         }
