@@ -291,9 +291,9 @@ final class TimelineClipEditingTests: XCTestCase {
         )
 
         XCTAssertEqual(root.layers.count, 61)
-        XCTAssertEqual(root.layers.flatMap(\\.clips).count, 600)
+        XCTAssertEqual(root.layers.flatMap(\.clips).count, 600)
         XCTAssertEqual(nested.layers.count, 10)
-        XCTAssertEqual(nested.layers.flatMap(\\.clips).count, 100)
+        XCTAssertEqual(nested.layers.flatMap(\.clips).count, 100)
         XCTAssertEqual(TimelineFrameScheduler.activeLayers(in: root, at: 15).count, 61)
 
         let nestedFrame = TimelineFrameScheduler.nestedCompositionFrame(
