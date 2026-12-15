@@ -1713,8 +1713,9 @@ final class TimelineFrameCompositor {
                 rasterLayerCache.setObject(decoded, forKey: key as NSString, cost: Self.imageCost(decoded))
                 return decoded
             case .video:
-                let remapEvaluator = layer.timeRemapKeyframes.map { keyframes in
-                    TimelineGraphEngine.compiledEvaluator(
+                let remapEvaluator = layer.timeRemapKeyframes.flatMap { keyframes in
+                    guard !keyframes.isEmpty else { return nil }
+                    return TimelineGraphEngine.compiledEvaluator(
                         compositionID: composition.id,
                         compositionRevision: composition.revision,
                         layerID: layer.id,
@@ -2607,7 +2608,8 @@ final class TimelineFrameCompositor {
             var selector = animator.rangeSelector
             let animatorKeyframes = animator.keyframes ?? []
             func animatorValue(_ property: String, fallback: [Double]) -> [Double] {
-                TimelineGraphEngine.compiledEvaluator(
+                guard !animatorKeyframes.isEmpty else { return fallback }
+                return TimelineGraphEngine.compiledEvaluator(
                     compositionID: composition.id,
                     compositionRevision: composition.revision,
                     layerID: layer.id,
