@@ -4,14 +4,21 @@ enum ProjectRepositoryError: LocalizedError {
     case invalidMediaPath
     case mediaFileMissing
     case invalidProjectFile
+    case injectedWriteFailure
 
     var errorDescription: String? {
         switch self {
         case .invalidMediaPath: return "The media path is outside this project's storage directory."
         case .mediaFileMissing: return "The imported media file could not be found."
         case .invalidProjectFile: return "The selected file is not a valid Astra project."
+        case .injectedWriteFailure: return "The project manifest write was intentionally interrupted by a persistence test."
         }
     }
+}
+
+enum ProjectRepositoryWriteFailurePoint: Equatable {
+    case afterBackupCreation
+    case beforeAtomicReplacement
 }
 
 struct ProjectLoadResult {
@@ -23,11 +30,16 @@ struct ProjectRepository {
     private static let currentSchemaVersion = 1
     private let fileManager = FileManager.default
     private let rootDirectory: URL?
+    private let injectedWriteFailurePoint: ProjectRepositoryWriteFailurePoint?
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
-    init(rootDirectory: URL? = nil) {
+    init(
+        rootDirectory: URL? = nil,
+        injectedWriteFailurePoint: ProjectRepositoryWriteFailurePoint? = nil
+    ) {
         self.rootDirectory = rootDirectory
+        self.injectedWriteFailurePoint = injectedWriteFailurePoint
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
@@ -56,17 +68,22 @@ struct ProjectRepository {
     }
 
     func save(_ project: EditorProject) throws {
-        try Self.writeManifest(project, rootDirectory: rootDirectory)
+        try Self.writeManifest(project, rootDirectory: rootDirectory, failurePoint: injectedWriteFailurePoint)
     }
 
     func save(_ project: EditorProject) async throws {
         let directory = rootDirectory
+        let failurePoint = injectedWriteFailurePoint
         try await Task.detached(priority: .utility) {
-            try Self.writeManifest(project, rootDirectory: directory)
+            try Self.writeManifest(project, rootDirectory: directory, failurePoint: failurePoint)
         }.value
     }
 
-    private static func writeManifest(_ project: EditorProject, rootDirectory: URL?) throws {
+    private static func writeManifest(
+        _ project: EditorProject,
+        rootDirectory: URL?,
+        failurePoint: ProjectRepositoryWriteFailurePoint? = nil
+    ) throws {
         let fileManager = FileManager.default
         let directory: URL
         if let rootDirectory {
@@ -85,6 +102,12 @@ struct ProjectRepository {
         if fileManager.fileExists(atPath: destination.path) {
             if fileManager.fileExists(atPath: backup.path) { try fileManager.removeItem(at: backup) }
             try fileManager.copyItem(at: destination, to: backup)
+            if failurePoint == .afterBackupCreation {
+                throw ProjectRepositoryError.injectedWriteFailure
+            }
+        }
+        if failurePoint == .beforeAtomicReplacement {
+            throw ProjectRepositoryError.injectedWriteFailure
         }
         try data.write(to: destination, options: .atomic)
     }
