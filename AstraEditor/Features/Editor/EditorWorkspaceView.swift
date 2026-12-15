@@ -12,6 +12,26 @@ import UniformTypeIdentifiers
 
 private enum ImportMode { case media, audio }
 
+private enum TimelineWorkspaceMode: String, CaseIterable {
+    case compact = "Compact"
+    case expanded = "Expanded"
+    case fullScreen = "Full Screen"
+}
+
+private enum CompositionPreviewFullscreenMode: String, CaseIterable {
+    case off = "Off"
+    case landscape = "Landscape"
+    case portrait = "Portrait"
+
+    var orientationMask: UIInterfaceOrientationMask? {
+        switch self {
+        case .off: return nil
+        case .landscape: return .landscape
+        case .portrait: return .portrait
+        }
+    }
+}
+
 @MainActor
 private struct CompositionPlaybackObserverView: View {
     @ObservedObject var state: CompositionPlaybackState
@@ -103,7 +123,7 @@ struct EditorWorkspaceView: View {
     @State private var layerDockExpanded = false
     @State private var compactTimelineHeight: CGFloat?
     @State private var timelineResizeStartHeight: CGFloat?
-    @State private var isTimelineFullScreen = false
+    @State private var timelineWorkspaceMode: TimelineWorkspaceMode = .compact
     @State private var selectedAssetID: UUID?
     @State private var selectedTimelineClipID: UUID?
     @State private var selectedTimelineKeyframeIDs: Set<UUID> = []
@@ -123,6 +143,7 @@ struct EditorWorkspaceView: View {
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showingPhotosPicker = false
     @State private var showingFullscreenComposition = false
+    @State private var previewFullscreenMode: CompositionPreviewFullscreenMode = .off
     @State private var isRenamingLayer = false
     @State private var copiedAsset: MediaAsset?
     @State private var copiedStyleColor: String?
@@ -540,7 +561,10 @@ struct EditorWorkspaceView: View {
 
     private var workspaceSheetGroupOne: some View {
         AnyView(workspaceBase
-        .fullScreenCover(isPresented: $showingFullscreenComposition) {
+        .fullScreenCover(isPresented: $showingFullscreenComposition, onDismiss: {
+            previewFullscreenMode = .off
+            requestPreviewOrientation(.portrait)
+        }) {
             fullscreenCompositionPreview
         }
         .sheet(isPresented: $showingSettings, onDismiss: { store.save(project) }) {
@@ -736,20 +760,15 @@ struct EditorWorkspaceView: View {
 
 
     private func workspaceLayout(geometry: GeometryProxy) -> some View {
-        let wide = geometry.size.width >= 760
         let panelHeight = editorPanelHeight(for: geometry)
         return ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
-                if isTimelineFullScreen {
+                if timelineWorkspaceMode == .fullScreen {
                     timelineHeader
                     timelinePanel
                 } else {
                     header.transition(.move(edge: .top).combined(with: .opacity))
-                    if wide {
-                        wideWorkspace(geometry: geometry)
-                    } else {
-                        compactWorkspace(geometry: geometry)
-                    }
+                    compactWorkspace(geometry: geometry)
                 }
             }
             .padding(.bottom, isPropertyPanelPresented ? panelHeight : 8)
@@ -774,7 +793,8 @@ struct EditorWorkspaceView: View {
             }
         }
         .background(AstraTheme.background)
-         .animation(.easeOut(duration: 0.18), value: isPropertyPanelPresented)
+        .animation(.easeOut(duration: 0.18), value: isPropertyPanelPresented)
+        .animation(.easeInOut(duration: 0.2), value: timelineWorkspaceMode)
         .onAppear {
             prepareWorkspace()
             refreshTimelineCacheCoverage()
@@ -888,14 +908,30 @@ struct EditorWorkspaceView: View {
         }
     }
 
+    private func timelineHeight(for geometry: GeometryProxy) -> CGFloat {
+        let preferred: CGFloat
+        switch timelineWorkspaceMode {
+        case .compact:
+            preferred = min(max(geometry.size.height * 0.30, 205), 280)
+        case .expanded:
+            preferred = min(max(geometry.size.height * 0.46, 285), 420)
+        case .fullScreen:
+            preferred = geometry.size.height
+        }
+        let availableMaximum = max(geometry.size.height - 210, 190)
+        return min(compactTimelineHeight ?? preferred, availableMaximum)
+    }
+
     private func compactWorkspace(geometry: GeometryProxy) -> some View {
         VStack(spacing: 0) {
-            preview.frame(maxWidth: .infinity, maxHeight: .infinity)
+            preview
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minHeight: 150)
             transport
             timelineResizeHandle(geometry: geometry)
             timelineHeader
             timelinePanel
-                .frame(height: compactTimelineHeight ?? min(max(geometry.size.height * 0.58, 300), 440))
+                .frame(height: timelineHeight(for: geometry))
         }
     }
 
@@ -911,12 +947,12 @@ struct EditorWorkspaceView: View {
                 DragGesture(minimumDistance: 2)
                     .onChanged { value in
                         let initialHeight = timelineResizeStartHeight ?? compactTimelineHeight
-                            ?? min(max(geometry.size.height * 0.58, 300), 440)
+                            ?? timelineHeight(for: geometry)
                         if timelineResizeStartHeight == nil {
                             timelineResizeStartHeight = initialHeight
                         }
-                        let minimumHeight: CGFloat = 220
-                        let maximumHeight = max(geometry.size.height - 180, minimumHeight)
+                        let minimumHeight: CGFloat = 190
+                        let maximumHeight = max(geometry.size.height - 170, minimumHeight)
                         compactTimelineHeight = min(
                             max(initialHeight - value.translation.height, minimumHeight),
                             maximumHeight
@@ -1345,12 +1381,26 @@ struct EditorWorkspaceView: View {
         temporaryImportDirectories.removeAll()
     }
 
+    private func setPreviewFullscreenMode(_ mode: CompositionPreviewFullscreenMode) {
+        previewFullscreenMode = mode
+        showingFullscreenComposition = mode != .off
+        let targetMask = mode.orientationMask ?? (UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait)
+        requestPreviewOrientation(targetMask)
+    }
+
+    private func requestPreviewOrientation(_ mask: UIInterfaceOrientationMask) {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+    }
+
     private var fullscreenCompositionPreview: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
-                    Button { showingFullscreenComposition = false } label: {
+                    Button { setPreviewFullscreenMode(.off) } label: {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white)
@@ -1461,7 +1511,7 @@ struct EditorWorkspaceView: View {
                 .onEnded { value in
                     if value.translation.height > 90 {
                         withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
-                            showingFullscreenComposition = false
+                            setPreviewFullscreenMode(.off)
                         }
                     }
                 }
@@ -2338,13 +2388,17 @@ struct EditorWorkspaceView: View {
                 Button(action: redoTimelineEdit) { Image(systemName: "arrow.uturn.forward") }
                     .disabled(!timelineHistory.canRedo)
                     .accessibilityLabel("Redo")
-                Button { showingFullscreenComposition = true } label: {
-                    Image(systemName: isTimelineFullScreen
-                    ? "arrow.down.right.and.arrow.up.left"
-                    : "arrow.up.left.and.arrow.down.right")
-                        .frame(width: 30, height: 36)
-                }
-                .accessibilityLabel("Full screen composition")
+                Menu {
+                Button("Off") { setPreviewFullscreenMode(.off) }
+                Button("Landscape") { setPreviewFullscreenMode(.landscape) }
+                Button("Portrait") { setPreviewFullscreenMode(.portrait) }
+            } label: {
+                Image(systemName: previewFullscreenMode == .off
+                    ? "arrow.up.left.and.arrow.down.right"
+                    : "arrow.down.right.and.arrow.up.left")
+                    .frame(width: 30, height: 36)
+            }
+            .accessibilityLabel("Preview full-screen mode")
             }
             .frame(width: 104, alignment: .leading)
 
@@ -2459,19 +2513,29 @@ struct EditorWorkspaceView: View {
             PlaybackTimecodeView(currentTime: currentTime, playbackState: playbackDriver.state, frameRate: activeComposition?.frameRate ?? project.frameRate)
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.75))
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    isTimelineFullScreen.toggle()
+            Menu {
+                ForEach(TimelineWorkspaceMode.allCases, id: \.self) { mode in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            timelineWorkspaceMode = mode
+                        }
+                    } label: {
+                        if timelineWorkspaceMode == mode {
+                            Label(mode.rawValue, systemImage: "checkmark")
+                        } else {
+                            Text(mode.rawValue)
+                        }
+                    }
                 }
             } label: {
-                Image(systemName: isTimelineFullScreen
+                Image(systemName: timelineWorkspaceMode == .fullScreen
                     ? "arrow.down.right.and.arrow.up.left"
                     : "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 10, weight: .semibold))
                     .frame(width: 28, height: 28)
                     .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
             }
-            .accessibilityLabel(isTimelineFullScreen ? "Exit full-screen timeline" : "Expand timeline")
+            .accessibilityLabel("Timeline size: \(timelineWorkspaceMode.rawValue)")
         }
         .padding(.horizontal, 13).padding(.vertical, 6)
         .overlay(alignment: .top) { Capsule().fill(AstraTheme.secondaryText.opacity(0.32)).frame(width: 34, height: 3).padding(.top, 2) }
