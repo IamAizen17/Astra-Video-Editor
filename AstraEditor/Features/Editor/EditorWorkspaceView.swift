@@ -93,6 +93,9 @@ struct EditorWorkspaceView: View {
     @State private var timelineHistory = TimelineProjectHistory()
     @State private var lastHistoryProject: EditorProject
     @State private var isApplyingHistory = false
+    @State private var pendingHistorySnapshot: EditorProject?
+    @State private var historyCommitTask: Task<Void, Never>?
+    @State private var audioUnsupportedWarningSignature: String?
     @State private var isPreviewingGraphKeyframeEdit = false
     @State private var graphKeyframeEditSnapshot: EditorProject?
     @State private var activeCompositionID: UUID?
@@ -814,7 +817,7 @@ struct EditorWorkspaceView: View {
             MemoryPressureMonitor.shared.handleUIKitMemoryWarning()
         }
         .onAppear { loadAudioWaveforms() }
-        .onChange(of: project.media.map(\.id)) { _ in loadAudioWaveforms() }
+        .onChange(of: project.media) { _ in loadAudioWaveforms() }
         .onChange(of: activeCompositionID) { _ in loadAudioWaveforms() }
         .onChange(of: scenePhase, perform: handleScenePhase)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification), perform: handleAudioSessionInterruption)
@@ -1048,6 +1051,8 @@ struct EditorWorkspaceView: View {
 
     private func closeWorkspace() {
         projectAutosaveTask?.cancel()
+        commitPendingHistoryTransaction()
+        historyCommitTask?.cancel()
         projectAutosaveTask = nil
         compositionSideEffectTask?.cancel()
         compositionSideEffectTask = nil
@@ -1130,6 +1135,7 @@ struct EditorWorkspaceView: View {
 
     private func handleScenePhase(_ phase: ScenePhase) {
         if phase == .background {
+            commitPendingHistoryTransaction()
             projectAutosaveTask?.cancel()
             projectAutosaveTask = nil
             compositionSideEffectTask?.cancel()
@@ -2986,6 +2992,18 @@ struct EditorWorkspaceView: View {
             player?.isMuted = false
             return
         }
+        let unsupportedAudio = TimelineAudioScheduler.unsupportedAudioClipDescriptions(
+            in: composition,
+            project: project
+        )
+        let warningSignature = unsupportedAudio.joined(separator: "|")
+        if warningSignature != audioUnsupportedWarningSignature {
+            audioUnsupportedWarningSignature = warningSignature
+            if !unsupportedAudio.isEmpty {
+                notice = "Some clip audio is unavailable. " + unsupportedAudio.joined(separator: " ")
+                showingNotice = true
+            }
+        }
         let signature = TimelineAudioScheduler.signature(
             in: composition,
             project: project,
@@ -3795,13 +3813,49 @@ struct EditorWorkspaceView: View {
         if isApplyingHistory {
             isApplyingHistory = false
         } else if !isPreviewingGraphKeyframeEdit {
-            timelineHistory.record(lastHistoryProject)
+            if pendingHistorySnapshot == nil {
+                pendingHistorySnapshot = lastHistoryProject
+            }
+            historyCommitTask?.cancel()
+            historyCommitTask = Task { @MainActor in
+                do {
+                    try await Task.sleep(nanoseconds: 400_000_000)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                commitPendingHistoryTransaction()
+            }
         }
         lastHistoryProject = updatedProject
     }
 
+    private func commitPendingHistoryTransaction() {
+        historyCommitTask?.cancel()
+        historyCommitTask = nil
+        guard let snapshot = pendingHistorySnapshot else { return }
+        pendingHistorySnapshot = nil
+        if snapshot != project {
+            timelineHistory.record(snapshot)
+        }
+    }
+
+    private func reconcileSelectionAfterHistoryRestore() {
+        let validIDs = Set((activeComposition?.layers ?? []).flatMap { layer in
+            [layer.id, layer.sourceMediaID].compactMap { $0 }
+        })
+        selectedAssetIDs.formIntersection(validIDs)
+        if let selectedAssetID, !validIDs.contains(selectedAssetID) {
+            self.selectedAssetID = selectedAssetIDs.first
+        }
+        if selectedAssetIDs.isEmpty {
+            isSelectionMode = false
+        }
+    }
+
     private func beginGraphKeyframeEdit() {
         guard graphKeyframeEditSnapshot == nil else { return }
+        commitPendingHistoryTransaction()
         graphKeyframeEditSnapshot = project
         isPreviewingGraphKeyframeEdit = true
     }
@@ -3846,24 +3900,24 @@ struct EditorWorkspaceView: View {
     }
 
     private func undoTimelineEdit() {
+        commitPendingHistoryTransaction()
         guard let snapshot = timelineHistory.undo(current: project) else { return }
         isApplyingHistory = true
         project = snapshot
-        selectedAssetID = nil
-        selectedAssetIDs.removeAll()
-        isSelectionMode = false
+        reconcileSelectionAfterHistoryRestore()
+        lastHistoryProject = snapshot
         store.save(project)
         refreshAudioMix()
         refreshCompositionPreview(idle: false)
     }
 
     private func redoTimelineEdit() {
+        commitPendingHistoryTransaction()
         guard let snapshot = timelineHistory.redo(current: project) else { return }
         isApplyingHistory = true
         project = snapshot
-        selectedAssetID = nil
-        selectedAssetIDs.removeAll()
-        isSelectionMode = false
+        reconcileSelectionAfterHistoryRestore()
+        lastHistoryProject = snapshot
         store.save(project)
         refreshAudioMix()
         refreshCompositionPreview(idle: false)
