@@ -1140,7 +1140,17 @@ struct EditorWorkspaceView: View {
     }
 
     private func handleScenePhase(_ phase: ScenePhase) {
-        if phase == .background {
+        if phase == .inactive {
+            commitPendingHistoryTransaction()
+            projectAutosaveTask?.cancel()
+            projectAutosaveTask = nil
+            compositionSideEffectTask?.cancel()
+            compositionSideEffectTask = nil
+            store.save(project)
+            Task { @MainActor in
+                await store.flushPendingSaves(project)
+            }
+        } else if phase == .background {
             commitPendingHistoryTransaction()
             projectAutosaveTask?.cancel()
             projectAutosaveTask = nil
