@@ -323,7 +323,19 @@ final class TimelineAudioAutomationTests: XCTestCase {
         var project = EditorProject.make(name: "Nested audio frame-rate conversion")
         let media = MediaAsset(originalName: "Nested", relativePath: "Media/nested.m4a", kind: .audio)
         let clip = TimelineClip(mediaID: media.id, trackIndex: 0, startFrame: 0, sourceStartFrame: 0, durationFrames: 30, sourceDurationFrames: 90)
-        let audioLayer = TimelineLayer(name: "Nested audio", trackIndex: 0, source: .media, sourceMediaID: media.id, clips: [clip], startFrame: 0, durationFrames: 30)
+        let audioLayer = TimelineLayer(
+            name: "Nested audio",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: media.id,
+            clips: [clip],
+            startFrame: 0,
+            durationFrames: 30,
+            timeRemapKeyframes: [
+                TimelineKeyframe(frame: 0, property: "timeRemap", values: [0]),
+                TimelineKeyframe(frame: 30, property: "timeRemap", values: [30])
+            ]
+        )
         let nested = TimelineComposition(name: "30 FPS nested", width: 1080, height: 1080, frameRate: 30, durationFrames: 30, layers: [audioLayer])
         let precompLayer = TimelineLayer(name: "Nested composition", trackIndex: 0, source: .precomposition, precompositionID: nested.id, startFrame: 0, durationFrames: 60)
         project.media = [media]
@@ -338,6 +350,7 @@ final class TimelineAudioAutomationTests: XCTestCase {
         XCTAssertEqual(segment.sourceDurationFrames, 30)
         XCTAssertEqual(segment.sourceFrameRate, 30)
         XCTAssertEqual(segment.destinationStartFrame, 0)
+        XCTAssertEqual(segment.timeRemapKeyframes.map(\.frame), [0, 60])
     }
 
     func testSplitKeepsFadeInAndFadeOutAtOuterClipBoundariesOnly() throws {
@@ -455,6 +468,45 @@ final class TimelineAudioAutomationTests: XCTestCase {
         let segments = TimelineAudioScheduler.segments(in: project.compositions[0], project: project)
         XCTAssertEqual(segments.count, 96)
         XCTAssertEqual(Set(segments.map(\.layerID)).count, 96)
+    }
+
+
+    func testStationaryTimeRemapProducesSilenceInsteadOfHeldSampleAudio() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AstraHeldRemapAudio-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceURL = root.appendingPathComponent("tone.caf")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000)!
+        buffer.frameLength = 48_000
+        let channels = try XCTUnwrap(buffer.floatChannelData)
+        for frame in 0..<48_000 {
+            let sample = Float(sin(Double(frame) * 2 * .pi * 440 / 48_000) * 0.2)
+            channels[0][frame] = sample
+            channels[1][frame] = sample
+        }
+        let sourceFile = try AVAudioFile(forWriting: sourceURL, settings: format.settings)
+        try sourceFile.write(from: buffer)
+        let segment = TimelineAudioSegment(
+            id: UUID(), layerID: UUID(), mediaID: UUID(), trackIndex: 0,
+            sourceStartFrame: 12, sourceStartPhase: 0,
+            destinationStartFrame: 0, durationFrames: 30, sourceDurationFrames: 12,
+            sourceFrameRate: 30, isReversed: false,
+            timeRemapKeyframes: [
+                TimelineKeyframe(frame: 0, property: "timeRemap", values: [12], interpolation: .hold),
+                TimelineKeyframe(frame: 30, property: "timeRemap", values: [12], interpolation: .hold)
+            ],
+            playbackRate: 1, volume: 1, isMuted: false,
+            fadeInFrames: 0, fadeOutFrames: 0, volumeKeyframes: [], effects: []
+        )
+        let outputURL = root.appendingPathComponent("held.caf")
+        try TimelineAudioEffectRenderer.renderMappedSource(extractedURL: sourceURL, outputURL: outputURL, segment: segment, rootFrameRate: 30)
+        let outputFile = try AVAudioFile(forReading: outputURL)
+        let output = AVAudioPCMBuffer(pcmFormat: outputFile.processingFormat, frameCapacity: 48_000)!
+        try outputFile.read(into: output, frameCount: 48_000)
+        let outputChannels = try XCTUnwrap(output.floatChannelData)
+        let peak = (0..<48_000).map { abs(outputChannels[0][$0]) }.max() ?? 1
+        XCTAssertLessThan(peak, 0.0001)
     }
 
 
