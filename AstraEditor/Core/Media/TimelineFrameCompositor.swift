@@ -366,213 +366,24 @@ final class TimelineFrameCompositor {
         textureQuality: MetalTextureQuality = .preview,
         usePreviewProxies: Bool = true
     ) async -> UIImage? {
-        let signpostID = OSSignpostID(log: Self.performanceLog)
-        os_signpost(.begin, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID, "frame=%d depth=%d mainThread=%d", frame, depth, Self.isMainThreadForDiagnostics ? 1 : 0)
-        defer {
-            os_signpost(.end, log: Self.performanceLog, name: "TimelineFrameCompositor.render", signpostID: signpostID)
-        }
-
-        let renderStartedAt = ProcessInfo.processInfo.systemUptime
-        guard depth < 8, frame >= 0, frame < TimelineEngine.timelineDurationFrames(for: composition) else { return nil }
-        let previewDimension = previewDimension(for: project.previewSettings.quality)
-        let previewScale = min(1, previewDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
-        let compositionSize = CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
-        let overrideScale: CGFloat?
-        if let renderScaleOverride, renderScaleOverride.isFinite, renderScaleOverride > 0 {
-            overrideScale = renderScaleOverride
-        } else {
-            overrideScale = nil
-        }
-        let outputScale: CGFloat?
-        if let outputSize {
-            outputScale = min(
-                outputSize.width / max(compositionSize.width, 1),
-                outputSize.height / max(compositionSize.height, 1)
-            )
-        } else {
-            outputScale = nil
-        }
-        let renderScale = overrideScale ?? outputScale ?? previewScale
-        let rendererSize = outputSize ?? CGSize(
-            width: max(compositionSize.width * renderScale, 1),
-            height: max(compositionSize.height * renderScale, 1)
-        )
-        let bounds = CGRect(origin: .zero, size: rendererSize).integral
-        let activeRequestID = requestID ?? beginRequest(
-            projectID: project.id,
+        guard let rendered = await renderPreviewCIImage(
             composition: composition,
+            project: project,
+            repository: repository,
+            cache: cache,
             frame: frame,
-            width: Int(rendererSize.width),
-            height: Int(rendererSize.height),
+            depth: depth,
+            outputSize: outputSize,
+            renderScaleOverride: renderScaleOverride,
+            usePrecompositionCache: usePrecompositionCache,
+            requestID: requestID,
             soloLayerID: soloLayerID,
-            hiddenLayerID: hiddenLayerID
-        )
-        let ownsRequest = requestID == nil
-        defer { if ownsRequest { requestCoordinator.finish(activeRequestID) } }
-        guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
-
-        var composite = CIImage(color: .clear).cropped(to: bounds)
-        let effectLayerSession = EffectLayerRenderSession()
-        let allMatteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
-        let explicitlySoloedMatteIDs = Set(composition.layers.compactMap { layer -> UUID? in
-            guard allMatteLayerIDs.contains(layer.id),
-                  layer.isSolo == true || layer.id == soloLayerID else { return nil }
-            return layer.id
-        })
-        let matteLayerIDs = allMatteLayerIDs.subtracting(explicitlySoloedMatteIDs)
-        for layer in TimelineFrameScheduler.activeLayers(
-            in: composition,
-            at: frame,
-            excluding: matteLayerIDs,
-            soloLayerID: soloLayerID,
-            hiddenLayerID: hiddenLayerID
-        ) {
-            if layer.source == .adjustment {
-                do {
-                    let packageEffects = try await resolvedPackageEffectNodes(
-                        for: layer,
-                        inputImage: composite,
-                        atFrame: frame,
-                        composition: composition,
-                        project: project,
-                        repository: repository,
-                        cache: cache,
-                        depth: depth,
-                        requestID: activeRequestID,
-                        renderScale: renderScale,
-                        usePrecompositionCache: usePrecompositionCache,
-                        isRealTimePlayback: isRealTimePlayback,
-                        textureQuality: textureQuality,
-                        usePreviewProxies: usePreviewProxies,
-                        session: effectLayerSession,
-                        allowTemporalFrames: false
-                    )
-                    composite = try await effectRenderer.renderImageThrowing(
-                        image: composite,
-                        effects: evaluatedEffects(
-                            for: layer,
-                            composition: composition,
-                            atFrame: TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame)
-                        ),
-                        astraPackageEffects: packageEffects,
-                        atFrame: TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame),
-                        textureQuality: textureQuality,
-                        requestedOutputBounds: bounds
-                    ).cropped(to: bounds)
-                } catch {
-                    return nil
-                }
-                continue
-            }
-
-            let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame)
-            guard let rendered = await image(
-                for: layer,
-                localFrame: localFrame,
-                composition: composition,
-                project: project,
-                repository: repository,
-                cache: cache,
-                depth: depth,
-                requestID: activeRequestID,
-                renderScale: renderScale,
-                usePrecompositionCache: usePrecompositionCache,
-                isRealTimePlayback: isRealTimePlayback,
-                textureQuality: textureQuality,
-                usePreviewProxies: usePreviewProxies
-            ) else {
-                if Self.requiresVisualSource(for: layer, media: project.media) { return nil }
-                continue
-            }
-            guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
-
-            guard let sourceImage = coreImage(from: rendered) else { return nil }
-            let effected: CIImage
-            do {
-                effected = try await renderLayerWithEffects(
-                    layer,
-                    sourceImage: sourceImage,
-                    atFrame: frame,
-                    composition: composition,
-                    project: project,
-                    repository: repository,
-                    cache: cache,
-                    depth: depth,
-                    requestID: activeRequestID,
-                    renderScale: renderScale,
-                    usePrecompositionCache: usePrecompositionCache,
-                    isRealTimePlayback: isRealTimePlayback,
-                    textureQuality: textureQuality,
-                    usePreviewProxies: usePreviewProxies,
-                    session: effectLayerSession
-                )
-            } catch {
-                return nil
-            }
-            guard var layerImage = makeCompositionLayerImage(
-                effected,
-                for: layer,
-                composition: composition,
-                frame: frame,
-                renderScale: renderScale,
-                sourceSize: sourceSize(for: layer, project: project, repository: repository),
-                outputBounds: bounds
-            ) else { continue }
-
-            if let matteID = layer.matteSourceLayerID {
-                guard let matteLayer = composition.layers.first(where: { $0.id == matteID }),
-                      frame >= matteLayer.startFrame,
-                      frame < matteLayer.endFrame,
-                      let matteImage = await image(
-                        for: matteLayer,
-                        localFrame: TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: matteLayer.startFrame),
-                        composition: composition,
-                        project: project,
-                        repository: repository,
-                        cache: cache,
-                        depth: depth,
-                        requestID: activeRequestID,
-                        renderScale: renderScale,
-                        usePrecompositionCache: usePrecompositionCache,
-                        isRealTimePlayback: isRealTimePlayback,
-                        textureQuality: textureQuality,
-                        usePreviewProxies: usePreviewProxies
-                      ),
-                      let matteCGImage = matteImage.cgImage else { return nil }
-                guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
-                let matteLayerImage = makeCompositionLayerImage(
-                    CIImage(cgImage: matteCGImage),
-                    for: matteLayer,
-                    composition: composition,
-                    frame: frame,
-                    renderScale: renderScale,
-                    sourceSize: sourceSize(for: matteLayer, project: project, repository: repository),
-                    outputBounds: bounds
-                )
-                guard let matteLayerImage else { continue }
-                layerImage = applyMatte(layerImage, matte: matteLayerImage, mode: layer.matteMode ?? .alpha, bounds: bounds)
-            }
-
-            composite = blendLayer(
-                layerImage,
-                over: composite,
-                mode: layer.blendMode ?? .normal,
-                bounds: bounds
-            )
-        }
-
-        guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
-        if project.previewSettings.quality == "Auto", requestID == nil {
-            previewQualityController.record(
-                renderDuration: ProcessInfo.processInfo.systemUptime - renderStartedAt,
-                frameRate: composition.frameRate
-            )
-            let nextDimension = self.previewDimension(for: project.previewSettings.quality)
-            let nextScale = min(1, nextDimension / max(CGFloat(composition.width), CGFloat(composition.height)))
-            rememberPreviewScale(nextScale, for: composition, project: project, soloLayerID: soloLayerID, hiddenLayerID: hiddenLayerID)
-        }
-        guard let cgImage = context.createCGImage(composite.cropped(to: bounds), from: bounds) else { return nil }
-        return UIImage(cgImage: cgImage)
+            hiddenLayerID: hiddenLayerID,
+            isRealTimePlayback: isRealTimePlayback,
+            textureQuality: textureQuality,
+            usePreviewProxies: usePreviewProxies
+        ) else { return nil }
+        return previewCacheImage(from: rendered)
     }
 
     // Parallel CIImage output keeps the established UIImage renderer intact for still-cache and export consumers.
@@ -641,7 +452,13 @@ final class TimelineFrameCompositor {
 
         var composite = CIImage(color: .clear).cropped(to: bounds)
         let effectLayerSession = EffectLayerRenderSession()
-        let matteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
+        let allMatteLayerIDs = Set(composition.layers.compactMap(\.matteSourceLayerID))
+        let explicitlySoloedMatteIDs = Set(composition.layers.compactMap { layer -> UUID? in
+            guard allMatteLayerIDs.contains(layer.id),
+                  layer.isSolo == true || layer.id == soloLayerID else { return nil }
+            return layer.id
+        })
+        let matteLayerIDs = allMatteLayerIDs.subtracting(explicitlySoloedMatteIDs)
         for layer in TimelineFrameScheduler.activeLayers(
             in: composition,
             at: frame,
