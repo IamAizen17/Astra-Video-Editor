@@ -3908,12 +3908,14 @@ struct EditorWorkspaceView: View {
             isSelectionMode = false
         }
         selectedKeyframeIDs.formIntersection(validKeyframeIDs)
-        if let selectedKeyframeLayerID, !validLayerIDs.contains(selectedKeyframeLayerID) {
-            self.selectedKeyframeLayerID = nil
+        if let selectedKeyframeLayerID {
+            if !validLayerIDs.contains(selectedKeyframeLayerID) || selectedKeyframeIDs.isEmpty {
+                self.selectedKeyframeLayerID = nil
+                selectedKeyframeIDs.removeAll()
+                selectedKeyframeProperty = nil
+            }
+        } else {
             selectedKeyframeIDs.removeAll()
-            selectedKeyframeProperty = nil
-        } else if selectedKeyframeIDs.isEmpty {
-            selectedKeyframeLayerID = nil
             selectedKeyframeProperty = nil
         }
         if let selectedClipID, !validClipIDs.contains(selectedClipID) {
