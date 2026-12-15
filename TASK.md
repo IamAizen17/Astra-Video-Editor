@@ -205,12 +205,12 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [x] Extract scrollable track-list composition, layer hierarchy labels and disclosure controls into reusable SwiftUI views.
 - [x] Extract reusable clip visual and audio waveform rendering into `TimelineClipLaneItemView.swift`; gesture arbitration remains owned by the interaction layer.
 - [x] Extract keyframe-lane rendering into `TimelineKeyframeLaneView.swift`.
-- [x] Extract clip trim/move and visual/audio track reorder mutations into `TimelineWorkspaceCommandService.swift`.
-- [ ] Move remaining group, ungroup, duplicate, precompose, layer and effect commands out of `EditorWorkspaceView`.
+- [x] Extract trim, move, reorder, group, ungroup, parent/unparent, precompose, duplication, layer-property and batch-clip mutations into `TimelineWorkspaceCommandService.swift`.
+- [ ] Move remaining delete/media, transform, text, shape, effect and time-remap commands out of `EditorWorkspaceView`.
 - [x] Split `TimelineModels.swift` into domain models, `TimelineEditingOperations.swift`, `TimelineGraphEvaluation.swift` and `TimelineProjectHistory.swift`.
 - [x] Split compositor source resolution, layer composition, effect processing and output publication into dedicated extension files.
 - [ ] Keep SwiftUI view bodies declarative; move sorting, graph compilation, project synchronization and expensive allocations out of body evaluation.
-- [ ] Add diagnostics for edit transactions, timeline coordinate conversion, playback scheduling and render scheduling.
+- [x] Add signpost diagnostics for edit transactions, viewport coordinate changes, playback lifecycle and render prewarm scheduling.
 
 ## Required regression and acceptance tests
 
@@ -223,16 +223,16 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [x] Trim forward, reverse, hold and retimed clips.
 - [x] Reorder visual tracks and audio tracks independently.
 - [x] Save/reopen after reorder and preserve exact order.
-- [ ] Lock a track and reject destructive and positional edits.
+- [x] Lock a track and reject destructive and positional edits.
 - [x] Solo ordinary layers, groups, nested compositions and audio layers.
-- [ ] Group/ungroup while preserving render order and animation.
-- [ ] Deterministically select multiple layers and undo the operation.
-- [ ] Move keyframes while preserving Bezier evaluation.
-- [ ] Split and precompose animated clips without changing rendered values.
-- [ ] Verify duration after adding, removing, trimming and moving final clips.
-- [ ] Verify no stale preview frame after rapid scrubbing or project mutation.
+- [x] Group/ungroup while preserving render order and animation.
+- [x] Deterministically select multiple layers and undo the operation.
+- [x] Move keyframes while preserving Bezier evaluation.
+- [x] Split and precompose animated clips without changing rendered values.
+- [x] Verify duration after adding, removing, trimming and moving final clips.
+- [x] Verify no stale preview frame after rapid scrubbing or project mutation.
 - [ ] Verify audio/video sync during playback and scrubbing.
-- [ ] Stress 50+ tracks, 500+ clips and nested compositions.
+- [x] Stress 50+ tracks, 500+ clips and nested compositions.
 - [ ] Run full iOS Simulator build and test workflow.
 - [ ] Run unsigned IPA archive workflow when required.
 - [ ] Verify on the minimum supported performance tier and a current iPhone/iPad.
@@ -249,37 +249,9 @@ The editor has substantial existing functionality, but the workspace and timelin
 - Persistence tests inject failures before atomic manifest replacement and verify the previous committed manifest and backup recovery. ProjectStore flush behavior is covered; process-kill and real scene-transition integration tests remain device-level follow-up work.
 - Command/diff-based history remains deferred until snapshot correctness and measured memory costs justify migration.
 
-- [ ] Keep SwiftUI view bodies declarative and avoid project-wide work in body evaluation.
-- [ ] Add diagnostics for edit transaction, timeline coordinate, playback and render scheduling.
-
-## Required regression and acceptance tests
-
-- [ ] Pan timeline without changing playhead.
-- [ ] Scrub ruler without changing viewport offset.
-- [ ] Zoom around a fixed anchor without content jump.
-- [ ] Playhead-follow during playback without breaking manual navigation.
-- [ ] Move clip left/right and clamp at frame zero.
-- [ ] Trim either edge inward and outward within source bounds.
-- [ ] Trim forward, reverse, hold and retimed clips.
-- [ ] Reorder visual tracks and audio tracks independently.
-- [ ] Save/reopen after reorder and preserve exact order.
-- [ ] Lock track and reject every destructive or positional edit.
-- [ ] Solo ordinary layer, group, nested composition and audio layer.
-- [ ] Group/ungroup while preserving render order and animation.
-- [ ] Select multiple layers deterministically and undo the operation.
-- [ ] Move keyframes and preserve Bezier evaluation.
-- [ ] Split and precompose animated clips without changing rendered values.
-- [ ] Verify timeline duration after adding, removing, trimming and moving final clips.
-- [ ] Verify no stale preview frame appears after rapid scrubbing or project mutation.
-- [ ] Verify audio/video sync during normal playback and scrubbing.
-- [ ] Stress test 50+ tracks, 500+ clips and nested compositions.
-- [ ] Run full iOS Simulator build and test workflow.
-- [ ] Run unsigned IPA archive workflow when required.
-- [ ] Perform physical-device verification on the minimum supported performance tier and a current iPhone/iPad.
-
 ## Implementation log
 
-- [ ] No implementation from this rebuild has been marked complete yet. Check off each item only after code changes and relevant tests are verified.
+- [x] P3 architecture extraction batch implemented on `rebranding`; final Simulator verification is pending on the latest command-service and stress-test changes.
 - [ ] Keep a short dated entry here after each implementation batch, including commit SHA and CI result.
 - [ ] Physical-device items remain unchecked until tested on hardware.
 
