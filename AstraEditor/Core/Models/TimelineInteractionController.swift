@@ -1,5 +1,24 @@
 import Foundation
 
+enum TimelineLayerSelection {
+    static func rangeSelection(
+        layerIDs: [UUID],
+        anchorIndex: Int,
+        targetIndex: Int,
+        adding existing: Set<UUID> = []
+    ) -> Set<UUID> {
+        guard !layerIDs.isEmpty else { return existing }
+        let anchor = min(max(anchorIndex, 0), layerIDs.count - 1)
+        let target = min(max(targetIndex, 0), layerIDs.count - 1)
+        return existing.union(layerIDs[min(anchor, target)...max(anchor, target)])
+    }
+
+    static func primarySelection(layerIDs: [UUID], selectedIDs: Set<UUID>, preferredID: UUID? = nil) -> UUID? {
+        if let preferredID, selectedIDs.contains(preferredID), layerIDs.contains(preferredID) { return preferredID }
+        return layerIDs.first(where: { selectedIDs.contains($0) })
+    }
+}
+
 enum TimelineGestureOwner: String, CaseIterable, Equatable {
     case viewportPan
     case pinchZoom
