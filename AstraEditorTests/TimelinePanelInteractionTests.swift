@@ -68,4 +68,53 @@ final class TimelinePanelInteractionTests: XCTestCase {
             [first, second, third, existing]
         )
     }
+    func testLayerHierarchyKeepsVisualAndAudioTracksInSeparateStableGroups() {
+        let visualBack = MediaAsset(originalName: "Visual back", relativePath: "v0", kind: .video)
+        let visualFront = MediaAsset(originalName: "Visual front", relativePath: "v1", kind: .image)
+        let audioBack = MediaAsset(originalName: "Audio back", relativePath: "a0", kind: .audio)
+        let audioFront = MediaAsset(originalName: "Audio front", relativePath: "a1", kind: .audio)
+        let clips = [
+            TimelineClip(mediaID: visualBack.id, trackIndex: 0, startFrame: 0, durationFrames: 30),
+            TimelineClip(mediaID: visualFront.id, trackIndex: 2, startFrame: 0, durationFrames: 30),
+            TimelineClip(mediaID: audioBack.id, trackIndex: 0, startFrame: 0, durationFrames: 30),
+            TimelineClip(mediaID: audioFront.id, trackIndex: 1, startFrame: 0, durationFrames: 30)
+        ]
+        let ordered = TimelineLayerHierarchy.orderedMedia(
+            media: [visualBack, visualFront, audioBack, audioFront],
+            clips: clips,
+            parentIDs: [:],
+            collapsedLayerIDs: []
+        )
+        XCTAssertEqual(ordered.map(\\.id), [visualFront.id, visualBack.id, audioFront.id, audioBack.id])
+    }
+
+    func testLayerHierarchyExpansionAndCollapseAreDeterministic() {
+        let parent = MediaAsset(originalName: "Parent", relativePath: "p", kind: .group)
+        let child = MediaAsset(originalName: "Child", relativePath: "c", kind: .video)
+        let sibling = MediaAsset(originalName: "Sibling", relativePath: "s", kind: .video)
+        let clips = [
+            TimelineClip(mediaID: parent.id, trackIndex: 2, startFrame: 0, durationFrames: 30),
+            TimelineClip(mediaID: child.id, trackIndex: 1, startFrame: 0, durationFrames: 30),
+            TimelineClip(mediaID: sibling.id, trackIndex: 0, startFrame: 0, durationFrames: 30)
+        ]
+        let parents = [child.id: parent.id]
+        let expanded = TimelineLayerHierarchy.orderedMedia(
+            media: [parent, child, sibling],
+            clips: clips,
+            parentIDs: parents,
+            collapsedLayerIDs: []
+        )
+        let collapsed = TimelineLayerHierarchy.orderedMedia(
+            media: [parent, child, sibling],
+            clips: clips,
+            parentIDs: parents,
+            collapsedLayerIDs: [parent.id]
+        )
+        XCTAssertEqual(expanded.map(\\.id), [parent.id, child.id, sibling.id])
+        XCTAssertEqual(collapsed.map(\\.id), [parent.id, sibling.id])
+        XCTAssertEqual(TimelineLayerHierarchy.depth(of: child.id, parentIDs: parents), 1)
+        XCTAssertTrue(TimelineLayerHierarchy.hasChildren(parent.id, parentIDs: parents))
+        XCTAssertFalse(TimelineLayerHierarchy.hasChildren(child.id, parentIDs: parents))
+    }
+
 }
