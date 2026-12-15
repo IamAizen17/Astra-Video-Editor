@@ -1080,6 +1080,7 @@ struct TimelinePanel: View {
                                 guard gestureArbiter.owner == .clipMove,
                                       draggingClipID == clip.id,
                                       let origin = clipDragStartFrame else {
+                                    if draggingClipID == clip.id { onCommitEditTransaction() }
                                     draggingClipID = nil
                                     clipDragTranslation = 0
                                     activeSnapFrame = nil
@@ -1291,6 +1292,9 @@ struct TimelinePanel: View {
                     .updating($isTrimGestureActive) { _, state, _ in state = true }
                     .onChanged { value in
                         guard !lockedAssetIDs.contains(clip.mediaID) else {
+                            if draggingTrimClipID == clip.id && draggingTrimEdge == edge {
+                                onCommitEditTransaction()
+                            }
                             if gestureArbiter.cancel(.trim),
                                let original = editViewportTransaction.cancel() {
                                 viewport = original
@@ -1336,8 +1340,14 @@ struct TimelinePanel: View {
                     .onEnded { value in
                         guard gestureArbiter.owner == .trim,
                               draggingTrimClipID == clip.id,
-                              draggingTrimEdge == edge else { return }
+                              draggingTrimEdge == edge else {
+                            if draggingTrimClipID == clip.id && draggingTrimEdge == edge {
+                                onCommitEditTransaction()
+                            }
+                            return
+                        }
                         guard !lockedAssetIDs.contains(clip.mediaID) else {
+                            onCommitEditTransaction()
                             _ = gestureArbiter.cancel(.trim)
                             if let original = editViewportTransaction.cancel() { viewport = original }
                             draggingTrimClipID = nil
@@ -1507,6 +1517,7 @@ struct TimelinePanel: View {
         guard gestureArbiter.owner == .keyframeMove,
               draggingKeyframeID == keyframe.id,
               keyframeDragLayerID == layerID else {
+            if draggingKeyframeID == keyframe.id { onCommitEditTransaction() }
             resetKeyframeDrag(cancel: false)
             return
         }
@@ -1530,7 +1541,10 @@ struct TimelinePanel: View {
     }
 
     private func resetKeyframeDrag(cancel: Bool) {
-        if cancel { _ = gestureArbiter.cancel(.keyframeMove) }
+        if cancel {
+            _ = gestureArbiter.cancel(.keyframeMove)
+            if draggingKeyframeID != nil { onCommitEditTransaction() }
+        }
         draggingKeyframeID = nil
         keyframeDragLayerID = nil
         keyframeDragBaseline.removeAll()
