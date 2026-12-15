@@ -62,12 +62,16 @@ enum TimelineAudioEffectRenderer {
         encoder.outputFormatting = [.sortedKeys]
         let effectData = try encoder.encode(segment.effects)
         let keyframeData = try encoder.encode(segment.volumeKeyframes)
+        let timeRemapData = try encoder.encode(segment.timeRemapKeyframes)
         let renderIdentity = [
             sourceIdentity,
             segment.id.uuidString,
             String(segment.sourceStartFrame),
             String(segment.sourceStartPhase),
             String(segment.sourceDurationFrames),
+            String(segment.sourceFrameRate),
+            String(segment.isReversed),
+            String(data: timeRemapData, encoding: .utf8) ?? "",
             String(segment.destinationStartFrame),
             String(segment.durationFrames),
             String(segment.playbackRate),
@@ -76,7 +80,7 @@ enum TimelineAudioEffectRenderer {
             String(segment.fadeInFrames),
             String(segment.fadeOutFrames),
             String(frameRate),
-            "audio-effect-renderer-v3",
+            "audio-effect-renderer-v4",
             String(data: effectData, encoding: .utf8) ?? "",
             String(data: keyframeData, encoding: .utf8) ?? ""
         ].joined(separator: "|")
@@ -87,11 +91,58 @@ enum TimelineAudioEffectRenderer {
         }
 
         do {
+            let renderInputURL: URL
+            let renderSegment: TimelineAudioSegment
+            if segment.isReversed || !segment.timeRemapKeyframes.isEmpty {
+                let mappedURL = directory.appendingPathComponent("mapped-\(hash(renderIdentity)).caf")
+                if !fileManager.fileExists(atPath: mappedURL.path)
+                    || ((try? fileManager.attributesOfItem(atPath: mappedURL.path)[.size] as? NSNumber)?.intValue ?? 0) <= 0 {
+                    let mapTask = Task.detached(priority: .utility) {
+                        try Self.renderMappedSource(
+                            extractedURL: extractedURL,
+                            outputURL: mappedURL,
+                            segment: segment,
+                            rootFrameRate: TimelineTimebase.normalizedFrameRate(frameRate)
+                        )
+                    }
+                    try await withTaskCancellationHandler {
+                        try await mapTask.value
+                    } onCancel: {
+                        mapTask.cancel()
+                    }
+                }
+                renderInputURL = mappedURL
+                let outputFrames = max(Int((Double(segment.durationFrames) / Double(TimelineTimebase.normalizedFrameRate(frameRate)) * 48_000).rounded()), 1)
+                renderSegment = TimelineAudioSegment(
+                    id: segment.id,
+                    layerID: segment.layerID,
+                    mediaID: segment.mediaID,
+                    trackIndex: segment.trackIndex,
+                    sourceStartFrame: 0,
+                    sourceStartPhase: 0,
+                    destinationStartFrame: segment.destinationStartFrame,
+                    durationFrames: segment.durationFrames,
+                    sourceDurationFrames: outputFrames,
+                    sourceFrameRate: 48_000,
+                    isReversed: false,
+                    timeRemapKeyframes: [],
+                    playbackRate: 1,
+                    volume: segment.volume,
+                    isMuted: segment.isMuted,
+                    fadeInFrames: segment.fadeInFrames,
+                    fadeOutFrames: segment.fadeOutFrames,
+                    volumeKeyframes: segment.volumeKeyframes,
+                    effects: segment.effects
+                )
+            } else {
+                renderInputURL = extractedURL
+                renderSegment = segment
+            }
             let renderTask = Task.detached(priority: .utility) {
                 try Self.render(
-                    extractedURL: extractedURL,
+                    extractedURL: renderInputURL,
                     outputURL: outputURL,
-                    segment: segment,
+                    segment: renderSegment,
                     frameRate: TimelineTimebase.normalizedFrameRate(frameRate)
                 )
             }
@@ -125,6 +176,139 @@ enum TimelineAudioEffectRenderer {
         return Int(outputCount)
     }
 
+    static func renderMappedSource(
+        extractedURL: URL,
+        outputURL: URL,
+        segment: TimelineAudioSegment,
+        rootFrameRate: Int
+    ) throws {
+        let sourceFile = try AVAudioFile(
+            forReading: extractedURL,
+            commonFormat: .pcmFormatFloat32,
+            interleaved: false
+        )
+        let inputFormat = sourceFile.processingFormat
+        guard sourceFile.length > 0,
+              inputFormat.sampleRate.isFinite,
+              inputFormat.sampleRate > 0 else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+        let outputFormat = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 48_000,
+            channels: 2,
+            interleaved: false
+        )!
+        let fps = Double(TimelineTimebase.normalizedFrameRate(rootFrameRate))
+        let sourceFPS = Double(TimelineTimebase.normalizedFrameRate(segment.sourceFrameRate))
+        let outputCountValue = Double(max(segment.durationFrames, 1)) / fps * outputFormat.sampleRate
+        guard outputCountValue.isFinite, outputCountValue >= 1,
+              outputCountValue <= 12_000_000 else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+        let outputCount = Int(outputCountValue.rounded())
+        let remapEvaluator = segment.timeRemapKeyframes.isEmpty ? nil : TimelineGraphEngine.makeEvaluator(
+            keyframes: segment.timeRemapKeyframes,
+            property: "timeRemap",
+            fallback: [Double(segment.sourceStartFrame)]
+        )
+
+        func sourceSamplePosition(_ outputSample: Int) -> Double? {
+            let sourceFrame: Double
+            if let remapEvaluator {
+                let rootFrame = Double(segment.destinationStartFrame)
+                    + Double(outputSample) * fps / outputFormat.sampleRate
+                guard let value = remapEvaluator.value(at: rootFrame).first, value.isFinite else { return nil }
+                sourceFrame = value
+            } else {
+                let elapsedSeconds = Double(outputSample) / outputFormat.sampleRate
+                let direction = segment.isReversed ? -1.0 : 1.0
+                sourceFrame = Double(segment.sourceStartFrame) + segment.sourceStartPhase
+                    + direction * elapsedSeconds * segment.playbackRate * sourceFPS
+            }
+            let position = sourceFrame / sourceFPS * inputFormat.sampleRate
+            guard position.isFinite, position >= 0, position < Double(sourceFile.length) else { return nil }
+            return position
+        }
+
+        var minimumSourceSample = Double.greatestFiniteMagnitude
+        var maximumSourceSample = 0.0
+        for sample in 0..<outputCount {
+            if sample.isMultiple(of: 16_384) { try Task.checkCancellation() }
+            guard let position = sourceSamplePosition(sample) else { continue }
+            minimumSourceSample = min(minimumSourceSample, position)
+            maximumSourceSample = max(maximumSourceSample, position)
+        }
+        guard minimumSourceSample.isFinite, maximumSourceSample >= minimumSourceSample else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+        let lowerFrame = max(Int64(floor(minimumSourceSample)), 0)
+        let upperFrame = min(Int64(ceil(maximumSourceSample)) + 2, sourceFile.length)
+        let sourceCount = upperFrame - lowerFrame
+        guard sourceCount > 0, sourceCount <= 12_000_000 else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+        guard let sourceBuffer = AVAudioPCMBuffer(
+            pcmFormat: inputFormat,
+            frameCapacity: AVAudioFrameCount(sourceCount)
+        ) else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+        sourceFile.framePosition = AVAudioFramePosition(lowerFrame)
+        try sourceFile.read(into: sourceBuffer, frameCount: AVAudioFrameCount(sourceCount))
+        guard let sourceChannels = sourceBuffer.floatChannelData else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+
+        try? FileManager.default.removeItem(at: outputURL)
+        let outputFile = try AVAudioFile(
+            forWriting: outputURL,
+            settings: outputFormat.settings,
+            commonFormat: .pcmFormatFloat32,
+            interleaved: false
+        )
+        let inputChannels = Int(inputFormat.channelCount)
+        var written = 0
+        while written < outputCount {
+            try Task.checkCancellation()
+            let count = min(2_048, outputCount - written)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: AVAudioFrameCount(count)),
+                  let outputChannels = buffer.floatChannelData else {
+                throw TimelineAudioEffectRenderError.renderProducedNoAudio
+            }
+            buffer.frameLength = AVAudioFrameCount(count)
+            for frame in 0..<count {
+                guard let position = sourceSamplePosition(written + frame) else {
+                    outputChannels[0][frame] = 0
+                    outputChannels[1][frame] = 0
+                    continue
+                }
+                let relative = position - Double(lowerFrame)
+                let first = Int(floor(relative))
+                let second = min(first + 1, Int(sourceBuffer.frameLength) - 1)
+                guard first >= 0, first < Int(sourceBuffer.frameLength) else {
+                    outputChannels[0][frame] = 0
+                    outputChannels[1][frame] = 0
+                    continue
+                }
+                let fraction = Float(relative - Double(first))
+                let leftFirst = sourceChannels[0][first]
+                let leftSecond = sourceChannels[0][second]
+                let rightChannel = min(inputChannels - 1, 1)
+                let rightFirst = sourceChannels[rightChannel][first]
+                let rightSecond = sourceChannels[rightChannel][second]
+                outputChannels[0][frame] = leftFirst + (leftSecond - leftFirst) * fraction
+                outputChannels[1][frame] = rightFirst + (rightSecond - rightFirst) * fraction
+            }
+            try outputFile.write(from: buffer)
+            written += count
+        }
+        guard outputFile.length == Int64(outputCount) else {
+            try? FileManager.default.removeItem(at: outputURL)
+            throw TimelineAudioEffectRenderError.renderFailed
+        }
+    }
+
     private static func render(
         extractedURL: URL,
         outputURL: URL,
@@ -140,8 +324,8 @@ enum TimelineAudioEffectRenderer {
 
         let startSeconds = (
             Double(max(segment.sourceStartFrame, 0)) + segment.sourceStartPhase
-        ) / Double(frameRate)
-        let durationSeconds = Double(max(segment.sourceDurationFrames, 0)) / Double(frameRate)
+        ) / Double(max(segment.sourceFrameRate, 1))
+        let durationSeconds = Double(max(segment.sourceDurationFrames, 0)) / Double(max(segment.sourceFrameRate, 1))
         let startFrame = AVAudioFramePosition((startSeconds * sampleRate).rounded(.down))
         guard startFrame >= 0, startFrame < sourceFile.length else {
             throw TimelineAudioEffectRenderError.sourceRangeUnavailable
