@@ -359,12 +359,17 @@ enum TimelineAudioEffectRenderer {
                     outputChannels[1][frame] = 0
                     continue
                 }
-                if remappedSourceFrames != nil,
-                   let nextPosition = sourceSamplePosition(min(written + frame + 1, outputCount - 1)),
-                   abs(nextPosition - position) < 1e-9 {
-                    outputChannels[0][frame] = 0
-                    outputChannels[1][frame] = 0
-                    continue
+                if remappedSourceFrames != nil {
+                    let sampleIndex = written + frame
+                    let adjacentSampleIndex = sampleIndex + 1 < outputCount
+                        ? sampleIndex + 1
+                        : max(sampleIndex - 1, 0)
+                    if let adjacentPosition = sourceSamplePosition(adjacentSampleIndex),
+                       abs(adjacentPosition - position) < 1e-9 {
+                        outputChannels[0][frame] = 0
+                        outputChannels[1][frame] = 0
+                        continue
+                    }
                 }
                 let relative = position - Double(lowerFrame)
                 let first = Int(floor(relative))
