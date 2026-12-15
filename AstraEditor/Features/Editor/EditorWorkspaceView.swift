@@ -3317,52 +3317,15 @@ struct EditorWorkspaceView: View {
 
     private func trimTimelineClip(_ id: UUID, edge: TimelineTrimEdge, to frame: Int) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
-                  $0.id == id || $0.sourceMediaID == id || $0.clips.contains(where: { $0.id == id })
-              }),
-              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]) else { return }
-
-        var layer = project.compositions[compositionIndex].layers[layerIndex]
-        let originalStartFrame = layer.startFrame
-        if (layer.id == id || layer.sourceMediaID == id), layer.clips.isEmpty {
-            let originalEnd = layer.endFrame
-            switch edge {
-            case .leading:
-                let newStartFrame = min(max(frame, 0), max(originalEnd - 1, 0))
-                layer.rebaseKeyframes(from: originalStartFrame, to: newStartFrame)
-                layer.startFrame = newStartFrame
-                layer.durationFrames = max(originalEnd - layer.startFrame, 1)
-            case .trailing:
-                layer.durationFrames = max(frame - layer.startFrame, 1)
-            }
-            if layer.precompositionID != nil {
-                layer.followsPrecompositionDuration = false
-            }
-        } else if let clipIndex = layer.clips.firstIndex(where: { $0.id == id }) {
-            let layerClips = layer.clips
-            let clip = layerClips[clipIndex]
-            let trimmed: TimelineClip?
-            switch edge {
-            case .leading:
-                trimmed = TimelineEngine.trimStart(clip, to: frame, adjacentClips: layerClips)
-            case .trailing:
-                trimmed = TimelineEngine.trimEnd(clip, to: frame, adjacentClips: layerClips)
-            }
-            guard let trimmed else { return }
-            layer.clips[clipIndex] = trimmed
-            if compositionID == project.rootCompositionID,
-               let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
-                project.clips[projectClipIndex] = trimmed
-            }
-            let first = layer.clips.map(\.startFrame).min() ?? 0
-            let last = layer.clips.map(\.endFrame).max() ?? first + 1
-            layer.rebaseKeyframes(from: originalStartFrame, to: first)
-            layer.startFrame = first
-            layer.durationFrames = max(last - first, 1)
-        }
-
-        project.compositions[compositionIndex].layers[layerIndex] = layer
+        var updatedProject = project
+        guard TimelineWorkspaceCommandService.trimClip(
+            project: &updatedProject,
+            compositionID: compositionID,
+            id: id,
+            edge: edge,
+            to: frame
+        ) else { return }
+        project = updatedProject
         persistTimelineEdit(in: compositionID)
         refreshAudioMix()
         refreshCompositionPreview(idle: false)
@@ -3370,50 +3333,14 @@ struct EditorWorkspaceView: View {
 
     private func moveTimelineClip(_ id: UUID, to startFrame: Int, commit: Bool) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
-                  $0.id == id || $0.sourceMediaID == id || $0.clips.contains(where: { $0.id == id })
-              }),
-              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]) else { return }
-
-        let isLayerTarget = project.compositions[compositionIndex].layers[layerIndex].id == id ||
-            project.compositions[compositionIndex].layers[layerIndex].sourceMediaID == id
-        if isLayerTarget {
-            if project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
-                project.compositions[compositionIndex].layers[layerIndex].startFrame = max(startFrame, 0)
-            } else {
-                let currentStart = project.compositions[compositionIndex].layers[layerIndex].clips.map(\.startFrame).min() ?? 0
-                let delta = max(startFrame, 0) - currentStart
-                project.compositions[compositionIndex].layers[layerIndex].clips = project.compositions[compositionIndex].layers[layerIndex].clips.map { clip in
-                    TimelineEngine.move(clip, by: delta)
-                }
-                if compositionID == project.rootCompositionID {
-                    let updatedByID = Dictionary(uniqueKeysWithValues: project.compositions[compositionIndex].layers[layerIndex].clips.map { ($0.id, $0) })
-                    project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
-                }
-            }
-        } else if let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: { $0.id == id }) {
-            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
-            let clip = layerClips[clipIndex]
-            guard let moved = TimelineEngine.move(
-                clip,
-                to: startFrame,
-                adjacentClips: layerClips
-            ) else { return }
-            project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = moved
-            if compositionID == project.rootCompositionID,
-               let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
-                project.clips[projectClipIndex] = moved
-            }
-        }
-
-        let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
-        if !layerClips.isEmpty {
-            let first = layerClips.map(\.startFrame).min() ?? 0
-            let last = layerClips.map(\.endFrame).max() ?? first + 1
-            project.compositions[compositionIndex].layers[layerIndex].startFrame = first
-            project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
-        }
+        var updatedProject = project
+        guard TimelineWorkspaceCommandService.moveClip(
+            project: &updatedProject,
+            compositionID: compositionID,
+            id: id,
+            to: startFrame
+        ) else { return }
+        project = updatedProject
         if commit {
             persistTimelineEdit(in: compositionID)
             refreshCompositionPreview(idle: false)
@@ -3421,44 +3348,15 @@ struct EditorWorkspaceView: View {
     }
 
     private func reorderTimelineLayer(_ sourceID: UUID, before targetID: UUID) {
-        guard sourceID != targetID else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
-
-        let composition = project.compositions[compositionIndex]
-        let isAudioLayer: (TimelineLayer) -> Bool = { layer in
-            guard let mediaID = layer.sourceMediaID,
-                  let asset = project.media.first(where: { $0.id == mediaID }) else { return false }
-            return asset.kind == .audio
-        }
-        guard let sourceLayer = composition.layers.first(where: { $0.id == sourceID || $0.sourceMediaID == sourceID }),
-              let targetLayer = composition.layers.first(where: { $0.id == targetID || $0.sourceMediaID == targetID }),
-              TimelineFrameScheduler.canEditLayer(sourceLayer.id, in: composition),
-              TimelineFrameScheduler.canEditLayer(targetLayer.id, in: composition),
-              sourceLayer.parentLayerID == targetLayer.parentLayerID,
-              isAudioLayer(sourceLayer) == isAudioLayer(targetLayer) else { return }
-        let resolvedSourceID = sourceLayer.id
-        let resolvedTargetID = targetLayer.id
-
-        let displaySortedLayers = composition.layers.enumerated().sorted {
-            if $0.element.trackIndex != $1.element.trackIndex {
-                return $0.element.trackIndex > $1.element.trackIndex
-            }
-            return $0.offset < $1.offset
-        }.map(\.element)
-        let displayOrder = displaySortedLayers.map(\.id)
-        guard let destinationIndex = TimelineEngine.insertionIndex(
-            before: resolvedTargetID,
-            movingLayerID: resolvedSourceID,
-            in: displayOrder
+        var updatedProject = project
+        guard TimelineWorkspaceCommandService.reorderLayer(
+            project: &updatedProject,
+            compositionID: compositionID,
+            sourceID: sourceID,
+            before: targetID
         ) else { return }
-        let reordered = TimelineEngine.reorderLayers(
-            composition.layers,
-            displayOrder: displayOrder,
-            movingLayerID: resolvedSourceID,
-            toIndex: destinationIndex
-        )
-        project.compositions[compositionIndex].layers = reordered
+        project = updatedProject
         persistTimelineEdit(in: compositionID)
         refreshCompositionPreview(idle: false)
     }
