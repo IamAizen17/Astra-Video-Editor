@@ -271,5 +271,50 @@ final class TimelineAudioAutomationTests: XCTestCase {
         XCTAssertTrue(TimelineAudioScheduler.segments(in: composition, project: project).isEmpty)
     }
 
+    func testAudioSoloMuteAndVisibilityMatchVisualTrackSemantics() throws {
+        var project = EditorProject.make(name: "Audio track state semantics")
+        let soloMedia = MediaAsset(originalName: "Solo", relativePath: "Media/solo.m4a", kind: .audio)
+        let ordinaryMedia = MediaAsset(originalName: "Ordinary", relativePath: "Media/ordinary.m4a", kind: .audio)
+        let hiddenMedia = MediaAsset(originalName: "Hidden", relativePath: "Media/hidden.m4a", kind: .audio)
+
+        func makeLayer(_ media: MediaAsset, track: Int, solo: Bool = false, visible: Bool = true, muted: Bool = false) -> TimelineLayer {
+            let clip = TimelineClip(
+                mediaID: media.id,
+                trackIndex: track,
+                startFrame: 0,
+                sourceStartFrame: 0,
+                durationFrames: 30,
+                sourceDurationFrames: 60
+            )
+            return TimelineLayer(
+                name: media.originalName,
+                trackIndex: track,
+                source: .media,
+                sourceMediaID: media.id,
+                clips: [clip],
+                startFrame: 0,
+                durationFrames: 30,
+                isVisible: visible,
+                isSolo: solo,
+                audioSettings: TimelineAudioSettings(isMuted: muted)
+            )
+        }
+
+        let soloLayer = makeLayer(soloMedia, track: 0, solo: true, muted: true)
+        let ordinaryLayer = makeLayer(ordinaryMedia, track: 1)
+        let hiddenLayer = makeLayer(hiddenMedia, track: 2, visible: false)
+        project.media = [soloMedia, ordinaryMedia, hiddenMedia]
+        project.compositions[0].durationFrames = 30
+        project.compositions[0].layers = [soloLayer, ordinaryLayer, hiddenLayer]
+        let composition = try XCTUnwrap(project.compositions.first)
+
+        let segments = TimelineAudioScheduler.segments(in: composition, project: project)
+        XCTAssertEqual(segments.map(\.layerID), [soloLayer.id])
+        XCTAssertTrue(try XCTUnwrap(segments.first).isMuted)
+
+        let visibleSoloLayers = TimelineFrameScheduler.activeLayers(in: composition, at: 0)
+        XCTAssertEqual(visibleSoloLayers.map(\.id), [soloLayer.id])
+    }
+
 }
 
