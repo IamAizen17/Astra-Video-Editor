@@ -466,7 +466,17 @@ final class TimelineFrameCompositor {
             soloLayerID: soloLayerID,
             hiddenLayerID: hiddenLayerID
         ) {
+            let layerSignpostID = OSSignpostID(log: Self.performanceLog)
+            os_signpost(.begin, log: Self.performanceLog, name: "CompositionLayer", signpostID: layerSignpostID,
+                        "layer=%{public}@ source=%{public}@ track=%d",
+                        layer.id.uuidString as NSString, String(describing: layer.source) as NSString, layer.trackIndex)
+            defer {
+                os_signpost(.end, log: Self.performanceLog, name: "CompositionLayer", signpostID: layerSignpostID)
+            }
             if layer.source == .adjustment {
+                let effectSignpostID = OSSignpostID(log: Self.performanceLog)
+                os_signpost(.begin, log: Self.performanceLog, name: "AdjustmentLayerEffects", signpostID: effectSignpostID,
+                            "layer=%{public}@", layer.id.uuidString as NSString)
                 do {
                     let packageEffects = try await resolvedPackageEffectNodes(
                         for: layer,
@@ -498,14 +508,19 @@ final class TimelineFrameCompositor {
                         textureQuality: textureQuality,
                         requestedOutputBounds: bounds
                     ).cropped(to: bounds)
+                    os_signpost(.end, log: Self.performanceLog, name: "AdjustmentLayerEffects", signpostID: effectSignpostID)
                 } catch {
+                    os_signpost(.end, log: Self.performanceLog, name: "AdjustmentLayerEffects", signpostID: effectSignpostID)
                     return nil
                 }
                 continue
             }
 
             let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame)
-            guard let rendered = await image(
+            let sourceSignpostID = OSSignpostID(log: Self.performanceLog)
+            os_signpost(.begin, log: Self.performanceLog, name: "CompositionSource", signpostID: sourceSignpostID,
+                        "layer=%{public}@ source=%{public}@", layer.id.uuidString as NSString, String(describing: layer.source) as NSString)
+            let rendered = await image(
                 for: layer,
                 localFrame: localFrame,
                 composition: composition,
@@ -519,13 +534,19 @@ final class TimelineFrameCompositor {
                 isRealTimePlayback: isRealTimePlayback,
                 textureQuality: textureQuality,
                 usePreviewProxies: usePreviewProxies
-            ) else {
+            )
+            os_signpost(.end, log: Self.performanceLog, name: "CompositionSource", signpostID: sourceSignpostID)
+            guard let rendered else {
                 if Self.requiresVisualSource(for: layer, media: project.media) { return nil }
                 continue
             }
             guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
 
             guard let sourceImage = coreImage(from: rendered) else { return nil }
+            let effectSignpostID = OSSignpostID(log: Self.performanceLog)
+            os_signpost(.begin, log: Self.performanceLog, name: "CompositionLayerEffects", signpostID: effectSignpostID,
+                        "layer=%{public}@ builtIn=%d package=%d",
+                        layer.id.uuidString as NSString, layer.effects?.count ?? 0, layer.packageEffects?.count ?? 0)
             let effected: CIImage
             do {
                 effected = try await renderLayerWithEffects(
@@ -545,9 +566,14 @@ final class TimelineFrameCompositor {
                     usePreviewProxies: usePreviewProxies,
                     session: effectLayerSession
                 )
+                os_signpost(.end, log: Self.performanceLog, name: "CompositionLayerEffects", signpostID: effectSignpostID)
             } catch {
+                os_signpost(.end, log: Self.performanceLog, name: "CompositionLayerEffects", signpostID: effectSignpostID)
                 return nil
             }
+            let compositeSignpostID = OSSignpostID(log: Self.performanceLog)
+            os_signpost(.begin, log: Self.performanceLog, name: "CompositionLayerTransformBlend", signpostID: compositeSignpostID,
+                        "layer=%{public}@ blend=%{public}@", layer.id.uuidString as NSString, String(describing: layer.blendMode ?? .normal) as NSString)
             guard var layerImage = makeCompositionLayerImage(
                 effected,
                 for: layer,
@@ -598,6 +624,7 @@ final class TimelineFrameCompositor {
                 mode: layer.blendMode ?? .normal,
                 bounds: bounds
             )
+            os_signpost(.end, log: Self.performanceLog, name: "CompositionLayerTransformBlend", signpostID: compositeSignpostID)
         }
 
         guard requestCoordinator.isCurrent(activeRequestID), !Task.isCancelled else { return nil }
