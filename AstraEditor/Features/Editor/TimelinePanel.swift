@@ -153,6 +153,8 @@ struct TimelinePanel: View {
     var onTrimClip: (UUID, TimelineTrimEdge, Int) -> Void
     var onReorderLayer: (UUID, UUID) -> Void
     var onEditLayerKeyframes: (UUID, [TimelineKeyframe]) -> Void = { _, _ in }
+    var onBeginEditTransaction: () -> Void = {}
+    var onCommitEditTransaction: () -> Void = {}
 
     @State private var panLastTranslation: CGFloat = 0
     @State private var rulerStartTime: Double?
@@ -1056,6 +1058,7 @@ struct TimelinePanel: View {
                                 if draggingClipID != clip.id {
                                     guard gestureArbiter.begin(.clipMove) else { return }
                                     _ = editViewportTransaction.begin(with: viewport)
+                                    onBeginEditTransaction()
                                     lastFrameBoundaryHaptic = nil
                                     draggingClipID = clip.id
                                     clipDragStartFrame = clip.startFrame
@@ -1085,6 +1088,7 @@ struct TimelinePanel: View {
                                 let delta = layout.frameDelta(forTranslation: value.translation.width, frameRate: fps)
                                 let target = snappedFrame(TimelineEngine.destinationFrame(startFrame: origin, offset: delta), excluding: clip.id, frameRate: fps)
                                 onMoveClip(clip.id, target, true)
+                                onCommitEditTransaction()
                                 _ = gestureArbiter.commit(.clipMove)
                                 _ = editViewportTransaction.commit()
                                 emitTimelineHaptic(.medium)
@@ -1300,6 +1304,7 @@ struct TimelinePanel: View {
                         if draggingTrimClipID != clip.id || draggingTrimEdge != edge {
                             guard gestureArbiter.begin(.trim) else { return }
                             _ = editViewportTransaction.begin(with: viewport)
+                            onBeginEditTransaction()
                             lastFrameBoundaryHaptic = nil
                             draggingTrimClipID = clip.id
                             draggingTrimEdge = edge
@@ -1354,6 +1359,7 @@ struct TimelinePanel: View {
                             target = max(TimelineEngine.destinationFrame(startFrame: clip.startFrame, offset: 1), proposed)
                         }
                         onTrimClip(clip.id, edge, target)
+                        onCommitEditTransaction()
                         _ = gestureArbiter.commit(.trim)
                         _ = editViewportTransaction.commit()
                         emitTimelineHaptic(.medium)
@@ -1423,6 +1429,7 @@ struct TimelinePanel: View {
         guard !lockedAssetIDs.contains(layerID) else { return }
         if draggingKeyframeID != keyframe.id || keyframeDragLayerID != layerID {
             guard gestureArbiter.begin(.keyframeMove) else { return }
+            onBeginEditTransaction()
             if selectedKeyframeProperty != keyframe.property || selectedKeyframeLayerID != layerID {
                 selectedKeyframeIDs.removeAll()
                 selectedKeyframeProperty = keyframe.property
@@ -1517,6 +1524,7 @@ struct TimelinePanel: View {
             by: keyframeDragDelta
         )
         onEditLayerKeyframes(layerID, updated)
+        onCommitEditTransaction()
         _ = gestureArbiter.commit(.keyframeMove)
         resetKeyframeDrag(cancel: false)
     }
