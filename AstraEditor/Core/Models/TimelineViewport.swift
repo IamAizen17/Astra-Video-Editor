@@ -48,6 +48,7 @@ struct TimelineViewportModel: Equatable {
         let width = laneWidth.isFinite ? max(laneWidth, 1) : 1
         self.laneWidth = width
         self.isConfigured = true
+        AstraTimelineDiagnostics.event("ViewportGeometry", detail: "width=\(Int(width)) fps=\(TimelineTimebase.normalizedFrameRate(frameRate))")
         if followMode != .off {
             applyPlaybackFollow(frame: playheadFrame, frameRate: frameRate)
         } else {
@@ -60,6 +61,7 @@ struct TimelineViewportModel: Equatable {
         guard horizontalPoints.isFinite else { return }
         followMode = .off
         setOffset(offset - horizontalPoints / max(pointsPerSecond, 0.001))
+        AstraTimelineDiagnostics.event("ViewportPan", detail: "offset=\(offset) delta=\(horizontalPoints)")
     }
 
     mutating func zoom(by factor: Double, anchorX: Double) {
@@ -72,10 +74,12 @@ struct TimelineViewportModel: Equatable {
         zoomScale = newScale
         setOffset(anchoredTime - anchor / max(pointsPerSecond, 0.001))
         followMode = .off
+        AstraTimelineDiagnostics.event("ViewportZoom", detail: "scale=\(zoomScale) anchorX=\(anchor) anchorTime=\(anchoredTime)")
     }
 
     mutating func seek(to frame: Int) {
         playheadFrame = max(frame, 0)
+        AstraTimelineDiagnostics.event("TimelineSeek", detail: "frame=\(playheadFrame)")
     }
 
     mutating func updatePlayback(frame: Int, frameRate: Int) {
