@@ -602,6 +602,12 @@ final class PreviewMediaPipelineTests: XCTestCase {
         let foreground = CIImage(color: CIColor(red: 0.8, green: 0.4, blue: 0.2, alpha: 1)).cropped(to: bounds)
         let background = CIImage(color: CIColor(red: 0.4, green: 0.5, blue: 0.6, alpha: 1)).cropped(to: bounds)
 
+        for mode in TimelineBlendMode.allCases {
+            let output = try renderedPixel(compositor.blendLayer(foreground, over: background, mode: mode, bounds: bounds))
+            XCTAssertEqual(output.count, 4, "mode: \(mode)")
+            XCTAssertTrue(output.allSatisfy(\.isFinite), "mode: \(mode)")
+        }
+
         let normal = try renderedPixel(compositor.blendLayer(foreground, over: background, mode: .normal, bounds: bounds))
         let multiply = try renderedPixel(compositor.blendLayer(foreground, over: background, mode: .multiply, bounds: bounds))
         let screen = try renderedPixel(compositor.blendLayer(foreground, over: background, mode: .screen, bounds: bounds))
