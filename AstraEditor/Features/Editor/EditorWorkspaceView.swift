@@ -837,18 +837,18 @@ struct EditorWorkspaceView: View {
     }
 
     private func timelineHeight(for geometry: GeometryProxy) -> CGFloat {
-        let reservedInspectorHeight = isPropertyPanelPresented ? editorPanelHeight(for: geometry) : 8
-        let availableHeight = max(geometry.size.height - reservedInspectorHeight, 360)
+        let headerHeight: CGFloat = timelineWorkspaceMode == .fullScreen ? 0 : 44
+        let availableHeight = max(geometry.size.height - headerHeight, 320)
         let preferred: CGFloat
         switch timelineWorkspaceMode {
         case .compact:
-            preferred = min(max(availableHeight * 0.30, 205), 280)
+            preferred = min(max(availableHeight * 0.30, 190), 260)
         case .expanded:
-            preferred = min(max(availableHeight * 0.46, 285), 420)
+            preferred = min(max(availableHeight * 0.46, 260), 400)
         case .fullScreen:
             preferred = availableHeight
         }
-        let availableMaximum = max(availableHeight - 190, 180)
+        let availableMaximum = max(availableHeight - 252, 180)
         return min(compactTimelineHeight ?? preferred, availableMaximum)
     }
 
