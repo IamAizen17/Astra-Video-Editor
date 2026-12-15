@@ -238,9 +238,21 @@ final class TimelineFrameCompositor {
             guard let mediaID = layer.sourceMediaID,
                   let asset = project.media.first(where: { $0.id == mediaID }),
                   asset.kind == .video else { continue }
-            if layer.timeRemapKeyframes?.isEmpty == false {
+            if let remapKeyframes = layer.timeRemapKeyframes, !remapKeyframes.isEmpty {
+                let remapEvaluator = TimelineGraphEngine.compiledEvaluator(
+                    compositionID: composition.id,
+                    compositionRevision: composition.revision,
+                    layerID: layer.id,
+                    property: "timeRemap",
+                    keyframes: remapKeyframes,
+                    fallback: [0]
+                )
                 let remappedFrames = (start...end).compactMap {
-                    TimelineFrameScheduler.sourceFrameSample(for: layer, at: $0)
+                    TimelineFrameScheduler.sourceFrameSample(
+                        for: layer,
+                        at: $0,
+                        compiledTimeRemapEvaluator: remapEvaluator
+                    )
                 }
                 guard let minimumSource = remappedFrames.map(\.lowerFrame).min(),
                       let maximumSource = remappedFrames.map(\.upperFrame).max() else { continue }
@@ -1776,7 +1788,21 @@ final class TimelineFrameCompositor {
                 rasterLayerCache.setObject(decoded, forKey: key as NSString, cost: Self.imageCost(decoded))
                 return decoded
             case .video:
-                guard let sample = TimelineFrameScheduler.sourceFrameSample(for: layer, at: localFrame + layer.startFrame) else { return nil }
+                let remapEvaluator = layer.timeRemapKeyframes.map { keyframes in
+                    TimelineGraphEngine.compiledEvaluator(
+                        compositionID: composition.id,
+                        compositionRevision: composition.revision,
+                        layerID: layer.id,
+                        property: "timeRemap",
+                        keyframes: keyframes,
+                        fallback: [0]
+                    )
+                }
+                guard let sample = TimelineFrameScheduler.sourceFrameSample(
+                    for: layer,
+                    at: localFrame + layer.startFrame,
+                    compiledTimeRemapEvaluator: remapEvaluator
+                ) else { return nil }
                 let maximumSize = sourceRenderSize(for: composition, renderScale: renderScale)
                 let sourceFrameRate = TimelineTimebase.normalizedFrameRate(composition.frameRate)
                 guard let first = await loadVideoFrame(
@@ -2240,15 +2266,25 @@ final class TimelineFrameCompositor {
     }
 
 
-    private func evaluatedTransform(for layer: TimelineLayer, frame: Int) -> TimelineTransform {
+    private func evaluatedTransform(for layer: TimelineLayer, composition: TimelineComposition, frame: Int) -> TimelineTransform {
         var transform = layer.transform
         let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: frame, layerStartFrame: layer.startFrame)
-        let anchor = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "anchor", at: localFrame, fallback: [transform.anchorX, transform.anchorY])
-        let position = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "position", at: localFrame, fallback: [transform.positionX, transform.positionY])
-        let scale = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "scale", at: localFrame, fallback: [transform.scaleX, transform.scaleY])
-        let rotation = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "rotation", at: localFrame, fallback: [transform.rotation])
-        let opacity = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "opacity", at: localFrame, fallback: [transform.opacity])
-        let skew = TimelineGraphEngine.evaluate(keyframes: layer.keyframes, property: "skew", at: localFrame, fallback: [transform.skewX, transform.skewY])
+        func value(_ property: String, fallback: [Double]) -> [Double] {
+            TimelineGraphEngine.compiledEvaluator(
+                compositionID: composition.id,
+                compositionRevision: composition.revision,
+                layerID: layer.id,
+                property: property,
+                keyframes: layer.keyframes,
+                fallback: fallback
+            ).value(at: Double(localFrame))
+        }
+        let anchor = value("anchor", fallback: [transform.anchorX, transform.anchorY])
+        let position = value("position", fallback: [transform.positionX, transform.positionY])
+        let scale = value("scale", fallback: [transform.scaleX, transform.scaleY])
+        let rotation = value("rotation", fallback: [transform.rotation])
+        let opacity = value("opacity", fallback: [transform.opacity])
+        let skew = value("skew", fallback: [transform.skewX, transform.skewY])
         if anchor.count > 1 { transform.anchorX = anchor[0]; transform.anchorY = anchor[1] }
         if position.count > 1 { transform.positionX = position[0]; transform.positionY = position[1] }
         if scale.count > 1 { transform.scaleX = scale[0]; transform.scaleY = scale[1] }
@@ -2259,12 +2295,12 @@ final class TimelineFrameCompositor {
     }
 
     func resolvedTransform(for layer: TimelineLayer, composition: TimelineComposition, frame: Int) -> TimelineTransform {
-        var result = evaluatedTransform(for: layer, frame: frame)
+        var result = evaluatedTransform(for: layer, composition: composition, frame: frame)
         var parentID = layer.parentLayerID
         var visited = Set<UUID>()
         while let id = parentID, visited.insert(id).inserted,
               let parent = composition.layers.first(where: { $0.id == id }) {
-            let parentTransform = evaluatedTransform(for: parent, frame: frame)
+            let parentTransform = evaluatedTransform(for: parent, composition: composition, frame: frame)
             let scaledX = result.positionX * parentTransform.scaleX / 100
             let scaledY = result.positionY * parentTransform.scaleY / 100
             let angle = parentTransform.rotation * .pi / 180
