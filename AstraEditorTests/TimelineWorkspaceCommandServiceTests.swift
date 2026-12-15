@@ -100,6 +100,12 @@ final class TimelineWorkspaceCommandServiceTests: XCTestCase {
             sourceID: firstMedia.id,
             before: secondMedia.id
         ))
+        XCTAssertFalse(TimelineWorkspaceCommandService.applyClipOperation(
+            project: &project,
+            assetIDs: [firstMedia.id],
+            compositionID: project.rootCompositionID,
+            operation: { $0.map { TimelineEngine.move($0, by: 30) } }
+        ))
         XCTAssertEqual(project, original)
     }
 
