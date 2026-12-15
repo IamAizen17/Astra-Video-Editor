@@ -581,8 +581,7 @@ struct EditorWorkspaceView: View {
         .sheet(isPresented: $showingVectorDrawing) {
             vectorDrawingSheet
         }
-        
-
+        )
     }
 
     private var workspaceSheetGroupTwo: some View {
