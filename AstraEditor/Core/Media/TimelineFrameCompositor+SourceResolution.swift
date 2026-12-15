@@ -6,11 +6,11 @@ import ImageIO
 import os
 
 extension TimelineFrameCompositor {
-    private func previewDimension(for quality: String) -> CGFloat {
+    func previewDimension(for quality: String) -> CGFloat {
         Self.previewDimension(for: quality, autoDimension: previewQualityController.dimension())
     }
 
-    private func image(
+    func image(
         for layer: TimelineLayer,
         localFrame: Int,
         composition: TimelineComposition,
@@ -222,7 +222,7 @@ extension TimelineFrameCompositor {
     }
 
 
-    private func loadVideoFrame(
+    func loadVideoFrame(
         _ sourceFrame: Int,
         url: URL,
         mediaID: UUID,
@@ -360,7 +360,7 @@ extension TimelineFrameCompositor {
         return nil
     }
 
-    private func sourceRenderSize(for composition: TimelineComposition, renderScale: CGFloat) -> CGSize {
+    func sourceRenderSize(for composition: TimelineComposition, renderScale: CGFloat) -> CGSize {
         let safeScale = max(renderScale.isFinite ? renderScale : 1, 0.01)
         return CGSize(
             width: max((CGFloat(composition.width) * safeScale).rounded(.up), 1),
