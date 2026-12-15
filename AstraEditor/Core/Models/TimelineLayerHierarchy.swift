@@ -41,10 +41,24 @@ enum TimelineLayerHierarchy {
             }
         }
 
+        func isHiddenByCollapsedAncestor(_ layerID: UUID) -> Bool {
+            var ancestorID = parentIDs[layerID]
+            var visitedAncestors: Set<UUID> = [layerID]
+            while let currentID = ancestorID, visitedAncestors.insert(currentID).inserted {
+                if collapsedLayerIDs.contains(currentID) {
+                    return true
+                }
+                ancestorID = parentIDs[currentID]
+            }
+            return false
+        }
+
         for asset in allLayers where parentIDs[asset.id] == nil {
             append(asset)
         }
-        for asset in allLayers where !visited.contains(asset.id) {
+        // Preserve deterministic recovery for orphaned/cyclic hierarchies without
+        // reintroducing descendants hidden by a collapsed ancestor.
+        for asset in allLayers where !visited.contains(asset.id) && !isHiddenByCollapsedAncestor(asset.id) {
             append(asset)
         }
         return ordered
