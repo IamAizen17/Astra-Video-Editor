@@ -2643,7 +2643,7 @@ struct EditorWorkspaceView: View {
         var updatedProject = project
         let duplicatedIDs = TimelineWorkspaceCommandService.duplicateLayers(
             project: &updatedProject,
-            assetIDs: selectedAssetIDs,
+            assets: selectedAssets,
             compositionID: compositionID
         )
         guard !duplicatedIDs.isEmpty else {
