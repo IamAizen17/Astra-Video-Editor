@@ -32,7 +32,7 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [ ] The timeline renders a flat asset list even though the project model supports parent-child relationships.
 - [ ] Timeline clip, layer, project and composition duration/placement values are duplicated and synchronized through multiple manual code paths.
 - [ ] Keyframe evaluators are repeatedly built during compositor evaluation instead of being compiled and reused per revision.
-- [ ] Audio scheduler behavior for reverse and hold clips is incomplete and must be explicitly implemented or surfaced as a limitation.
+- [x] Reverse and hold-frame audio behavior is explicitly surfaced as unsupported reverse playback and intentionally silent hold-frame audio.
 - [ ] Graph Editor time navigation is independent from the timeline viewport.
 - [ ] Timeline interaction UI has insufficient touch targets and gesture arbitration.
 - [ ] Editor workspace, timeline view, model/engine and compositor files are oversized and mix unrelated responsibilities.
@@ -175,26 +175,37 @@ The editor has substantial existing functionality, but the workspace and timelin
 
 ## P2: Audio timeline and playback
 
-- [ ] Define reverse-clip audio behavior and implement reverse playback or expose a clear unsupported-state warning.
-- [ ] Define hold-frame audio behavior and avoid silently scheduling incorrect audio.
+- [x] Define reverse-clip audio behavior and expose a clear unsupported-state warning; reverse audio remains unsupported and is reported to the user.
+- [x] Define hold-frame audio behavior as intentionally silent and report it to the user.
 - [ ] Synchronize audio and video across clip moves, trims, splits, speed changes and time remapping.
 - [ ] Verify audio automation evaluation and effect processing use layer-local time consistently.
 - [ ] Verify audio fades at clip boundaries and across split segments.
 - [ ] Verify nested composition audio scheduling and frame-rate conversion.
 - [ ] Implement consistent solo/mute/visibility semantics for audio and visual tracks.
-- [ ] Ensure waveform generation is cancellable, cached and invalidated when source media changes.
+- [x] Keep waveform generation cancellable and cached; invalidate active waveform work/data when project media changes and include file identity metadata in cache keys.
 - [ ] Stress test many audio tracks and effects without blocking UI or preview scheduling.
 
 ## P2: History, autosave and transactions
 
-- [ ] Group continuous gestures into one undo transaction.
+- [x] Coalesce continuous project updates into one undo entry using a 400 ms idle boundary; explicit gesture begin/end transaction boundaries remain future work.
 - [ ] Make compound operations (split, precompose, group, multi-select edit) atomic.
-- [ ] Preserve selection, playhead and viewport state appropriately across undo/redo.
-- [ ] Prevent autosave snapshots from creating duplicate history entries.
+- [x] Preserve valid layer selection across undo/redo; playhead and timeline viewport remain workspace state and are not reset by project restoration.
+- [x] Keep autosave writes separate from history recording; autosave persistence does not add history entries.
 - [ ] Evaluate memory cost of full-project snapshots for large projects.
 - [ ] Consider command-based or diff-based history after correctness coverage is established.
 - [ ] Verify crash-safe atomic persistence during active editing.
-- [ ] Ensure close, backgrounding and scene transitions flush pending edits.
+- [x] Commit pending history transactions and flush pending project saves on workspace close and background transitions.
+
+
+### Audio and history implementation status (2026-12-15)
+
+- Reverse audio is not rendered yet. The scheduler skips reverse audio and the workspace now presents a clear unsupported-state warning.
+- Hold-frame clips intentionally contribute no audio because source time does not advance; the workspace reports this behavior.
+- Waveform work is cancellable, cached by file identity metadata and invalidated when the project media collection changes.
+- Project edits are currently grouped by a 400 ms idle-based history boundary. This is an interim transaction boundary; explicit gesture lifecycle wiring and compound-command atomicity still need dedicated coverage.
+- Undo/redo retain selections that still exist in the restored composition. Playhead and viewport remain independent workspace state.
+- History still uses bounded full-project snapshots. Large-project memory profiling and a command/diff history migration remain open.
+- Existing atomic manifest replacement, backup recovery, debounced saves and background/close flush paths are retained; crash-injection and scene-transition integration tests remain open.
 
 ## P3: Architecture and maintainability
 
