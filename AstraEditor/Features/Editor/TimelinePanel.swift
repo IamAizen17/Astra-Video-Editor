@@ -1245,6 +1245,7 @@ struct TimelinePanel: View {
                         guard !lockedAssetIDs.contains(asset.id) else { return }
                         if draggingLayerID != asset.id {
                             guard gestureArbiter.begin(.trackReorder) else { return }
+                            onBeginEditTransaction()
                         }
                         guard gestureArbiter.owner == .trackReorder else { return }
                         draggingLayerID = asset.id
@@ -1258,6 +1259,7 @@ struct TimelinePanel: View {
                             onReorderLayer(asset.id, targetID)
                             emitTimelineHaptic(.medium)
                         }
+                        if draggingLayerID == asset.id { onCommitEditTransaction() }
                         _ = gestureArbiter.commit(.trackReorder)
                         draggingLayerID = nil
                         reorderTargetLayerID = nil
