@@ -4,7 +4,8 @@ enum AstraEffectParameterValueBridge {
     static func evaluatedValues(
         for reference: TimelinePackageEffect,
         manifest: AstraEffectPackageManifest,
-        atFrame frame: Int
+        atFrame frame: Int,
+        compiledEvaluatorProvider: ((String, [Double], Bool) -> TimelineGraphEngine.Evaluator)? = nil
     ) -> [String: AstraEffectParameterValue] {
         let definitions = AstraEffectParameterPacker.flatten(manifest.parameters)
         let legacyDefinitions = definitions.compactMap { definition -> EffectPackageTypedParameter? in
@@ -59,7 +60,8 @@ enum AstraEffectParameterValueBridge {
             definitions: legacyDefinitions,
             baseValues: baseValues,
             keyframes: reference.keyframes ?? [],
-            atFrame: frame
+            atFrame: frame,
+            compiledEvaluatorProvider: compiledEvaluatorProvider
         )
         var result: [String: AstraEffectParameterValue] = [:]
         for definition in definitions {
