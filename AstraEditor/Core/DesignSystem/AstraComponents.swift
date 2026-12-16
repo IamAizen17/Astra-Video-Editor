@@ -7,7 +7,7 @@ struct AstraSectionLabel: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(title.uppercased())
-                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .font(AstraTypography.technical)
                 .tracking(1.0)
                 .foregroundStyle(AstraTheme.secondaryText)
             Spacer(minLength: 4)
@@ -35,7 +35,7 @@ struct AstraUnavailableFeatureRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(title)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(AstraTypography.control)
                         .foregroundStyle(AstraTheme.secondaryText)
                     Text("NO ENGINE")
                         .font(.system(size: 7, weight: .bold, design: .monospaced))
@@ -45,14 +45,14 @@ struct AstraUnavailableFeatureRow: View {
                         .background(AstraTheme.elevated, in: Capsule())
                 }
                 Text(detail)
-                    .font(.system(size: 9))
+                    .font(AstraTypography.metadata)
                     .foregroundStyle(AstraTheme.subtleText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
         .padding(9)
-        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: AstraCornerRadius.control))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.7))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), unavailable. \(detail)")

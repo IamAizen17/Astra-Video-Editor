@@ -85,3 +85,29 @@ enum AstraTheme {
         Rectangle().fill(style)
     }
 }
+
+
+enum AstraSpacing {
+    static let xxs: CGFloat = 4
+    static let xs: CGFloat = 6
+    static let small: CGFloat = 8
+    static let medium: CGFloat = 12
+    static let large: CGFloat = 16
+    static let xlarge: CGFloat = 20
+    static let xxlarge: CGFloat = 24
+}
+
+enum AstraCornerRadius {
+    static let compact: CGFloat = 6
+    static let control: CGFloat = 8
+    static let panel: CGFloat = 10
+    static let sheet: CGFloat = 14
+}
+
+enum AstraTypography {
+    static let screenTitle = Font.system(size: 22, weight: .bold)
+    static let sectionTitle = Font.system(size: 14, weight: .semibold)
+    static let control = Font.system(size: 11, weight: .medium)
+    static let metadata = Font.system(size: 9, weight: .regular)
+    static let technical = Font.system(size: 9, weight: .semibold, design: .monospaced)
+}
