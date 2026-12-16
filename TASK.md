@@ -1542,3 +1542,15 @@ Crash mitigation commits: 879c1962, 0b2b93fe, 2aa1199e, c7f3cf7, 65525e1. User-r
 - Preserve all working behavior and project compatibility.
 - Do not expose engine-less features as working controls.
 - Keep changes on rebranding; do not create branches or PRs.
+
+## Reference parity implementation pass (2026-12-16)
+
+- [x] Rebuild the editor bottom tool dock as an inset rounded capsule with the reference's compact icon/label hierarchy and blue selected state.
+- [x] Match the reference's singular "Element" dock label.
+- [x] Match the reference transport's standalone blue play/pause glyph while preserving playback behavior.
+- [x] Keep Move & Transform keyframe and Graph Editor actions in the left utility rail.
+- [x] Move the remaining Move & Transform options menu into the right-side control surface, as required by the annotated reference.
+- [ ] Complete a visual pass across all 18 reference assets at phone and tablet breakpoints.
+- [ ] Verify every enabled control against its engine API and add UI/model regression coverage for the changed interactions.
+- [ ] Complete iOS Simulator build and full tests for the latest reference-parity commits; current Actions runs have been cancelled/requeued and are not yet a passing verification.
+- [ ] Perform physical iPhone/iPad layout and interaction qualification.
