@@ -125,7 +125,7 @@ struct LayerTransformPanel: View {
 
     private var readouts: [AstraPropertyPanelReadout] {
         switch selectedTab {
-        case "move": return [readout("X", transform.positionX, " px"), readout("Y", transform.positionY, " px")]
+        case "move": return [readout("X", transform.positionX, " px"), readout("Y", transform.positionY, " px"), AstraPropertyPanelReadout(id: "z", title: "Z", value: "NO 3D")]
         case "rotate": return [readout("ROTATION", transform.rotation, "°")]
         case "scale":
             return scaleLinked
@@ -276,6 +276,17 @@ struct LayerTransformPanel: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("Apply \(item.title)")
                         }
+                    } else if item.id == "z" {
+                        HStack(spacing: 3) {
+                            Text(item.value)
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .foregroundStyle(AstraTheme.subtleText)
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 7, weight: .bold))
+                                .foregroundStyle(AstraTheme.subtleText)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel("Z position unavailable. Astra currently supports 2D transforms only.")
                     } else {
                         Button { beginEditingReadout(item.id) } label: {
                             Text(item.value)
