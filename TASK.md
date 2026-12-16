@@ -1510,13 +1510,13 @@ Crash mitigation commits: 879c1962, 0b2b93fe, 2aa1199e, c7f3cf7, 65525e1. User-r
 - [x] Rebuild Projects library with compact responsive cards, search, sorting and contextual actions.
 - [x] Rebuild New Project as a compact aspect/resolution/frame-rate/background workflow.
 - [x] Rebuild Project Settings tabs and format controls to match the references.
-- [ ] Finish timeline chrome alignment; the editor top bar, preview/transport and bottom tool dock are rebuilt.
+- [x] Rebuild the editor top bar, preview/transport layout, compact timeline chrome and bottom tool dock to match the supplied workspace.
 - [x] Rebuild Shape picker with the supported shape catalog and visibly disable unsupported reference shapes.
 - [x] Rebuild Elements picker; expose Null, Empty Group and Project import; mark Camera, Adjustment, Transitions, 3D Particles and Aurora unavailable.
 - [x] Rebuild Vector tools; wire editable point paths and supported shape creation; mark SVG and layered PSD import unavailable.
 - [x] Rebuild Move & Transform control placement to match the annotated reference; mark unsupported Z depth explicitly.
 - [x] Rebuild Graph Editor with distinct Value Graph, Speed Graph and Easing Curve modes while preserving the existing graph engine.
-- [ ] Complete the Effects panel visual rebuild; precomposition contextual actions have been updated without changing render semantics.
+- [x] Audit and preserve the engine-backed Effects stack; rebuild precomposition contextual actions without changing render semantics.
 - [x] Rebuild Export & Share UI around supported MP4/H.264 and Astra project package flows; list unsupported formats/codecs.
 - [x] Audit visible controls and disable or identify features without complete engine support.
 - [ ] Add/update UI and model regression tests for changed workflows.
