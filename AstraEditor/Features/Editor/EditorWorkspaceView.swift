@@ -2070,6 +2070,7 @@ struct EditorWorkspaceView: View {
                 keyframes: layer.displayKeyframes,
                 currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
+                compositionDurationFrames: activeComposition.map { TimelineEngine.timelineDurationFrames(for: $0) } ?? 0,
                 initialProperty: selectedTimelineKeyframeProperty.isEmpty ? nil : selectedTimelineKeyframeProperty,
                 initialSelectedKeyframeIDs: selectedTimelineKeyframeIDs,
                 layerStartFrame: layer.startFrame,
