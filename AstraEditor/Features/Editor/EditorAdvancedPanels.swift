@@ -318,13 +318,25 @@ struct AudioLayerSettingsPanel: View {
 
 @MainActor
 struct CompositionExportPanel: View {
+    private enum ExportOutputKind {
+        case video
+        case projectFile
+    }
+
     let project: EditorProject
     let composition: TimelineComposition
     let repository: ProjectRepository
     @ObservedObject var service: CompositionExportService
     @ObservedObject var queueService: RenderQueueService
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: ProjectStore
     @State private var selectedResolution = "Original"
+    @State private var selectedOutput: ExportOutputKind = .video
+    @State private var showingVideoSettings = false
+    @State private var showingProjectPackageExport = false
+    @State private var showingProjectFileExporter = false
+    @State private var exportDocument: AstraProjectDocument?
+    @State private var isPreparingPackage = false
     @State private var selectedFrameRate: Int
     @State private var selectedQuality = "High"
     @State private var exportedURL: URL?
@@ -367,36 +379,59 @@ struct CompositionExportPanel: View {
 
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if service.isExporting {
-                        exportingContent
-                    } else if let exportedURL {
-                        completedContent(url: exportedURL)
-                    } else {
-                        settingsContent
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 13) {
+                        if service.isExporting {
+                            exportingContent
+                        } else if let exportedURL {
+                            completedContent(url: exportedURL)
+                        } else if showingVideoSettings {
+                            settingsContent
+                        } else {
+                            outputSelectionContent
+                        }
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(Color.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    .padding(14)
+                    .frame(maxWidth: 620)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(16)
+                .background(AstraTheme.background)
+
+                if !service.isExporting && exportedURL == nil {
+                    exportFooter
+                }
             }
             .background(AstraTheme.background)
-            .navigationTitle("Export & Share")
+            .navigationTitle(showingVideoSettings ? "Video" : "Export & Share")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if showingVideoSettings {
+                        Button {
+                            showingVideoSettings = false
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .accessibilityLabel("Back to export formats")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                         .foregroundStyle(AstraTheme.accent)
+                        .disabled(service.isExporting || isPreparingPackage)
                 }
             }
         }
         .preferredColorScheme(.dark)
-        .interactiveDismissDisabled(service.isExporting)
+        .interactiveDismissDisabled(service.isExporting || isPreparingPackage)
         .onChange(of: service.progress, perform: updateRenderEstimate)
         .onChange(of: selectedResolution) { _ in updateEstimatedOutputSize() }
         .onChange(of: selectedQuality) { _ in updateEstimatedOutputSize() }
@@ -412,6 +447,159 @@ struct CompositionExportPanel: View {
             }
         }
         .onDisappear { if service.isExporting { service.cancel() } }
+        .sheet(isPresented: $showingProjectPackageExport) {
+            ProjectPackageExportSheet(projectName: project.name) { includeMedia in
+                isPreparingPackage = true
+                Task { @MainActor in
+                    let data = await store.exportProject(project, includeMedia: includeMedia)
+                    isPreparingPackage = false
+                    guard let data else {
+                        errorMessage = store.lastError ?? "Project package export failed."
+                        AppFeedbackCenter.shared.presentError("Project export failed", errorMessage ?? "Unknown error")
+                        return
+                    }
+                    exportDocument = AstraProjectDocument(data: data)
+                    showingProjectFileExporter = true
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .fileExporter(
+            isPresented: $showingProjectFileExporter,
+            document: exportDocument,
+            contentType: .data,
+            defaultFilename: project.name.replacingOccurrences(of: " ", with: "-") + ".astrapjf"
+        ) { result in
+            switch result {
+            case .success:
+                AppFeedbackCenter.shared.presentSuccess("Project exported", "The Astra project package was saved successfully.")
+            case .failure(let error):
+                errorMessage = "Project export failed: \\(error.localizedDescription)"
+                AppFeedbackCenter.shared.presentError("Project export failed", error.localizedDescription)
+            }
+        }
+    }
+
+    private var outputSelectionContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 10) {
+                    Image(systemName: "film")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(AstraTheme.accent)
+                        .frame(width: 36, height: 36)
+                        .background(AstraTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(project.name)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                        Text("\\(project.width) × \\(project.height) · \\(project.frameRate) FPS")
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                    }
+                    Spacer()
+                }
+                Rectangle().fill(AstraTheme.separator).frame(height: 0.8)
+                metricRow("AVAILABLE SPACE", value: availableStorageLabel)
+                metricRow("FILE SIZE (ESTIMATE)", value: estimatedOutputBytes > 0 ? ByteCountFormatter.string(fromByteCount: estimatedOutputBytes, countStyle: .file) : "Calculating…")
+            }
+            .padding(12)
+            .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
+
+            Button { selectedOutput = .video } label: {
+                outputOption(
+                    title: "Video",
+                    subtitle: "MP4 · H.264",
+                    symbol: "film",
+                    selected: selectedOutput == .video
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button { selectedOutput = .projectFile } label: {
+                outputOption(
+                    title: "Project File",
+                    subtitle: ".astrapjf · Editable project with optional media",
+                    symbol: "doc.on.doc",
+                    selected: selectedOutput == .projectFile
+                )
+            }
+            .buttonStyle(.plain)
+
+            AstraUnavailableFeatureRow(
+                title: "Current Frame as PNG",
+                detail: "Still-image rendering and share/save integration are not implemented.",
+                symbol: "photo"
+            )
+            AstraUnavailableFeatureRow(
+                title: "Image Sequence",
+                detail: "Numbered PNG frame export and archive packaging are not implemented.",
+                symbol: "square.stack.3d.up"
+            )
+            AstraUnavailableFeatureRow(
+                title: "GIF",
+                detail: "Animated GIF encoding and frame quantization are not implemented.",
+                symbol: "play.rectangle"
+            )
+        }
+    }
+
+    private func outputOption(title: String, subtitle: String, symbol: String, selected: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(selected ? AstraTheme.accent : AstraTheme.secondaryText)
+                .frame(width: 34, height: 34)
+                .background(selected ? AstraTheme.accent.opacity(0.12) : AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AstraTheme.primaryText)
+                Text(subtitle)
+                    .font(.system(size: 9))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(selected ? AstraTheme.accent : AstraTheme.subtleText)
+        }
+        .padding(10)
+        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(selected ? AstraTheme.accent : AstraTheme.separator, lineWidth: selected ? 1.2 : 0.8))
+    }
+
+    private var exportFooter: some View {
+        Button {
+            if showingVideoSettings {
+                startExport()
+            } else if selectedOutput == .video {
+                showingVideoSettings = true
+            } else {
+                showingProjectPackageExport = true
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if isPreparingPackage { ProgressView().tint(.white) }
+                else { Image(systemName: "square.and.arrow.up") }
+                Text(isPreparingPackage ? "Preparing…" : "Export")
+                    .font(.system(size: 13, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+        .disabled(isPreparingPackage || (showingVideoSettings && (queueService.isWorking || queueService.jobs.contains { $0.state == .queued || $0.state == .rendering })))
+        .padding(.horizontal, 14)
+        .padding(.top, 9)
+        .padding(.bottom, 8)
+        .background(AstraTheme.surface)
+        .overlay(alignment: .top) { Rectangle().fill(AstraTheme.separator).frame(height: 0.8) }
     }
 
     private var settingsContent: some View {
@@ -454,7 +642,7 @@ struct CompositionExportPanel: View {
                     .foregroundStyle(AstraTheme.secondaryText)
             }
             VStack(alignment: .leading, spacing: 8) {
-                sectionLabel("RESOLUTION")
+                sectionLabel("EXPORT RESOLUTION")
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(resolutions, id: \.self) { resolution in
                         selectionButton(resolution, selected: selectedResolution == resolution) {
@@ -462,6 +650,27 @@ struct CompositionExportPanel: View {
                         }
                     }
                 }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                sectionLabel("CODEC")
+                HStack(spacing: 8) {
+                    Text("H.264 / AVC")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 7))
+                    Text("H.265 / HEVC")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(AstraTheme.subtleText)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(AstraTheme.separator, style: StrokeStyle(lineWidth: 0.8, dash: [3, 3])))
+                }
+                Text("HEVC is unavailable because the current export writer only configures H.264.")
+                    .font(.system(size: 8))
+                    .foregroundStyle(AstraTheme.subtleText)
             }
             VStack(alignment: .leading, spacing: 8) {
                 sectionLabel("FRAME RATE")
@@ -499,22 +708,7 @@ struct CompositionExportPanel: View {
             }
             .padding(12)
             .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-            Button(action: startExport) {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.up.right.video")
-                    Text("Start Render")
-                    Spacer()
-                    Text("\(dimensions.width) × \(dimensions.height)")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .opacity(0.75)
-                }
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(AstraTheme.background)
-                .padding(15)
-                .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 13))
-            }
-            .buttonStyle(.plain)
-            .disabled(queueService.isWorking || queueService.jobs.contains { $0.state == .queued || $0.state == .rendering })
+
             Button(action: queueRender) {
                 Label("Add to Render Queue", systemImage: "text.badge.plus")
                     .font(.system(size: 12, weight: .semibold))
