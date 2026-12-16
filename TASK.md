@@ -9,6 +9,7 @@
 
 - [x] Establish Astra technical-mobile design direction: near-black/charcoal surfaces, electric-blue accent, compact contextual controls and adaptive iPhone/iPad layouts.
 - [x] Add a direct Home-to-Projects library action and tighten Home/New Project spacing and control density.
+- [x] Compact Projects sorting/import controls, remove the oversized import information card and increase responsive grid density.
 - [ ] Complete Home and Projects responsive layouts against docs/References.
 - [ ] Rebuild the editor shell and contextual tool dock against the supplied workspace references.
 - [ ] Complete reference-by-reference editor panel implementation and engine coverage audit.
