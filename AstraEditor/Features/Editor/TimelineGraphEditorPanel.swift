@@ -1721,17 +1721,14 @@ remove axis labels                if graphMode == .curve {
         frames: ClosedRange<Double>,
         values: ClosedRange<Double>
     ) -> [CGPoint] {
-        let span = max(end.frame - start.frame, 1)
-        return (0...64).map { sampleIndex in
-            let frame = Double(start.frame) + Double(span) * Double(sampleIndex) / 64
-            let evaluated = TimelineGraphEngine.evaluate(
-                keyframes: keyframes,
-                property: selectedProperty,
-                at: frame,
-                fallback: start.values
-            )
-            let value = evaluated.indices.contains(selectedDimension) ? evaluated[selectedDimension] : 0
-            return point(time: frame, value: value, in: rect, frames: frames, values: values)
+        TimelineGraphEngine.valueGraphSamples(
+            keyframes: keyframes,
+            property: selectedProperty,
+            dimension: selectedDimension,
+            frameRange: Double(start.frame)...Double(end.frame),
+            sampleCount: 64
+        ).map { sample in
+            point(time: sample.frame, value: sample.value, in: rect, frames: frames, values: values)
         }
     }
 
@@ -1767,21 +1764,14 @@ remove axis labels                if graphMode == .curve {
     }
 
     private var speedSamples: [(frame: Double, speed: Double)] {
-        guard let first = propertyKeyframes.first, let last = propertyKeyframes.last,
-              last.frame > first.frame else { return [] }
-        let visibleRange = frameRange
-        let lower = max(Double(first.frame), visibleRange.lowerBound)
-        let upper = min(Double(last.frame), visibleRange.upperBound)
-        guard upper >= lower else { return [] }
-        let step = max((upper - lower) / 320, 0.0625)
-        var result: [(frame: Double, speed: Double)] = []
-        var frame = lower
-        while frame < upper {
-            result.append((frame, speedAtTime(frame)))
-            frame += step
-        }
-        result.append((upper, speedAtTime(upper)))
-        return result
+        TimelineGraphEngine.speedGraphSamples(
+            keyframes: keyframes,
+            property: selectedProperty,
+            dimension: selectedDimension,
+            frameRange: frameRange,
+            frameRate: frameRate,
+            sampleCount: 320
+        ).map { (frame: $0.frame, speed: $0.value) }
     }
 
     private func speedAtFrame(_ frame: Int) -> Double {
