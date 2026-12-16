@@ -85,10 +85,10 @@ struct TimelinePanel: View {
     @GestureState private var isRangeSelectionGestureActive = false
     @GestureState private var isKeyframeMoveGestureActive = false
 
-    private let labelWidth: CGFloat = 118
+    private let labelWidth: CGFloat = 126
     private let trackNameWidth: CGFloat = 50
     private let hierarchyControlWidth: CGFloat = 12
-    private let trackControlWidth: CGFloat = 56
+    private let trackControlWidth: CGFloat = 64
     private let reorderControlWidth: CGFloat = 28
     private let rowHeight: CGFloat = 36
     private let basePointsPerSecond: CGFloat = 34.0
