@@ -12,7 +12,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
         case .media: return "Media"
         case .audio: return "Audio"
         case .text: return "Text"
-        case .elements: return "Elements"
+        case .elements: return "Element"
         case .captions: return "Captions"
         case .presets: return "Presets"
         case .threeD: return "3D"
@@ -60,7 +60,7 @@ struct EditorToolDock: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
+            HStack(spacing: 3) {
                 ForEach(tools) { tool in
                     if !tool.isAvailable {
                         toolButton(tool)
@@ -96,21 +96,22 @@ struct EditorToolDock: View {
                     }
                 }
             }
-            .padding(.horizontal, 5)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 5)
         }
-        .background(AstraTheme.surface)
-        .overlay(alignment: .top) {
-            Rectangle().fill(AstraTheme.separator).frame(height: 0.8)
-        }
+        .background(Capsule(style: .continuous).fill(AstraTheme.background))
+        .overlay(Capsule(style: .continuous).stroke(AstraTheme.separator, lineWidth: 0.9))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(AstraTheme.background)
     }
 
     private func toolButton(_ tool: EditorTool) -> some View {
         VStack(spacing: 3) {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: tool.symbol)
-                    .font(.system(size: 15, weight: .medium))
-                    .frame(width: 24, height: 18)
+                    .font(.system(size: 20, weight: .regular))
+                    .frame(width: 28, height: 23)
                 if !tool.isAvailable {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 6, weight: .bold))
@@ -118,13 +119,13 @@ struct EditorToolDock: View {
                 }
             }
             Text(tool.title)
-                .font(.system(size: 7, weight: .semibold))
+                .font(.system(size: 9, weight: .medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
         .foregroundStyle(selection == tool ? AstraTheme.accent : AstraTheme.secondaryText)
-        .frame(width: 49, height: 48)
-        .background(selection == tool ? AstraTheme.accent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+        .frame(width: 58, height: 54)
+        .background(selection == tool ? AstraTheme.accent.opacity(0.15) : Color.clear, in: Capsule())
         .contentShape(Rectangle())
     }
 }
