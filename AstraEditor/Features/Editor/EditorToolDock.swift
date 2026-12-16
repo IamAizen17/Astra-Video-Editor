@@ -3,26 +3,28 @@ import SwiftUI
 enum EditorTool: String, CaseIterable, Identifiable {
     case select, shape, media, audio, text, elements, effects
     var id: String { rawValue }
+
     var title: String {
         switch self {
         case .select: return "Select"
-        case .shape: return "Shape"
+        case .shape: return "Shapes"
         case .media: return "Media"
         case .audio: return "Audio"
         case .text: return "Text"
         case .elements: return "Elements"
-        case .effects: return "More"
+        case .effects: return "Vector"
         }
     }
+
     var symbol: String {
         switch self {
         case .select: return "cursorarrow"
         case .shape: return "square.on.circle"
-        case .media: return "photo.on.rectangle"
+        case .media: return "photo"
         case .audio: return "waveform"
         case .text: return "textformat"
         case .elements: return "square.grid.2x2"
-        case .effects: return "ellipsis"
+        case .effects: return "point.topleft.down.to.point.bottomright.curvepath"
         }
     }
 }
@@ -35,46 +37,64 @@ struct EditorToolDock: View {
     let onImportAudio: () -> Void
     let onMore: () -> Void
     let onSelectTool: (EditorTool) -> Void
+
     private let tools: [EditorTool] = [.shape, .media, .audio, .text, .elements, .effects]
+
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(tools) { tool in
-                if tool == .media {
-                    Menu {
-                        Button { selection = .media; onImportPhotosAction() } label: { Label("Import from Photos", systemImage: "photo.on.rectangle") }
-                        Button { selection = .media; onImportMedia() } label: { Label("Import from Files", systemImage: "folder") }
-                    } label: {
-                        toolButton(tool)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Import Media")
-                } else {
-                    Button {
-                        selection = tool
-                        switch tool {
-                        case .audio: onImportAudio()
-                        case .effects: onMore()
-                        default: onSelectTool(tool)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(tools) { tool in
+                    if tool == .media {
+                        Menu {
+                            Button { selection = .media; onImportPhotosAction() } label: {
+                                Label("Import from Photos", systemImage: "photo.on.rectangle")
+                            }
+                            Button { selection = .media; onImportMedia() } label: {
+                                Label("Import from Files", systemImage: "folder")
+                            }
+                        } label: {
+                            toolButton(tool)
                         }
-                    } label: {
-                        toolButton(tool)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Import Media")
+                    } else {
+                        Button {
+                            selection = tool
+                            switch tool {
+                            case .audio: onImportAudio()
+                            case .effects: onMore()
+                            default: onSelectTool(tool)
+                            }
+                        } label: {
+                            toolButton(tool)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(tool.title)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tool.title)
                 }
             }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 4)
         }
-        .padding(.horizontal, 5).padding(.top, 4)
         .background(AstraTheme.surface)
-        .overlay(alignment: .top) { Rectangle().fill(AstraTheme.separator).frame(height: 1) }
+        .overlay(alignment: .top) {
+            Rectangle().fill(AstraTheme.separator).frame(height: 0.8)
+        }
     }
 
     private func toolButton(_ tool: EditorTool) -> some View {
-        VStack(spacing: 5) {
-            Image(systemName: tool.symbol).font(.system(size: 17, weight: .medium))
-            Text(tool.title).font(.system(size: 9, weight: .semibold))
+        VStack(spacing: 3) {
+            Image(systemName: tool.symbol)
+                .font(.system(size: 15, weight: .medium))
+                .frame(height: 18)
+            Text(tool.title)
+                .font(.system(size: 8, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .foregroundStyle(selection == tool ? AstraTheme.accent : AstraTheme.secondaryText)
-        .frame(maxWidth: .infinity).frame(height: 58).contentShape(Rectangle())
+        .frame(width: 54, height: 48)
+        .background(selection == tool ? AstraTheme.accent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+        .contentShape(Rectangle())
     }
 }

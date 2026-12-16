@@ -13,14 +13,14 @@ struct NewProjectPanel: View {
     @AppStorage("astra.defaults.aspect") private var defaultAspect = "1:1"
     @AppStorage("astra.defaults.resolution") private var defaultResolution = "1080p"
     @AppStorage("astra.defaults.fps") private var defaultFPS = 30
-    @AppStorage("astra.defaults.background") private var defaultBackground = "#080B0C"
+    @AppStorage("astra.defaults.background") private var defaultBackground = "#090B0F"
 
     let onCreated: (EditorProject) -> Void
     @State private var name = ""
     @State private var aspect = "1:1"
     @State private var resolution = "1080p"
     @State private var frameRate = 30
-    @State private var background = "#080B0C"
+    @State private var background = "#090B0F"
     @State private var customWidth = "1080"
     @State private var customHeight = "1080"
     @State private var didLoadDefaults = false
@@ -35,46 +35,50 @@ struct NewProjectPanel: View {
     ]
     private let resolutions = ["480p", "720p", "1080p", "1440p", "4K"]
     private let frameRates = [24, 25, 30, 48, 50, 60, 90, 120]
-    private let backgrounds = ["#080B0C", "#FFFFFF", "#000000", "#202B36", "#163A2B", "#382020"]
+    private let backgrounds = ["#090B0F", "#000000", "#FFFFFF", "#202B36", "#163A2B", "#382020"]
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 21) {
-                    VStack(alignment: .center, spacing: 7) {
-                        Text("NEW COMPOSITION")
-                            .font(.system(size: 19, weight: .black, design: .monospaced))
-                            .tracking(2.1)
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("NEW PROJECT")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .tracking(1.4)
+                            .foregroundStyle(AstraTheme.accent)
+                        Text("Set up your composition")
+                            .font(.system(size: 21, weight: .bold))
                             .foregroundStyle(AstraTheme.primaryText)
-                            .multilineTextAlignment(.center)
-                        Text("Set up your canvas before entering the editor.")
-                            .font(.system(size: 12)).foregroundStyle(AstraTheme.secondaryText)
-                            .multilineTextAlignment(.center)
                     }
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 4)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        AstraSectionLabel(title: "Project Name")
+                        TextField("Untitled Project", text: $name)
+                            .font(.system(size: 13, weight: .medium))
+                            .textInputAutocapitalization(.words)
+                            .padding(.horizontal, 11)
+                            .frame(height: 42)
+                            .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(AstraTheme.separator, lineWidth: 0.8))
+                    }
 
                     VStack(alignment: .leading, spacing: 9) {
-                        fieldLabel("PROJECT NAME")
-                        TextField("New Project", text: $name)
-                            .textInputAutocapitalization(.words)
-                            .padding(13)
-                            .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
-                    }
-
-                    VStack(alignment: .leading, spacing: 11) {
-                        fieldLabel("ASPECT RATIO")
-                        HStack(alignment: .bottom, spacing: 8) {
+                        AstraSectionLabel(title: "Aspect Ratio")
+                        HStack(spacing: 7) {
                             ForEach(aspects) { preset in
                                 Button { aspect = preset.title } label: {
-                                    VStack(spacing: 7) {
+                                    VStack(spacing: 5) {
                                         AspectPreview(width: preset.width, height: preset.height, selected: aspect == preset.title)
-                                            .frame(width: 39, height: 42)
+                                            .frame(height: 31)
                                         Text(preset.title)
-                                            .font(.system(size: 9, weight: aspect == preset.title ? .bold : .medium))
+                                            .font(.system(size: 8, weight: aspect == preset.title ? .bold : .medium))
                                             .foregroundStyle(aspect == preset.title ? AstraTheme.accent : AstraTheme.secondaryText)
+                                            .lineLimit(1)
                                     }
                                     .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 7)
+                                    .background(aspect == preset.title ? AstraTheme.accent.opacity(0.08) : AstraTheme.surface, in: RoundedRectangle(cornerRadius: 7))
+                                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(aspect == preset.title ? AstraTheme.accent.opacity(0.7) : AstraTheme.separator, lineWidth: 0.8))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -82,23 +86,23 @@ struct NewProjectPanel: View {
                     }
 
                     if aspect == "Custom" {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 9) {
                             dimensionField("Width", value: $customWidth)
                             dimensionField("Height", value: $customHeight)
                         }
                     }
 
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            fieldLabel("RESOLUTION")
+                    HStack(spacing: 9) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            AstraSectionLabel(title: "Resolution")
                             Menu {
                                 ForEach(resolutions, id: \.self) { value in
                                     Button(value) { resolution = value }
                                 }
                             } label: { settingValue(resolution) }
                         }
-                        VStack(alignment: .leading, spacing: 8) {
-                            fieldLabel("FRAME RATE")
+                        VStack(alignment: .leading, spacing: 6) {
+                            AstraSectionLabel(title: "Frame Rate")
                             Menu {
                                 ForEach(frameRates, id: \.self) { value in
                                     Button("\(value) FPS") { frameRate = value }
@@ -107,16 +111,19 @@ struct NewProjectPanel: View {
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        fieldLabel("COMPOSITION BACKGROUND")
-                        HStack(spacing: 13) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        AstraSectionLabel(title: "Background")
+                        HStack(spacing: 12) {
                             ForEach(backgrounds, id: \.self) { color in
                                 Button { background = color } label: {
-                                    Circle().fill(Color(hex: color)).frame(width: 29, height: 29)
-                                        .overlay(Circle().stroke(.white.opacity(background == color ? 0.9 : 0.16), lineWidth: background == color ? 2 : 1))
+                                    Circle()
+                                        .fill(Color(hex: color))
+                                        .frame(width: 27, height: 27)
+                                        .overlay(Circle().stroke(background == color ? AstraTheme.accent : AstraTheme.separator, lineWidth: background == color ? 2 : 1))
                                         .overlay {
                                             if background == color {
-                                                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: 9, weight: .bold))
                                                     .foregroundStyle(color == "#FFFFFF" ? .black : .white)
                                             }
                                         }
@@ -124,48 +131,62 @@ struct NewProjectPanel: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Background \(AstraColorPreset.name(for: color))")
                             }
-                            Spacer()
+                            Spacer(minLength: 0)
                         }
-                        AstraColorPicker(title: "Custom background", hex: $background)
+                        AstraColorPicker(title: "Custom", hex: $background)
                     }
 
                     if let error = store.lastError {
-                        Text(error).font(.system(size: 11)).foregroundStyle(.orange)
+                        Text(error).font(.system(size: 10)).foregroundStyle(.orange)
                     }
-
-                    Button(action: createProject) {
-                        HStack {
-                            Image(systemName: "plus")
-                            Text("Create Project")
-                        }
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(AstraTheme.background)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 14))
-                    }
-                    .disabled(!isConfigurationValid)
-                    .opacity(isConfigurationValid ? 1 : 0.45)
-                    .padding(.top, 5)
                 }
-                .padding(22)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 16)
                 .frame(maxWidth: 620)
                 .frame(maxWidth: .infinity)
             }
             .background(AstraTheme.background)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button(action: createProject) {
+                    HStack {
+                        Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                        Text("Create Project").font(.system(size: 12, weight: .bold))
+                        Spacer()
+                        Text(dimensionsLabel)
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .opacity(0.8)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(height: 46)
+                    .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .disabled(!isConfigurationValid)
+                .opacity(isConfigurationValid ? 1 : 0.45)
+                .padding(.horizontal, 16)
+                .padding(.top, 9)
+                .padding(.bottom, 7)
+                .background(AstraTheme.surface)
+                .overlay(alignment: .top) { Rectangle().fill(AstraTheme.separator).frame(height: 0.8) }
+            }
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(AstraTheme.secondaryText)
-                            .frame(width: 30, height: 30)
-                            .background(AstraTheme.elevated, in: Circle())
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                            .frame(width: 32, height: 32)
+                            .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
                     }
-                    .accessibilityLabel("Close new project panel")
+                    .accessibilityLabel("Close new project")
                 }
                 ToolbarItem(placement: .principal) {
-                    Text("CREATE PROJECT").font(.system(size: 10, weight: .bold)).tracking(1.6)
+                    Text("COMPOSITION SETUP")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .tracking(1.0)
+                        .foregroundStyle(AstraTheme.secondaryText)
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -182,9 +203,14 @@ struct NewProjectPanel: View {
 
     private var isConfigurationValid: Bool {
         let dimensions = resolvedDimensions()
-        return dimensions.width > 0 && dimensions.height > 0 &&
-            dimensions.width <= 3840 && dimensions.height <= 3840 &&
-            (aspect != "Custom" || (dimensions.width >= 16 && dimensions.height >= 16))
+        return dimensions.width >= 16 && dimensions.height >= 16
+            && dimensions.width <= 3840 && dimensions.height <= 3840
+            && (1...120).contains(frameRate)
+    }
+
+    private var dimensionsLabel: String {
+        let dimensions = resolvedDimensions()
+        return "\(dimensions.width) × \(dimensions.height) · \(frameRate) FPS"
     }
 
     private func createProject() {
@@ -220,27 +246,28 @@ struct NewProjectPanel: View {
         return (shortSide, max(1, Int((Double(shortSide) * Double(preset.height) / Double(preset.width)).rounded())))
     }
 
-    private func fieldLabel(_ title: String) -> some View {
-        Text(title).font(.system(size: 9, weight: .bold)).tracking(1.3).foregroundStyle(AstraTheme.secondaryText)
-    }
-
     private func settingValue(_ value: String) -> some View {
-        HStack {
-            Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-            Spacer()
-            Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(AstraTheme.secondaryText)
+        HStack(spacing: 6) {
+            Text(value).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(AstraTheme.primaryText)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(AstraTheme.secondaryText)
         }
-        .padding(13)
-        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 11))
+        .padding(.horizontal, 10)
+        .frame(height: 39)
+        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(AstraTheme.separator, lineWidth: 0.8))
     }
 
     private func dimensionField(_ title: String, value: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
+        VStack(alignment: .leading, spacing: 5) {
+            AstraSectionLabel(title: title)
             TextField(title, text: value)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .keyboardType(.numberPad)
-                .padding(12)
-                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 10))
+                .padding(10)
+                .frame(height: 39)
+                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(AstraTheme.separator, lineWidth: 0.8))
         }
     }
 }
@@ -255,10 +282,10 @@ private struct AspectPreview: View {
             let ratio = CGFloat(width) / CGFloat(max(height, 1))
             let frameWidth = ratio >= 1 ? geometry.size.width : geometry.size.height * ratio
             let frameHeight = ratio >= 1 ? geometry.size.width / ratio : geometry.size.height
-            RoundedRectangle(cornerRadius: 4)
+            RoundedRectangle(cornerRadius: 3)
                 .fill(selected ? AstraTheme.accent.opacity(0.18) : AstraTheme.elevated)
                 .frame(width: min(frameWidth, geometry.size.width), height: min(frameHeight, geometry.size.height))
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(selected ? AstraTheme.accent : AstraTheme.secondaryText.opacity(0.4), lineWidth: selected ? 2 : 1))
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(selected ? AstraTheme.accent : AstraTheme.secondaryText.opacity(0.35), lineWidth: selected ? 2 : 1))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

@@ -15,7 +15,7 @@ struct SettingsView: View {
     @AppStorage("astra.defaults.aspect") private var aspect = "1:1"
     @AppStorage("astra.defaults.resolution") private var resolution = "1080p"
     @AppStorage("astra.defaults.fps") private var frameRate = 30
-    @AppStorage("astra.defaults.background") private var background = "#080B0C"
+    @AppStorage("astra.defaults.background") private var background = "#090B0F"
     @AppStorage("astra.export.autoSaveToPhotos") private var autoSaveRendersToPhotos = true
     @AppStorage("astra.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @AppStorage("astra.preview.diskCacheEnabled") private var diskCacheEnabled = true
@@ -23,10 +23,10 @@ struct SettingsView: View {
     @AppStorage("astra.editing.trackpadSnapping") private var trackpadSnappingEnabled = true
     @AppStorage("astra.feedback.enabled") private var taskFeedbackEnabled = true
     @AppStorage("astra.theme") private var theme = "Astra Default"
-    @AppStorage("astra.theme.background") private var customThemeBackground = "#080B0C"
-    @AppStorage("astra.theme.surface") private var customThemeSurface = "#131719"
-    @AppStorage("astra.theme.elevated") private var customThemeElevated = "#1B2022"
-    @AppStorage("astra.theme.accent") private var customThemeAccent = "#57E99A"
+    @AppStorage("astra.theme.background") private var customThemeBackground = "#090B0F"
+    @AppStorage("astra.theme.surface") private var customThemeSurface = "#10141B"
+    @AppStorage("astra.theme.elevated") private var customThemeElevated = "#171D26"
+    @AppStorage("astra.theme.accent") private var customThemeAccent = "#3185FF"
     @State private var showingPurgePreviewCache = false
     @State private var showingPurgeAllCaches = false
     @State private var showingSupport = false

@@ -6,10 +6,10 @@ struct AppRootView: View {
     @EnvironmentObject private var projectStore: ProjectStore
     @AppStorage("astra.app.language") private var appLanguage = "system"
     @AppStorage("astra.theme") private var activeTheme = "Astra Default"
-    @AppStorage("astra.theme.background") private var customThemeBackground = "#080B0C"
-    @AppStorage("astra.theme.surface") private var customThemeSurface = "#131719"
-    @AppStorage("astra.theme.elevated") private var customThemeElevated = "#1B2022"
-    @AppStorage("astra.theme.accent") private var customThemeAccent = "#57E99A"
+    @AppStorage("astra.theme.background") private var customThemeBackground = "#090B0F"
+    @AppStorage("astra.theme.surface") private var customThemeSurface = "#10141B"
+    @AppStorage("astra.theme.elevated") private var customThemeElevated = "#171D26"
+    @AppStorage("astra.theme.accent") private var customThemeAccent = "#3185FF"
     @State private var selectedSection: AppSection = .home
     @State private var showingNewProject = false
     @State private var activeProject: EditorProject?
@@ -24,7 +24,7 @@ struct AppRootView: View {
                 AstraTheme.background.ignoresSafeArea()
                 AnyView(Group {
                     switch selectedSection {
-                    case .home: HomeView(onCreate: presentNewProject, onOpen: openProject)
+                    case .home: HomeView(onCreate: presentNewProject, onOpen: openProject, onOpenAI: { selectedSection = .ai })
                     case .projects: ProjectsView(onOpen: openProject, selectedProjectIDs: $selectedProjectIDs)
                     case .ai: AIFeaturesView()
                     case .settings: SettingsView()
@@ -90,17 +90,15 @@ struct AppRootView: View {
                     dockButton("Projects", symbol: "square.stack.3d.up.fill", section: .projects)
                     Button(action: presentNewProject) {
                         Image(systemName: "plus")
-                            .font(.system(size: 19, weight: .bold))
-                            .foregroundStyle(AstraTheme.background)
-                            .frame(width: 48, height: 48)
-                            .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .shadow(color: AstraTheme.accent.opacity(0.2), radius: 10, y: 3)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 42, height: 42)
+                            .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .frame(maxWidth: .infinity)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("New project")
-                    dockButton("AI Features", symbol: "sparkles", section: .ai)
                     dockButton("Settings", symbol: "gearshape.fill", section: .settings)
                 }
                 .padding(.horizontal, 9)
@@ -142,7 +140,7 @@ struct AppRootView: View {
         }
         .frame(maxWidth: verticalSizeClass == .compact ? 760 : 520)
         .background {
-            RoundedRectangle(cornerRadius: 23, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(AstraTheme.surface)
                 .overlay {
                     RoundedRectangle(cornerRadius: 23, style: .continuous)
@@ -150,9 +148,9 @@ struct AppRootView: View {
                 }
                 .shadow(color: .black.opacity(0.22), radius: 18, y: 7)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 7)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 12)
+        .padding(.top, 5)
+        .padding(.bottom, 5)
         .frame(maxWidth: .infinity)
         .background(Color.clear)
         .ignoresSafeArea(.keyboard, edges: .bottom)
