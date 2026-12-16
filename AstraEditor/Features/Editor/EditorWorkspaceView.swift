@@ -2416,6 +2416,7 @@ struct EditorWorkspaceView: View {
 
     private var preview: some View {
         HStack(spacing: 5) {
+            Spacer(minLength: 0)
             EditorPreviewCanvas(
                 project: project,
                 selectedAsset: layerHidden ? nil : selectedAsset,
@@ -2512,7 +2513,7 @@ struct EditorWorkspaceView: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "dial.low")
+                    Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(AstraTheme.accent)
                         .frame(width: 40, height: 34)
@@ -2524,6 +2525,7 @@ struct EditorWorkspaceView: View {
             .frame(width: 48)
             .padding(.top, 10)
             .padding(.trailing, 8)
+            Spacer(minLength: 0)
         }
         .overlay(alignment: .bottomLeading) {
             if let error = store.lastError {

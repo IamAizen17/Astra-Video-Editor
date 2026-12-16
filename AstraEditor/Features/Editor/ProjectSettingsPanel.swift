@@ -229,7 +229,8 @@ struct ProjectSettingsPanel: View {
             AstraUnavailableFeatureRow(
                 title: "Motion Blur",
                 detail: "Shutter and sample values are stored, but the preview and export renderers do not apply motion blur yet.",
-                symbol: "circle.dashed"
+                symbol: "circle.dashed",
+                statusLabel: "NO RENDERER"
             )
         }
     }

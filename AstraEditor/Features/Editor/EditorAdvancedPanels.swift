@@ -532,17 +532,20 @@ struct CompositionExportPanel: View {
             AstraUnavailableFeatureRow(
                 title: "Current Frame as PNG",
                 detail: "Still-image rendering and share/save integration are not implemented.",
-                symbol: "photo"
+                symbol: "photo",
+                statusLabel: "NO ENCODER"
             )
             AstraUnavailableFeatureRow(
                 title: "Image Sequence",
                 detail: "Numbered PNG frame export and archive packaging are not implemented.",
-                symbol: "square.stack.3d.up"
+                symbol: "square.stack.3d.up",
+                statusLabel: "NO ENCODER"
             )
             AstraUnavailableFeatureRow(
                 title: "GIF",
                 detail: "Animated GIF encoding and frame quantization are not implemented.",
-                symbol: "play.rectangle"
+                symbol: "play.rectangle",
+                statusLabel: "NO ENCODER"
             )
         }
     }
@@ -631,16 +634,9 @@ struct CompositionExportPanel: View {
                 AstraUnavailableFeatureRow(
                     title: "HEVC / H.265",
                     detail: "The current video writer exports H.264 only.",
-                    symbol: "film"
+                    symbol: "film",
+                    statusLabel: "NO ENCODER"
                 )
-                AstraUnavailableFeatureRow(
-                    title: "PNG, Image Sequence and GIF",
-                    detail: "Still-image and animated-image export engines are not implemented.",
-                    symbol: "photo"
-                )
-                Text("Astra project packages can be exported from Projects using the project actions menu.")
-                    .font(.system(size: 9))
-                    .foregroundStyle(AstraTheme.secondaryText)
             }
             VStack(alignment: .leading, spacing: 8) {
                 sectionLabel("EXPORT RESOLUTION")
