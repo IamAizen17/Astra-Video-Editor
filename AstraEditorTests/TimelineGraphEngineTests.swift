@@ -2,6 +2,62 @@ import XCTest
 @testable import AstraEditor
 
 final class TimelineGraphEngineTests: XCTestCase {
+    func testValueGraphSamplesUseVisibleRangeAndCompiledEvaluator() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "opacity", values: [0], interpolation: .linear),
+            TimelineKeyframe(frame: 20, property: "opacity", values: [100], interpolation: .linear)
+        ]
+        let samples = TimelineGraphEngine.valueGraphSamples(
+            keyframes: keyframes,
+            property: "opacity",
+            dimension: 0,
+            frameRange: 5...15,
+            sampleCount: 4
+        )
+        XCTAssertEqual(samples.count, 5)
+        XCTAssertEqual(samples.first?.frame, 5)
+        XCTAssertEqual(samples.last?.frame, 15)
+        XCTAssertEqual(samples[2].value, 50, accuracy: 0.0001)
+    }
+
+    func testSpeedGraphSamplesPreserveSignedVelocityInUnitsPerSecond() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "rotation", values: [10], interpolation: .linear),
+            TimelineKeyframe(frame: 10, property: "rotation", values: [0], interpolation: .linear)
+        ]
+        let samples = TimelineGraphEngine.speedGraphSamples(
+            keyframes: keyframes,
+            property: "rotation",
+            dimension: 0,
+            frameRange: 0...10,
+            frameRate: 30,
+            sampleCount: 4
+        )
+        XCTAssertEqual(samples.count, 5)
+        for sample in samples {
+            XCTAssertEqual(sample.value, -30, accuracy: 0.0001)
+        }
+    }
+
+    func testSpatialSpeedGraphSamplesUseVectorMagnitudePerSecond() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 0], interpolation: .linear),
+            TimelineKeyframe(frame: 30, property: "position", values: [30, 40], interpolation: .linear)
+        ]
+        let samples = TimelineGraphEngine.speedGraphSamples(
+            keyframes: keyframes,
+            property: "position",
+            dimension: 0,
+            frameRange: 0...30,
+            frameRate: 30,
+            sampleCount: 4
+        )
+        XCTAssertEqual(samples.count, 5)
+        for sample in samples {
+            XCTAssertEqual(sample.value, 50, accuracy: 0.0001)
+        }
+    }
+
     func testLinearTrackEvaluatesExactEndpointsAndMidpoint() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "opacity", values: [0], interpolation: .linear),
