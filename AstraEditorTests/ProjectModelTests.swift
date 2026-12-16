@@ -346,7 +346,7 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertEqual(project.height, 1080)
         XCTAssertEqual(project.frameRate, 30)
         XCTAssertEqual(project.aspectRatioLabel, "1:1")
-        XCTAssertEqual(project.backgroundHex, "#080B0C")
+        XCTAssertEqual(project.backgroundHex, "#090B0F")
         XCTAssertTrue(project.media.isEmpty)
     }
 
@@ -365,7 +365,7 @@ final class ProjectModelTests: XCTestCase {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let decoded = try decoder.decode(EditorProject.self, from: legacyData)
-        XCTAssertEqual(decoded.backgroundHex, "#080B0C")
+        XCTAssertEqual(decoded.backgroundHex, "#090B0F")
     }
 
 
