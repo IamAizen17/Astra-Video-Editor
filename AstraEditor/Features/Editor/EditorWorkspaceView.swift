@@ -1857,6 +1857,9 @@ struct EditorWorkspaceView: View {
         if !hasSelectedLayer {
             return min(max(geometry.size.height * 0.2, 140), 180)
         }
+        if showingGraphEditor {
+            return min(max(geometry.size.height * 0.42, 260), min(420, geometry.size.height * 0.62))
+        }
         if showingEffectsPanel { return min(max(geometry.size.height * 0.32, 220), 320) }
         return min(max(geometry.size.height * 0.30, 210), 300)
     }
@@ -1876,27 +1879,30 @@ struct EditorWorkspaceView: View {
 
     private var propertyPanelOverlay: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text(propertyInspectorTitle.uppercased())
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .tracking(1.2)
-                    .foregroundStyle(AstraTheme.secondaryText)
-                Spacer()
-                Button(action: closePropertyPanels) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .frame(width: 28, height: 28)
-                        .background(AstraTheme.elevated, in: Circle())
+            if !showingGraphEditor {
+                HStack(spacing: 8) {
+                    Text(propertyInspectorTitle.uppercased())
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .tracking(1.2)
+                        .foregroundStyle(AstraTheme.secondaryText)
+                    Spacer()
+                    Button(action: closePropertyPanels) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .frame(width: 28, height: 28)
+                            .background(AstraTheme.elevated, in: Circle())
+                    }
+                    .accessibilityLabel("Close inspector")
                 }
-                .accessibilityLabel("Close inspector")
+                .padding(.horizontal, 13)
+                .padding(.vertical, 6)
+                .background(AstraTheme.surface)
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 6)
-            .background(AstraTheme.surface)
             AnyView(propertyPanelContent)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(AstraTheme.background)
+        .clipShape(RoundedRectangle(cornerRadius: showingGraphEditor ? 18 : 0, style: .continuous))
     }
 
     @ViewBuilder
