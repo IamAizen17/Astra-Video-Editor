@@ -40,14 +40,14 @@ struct NewProjectPanel: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("NEW PROJECT")
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .tracking(1.4)
                             .foregroundStyle(AstraTheme.accent)
                         Text("Set up your composition")
-                            .font(.system(size: 21, weight: .bold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(AstraTheme.primaryText)
                     }
 
@@ -57,7 +57,7 @@ struct NewProjectPanel: View {
                             .font(.system(size: 13, weight: .medium))
                             .textInputAutocapitalization(.words)
                             .padding(.horizontal, 11)
-                            .frame(height: 42)
+                            .frame(height: 38)
                             .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
                             .overlay(RoundedRectangle(cornerRadius: 7).stroke(AstraTheme.separator, lineWidth: 0.8))
                     }
@@ -159,7 +159,7 @@ struct NewProjectPanel: View {
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
-                    .frame(height: 46)
+                    .frame(height: 42)
                     .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
