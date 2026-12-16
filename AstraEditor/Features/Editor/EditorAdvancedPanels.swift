@@ -1083,70 +1083,155 @@ struct ElementsPanel: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showingProjects = false
     @State private var includeMedia = true
-    private let items: [(String, String, TimelineLayerSource?)] = [
-        ("Null", "point.3.connected.trianglepath.dotted", .null),
-        ("Empty Group", "folder.badge.plus", .group),
-        ("Project", "square.stack.3d.up", nil),
+
+    private struct Item: Identifiable {
+        let title: String
+        let symbol: String
+        let source: TimelineLayerSource?
+        let unavailableReason: String?
+        var id: String { title }
+    }
+
+    private let items = [
+        Item(title: "Camera", symbol: "camera", source: nil, unavailableReason: "Camera layers have no projection or rendering engine."),
+        Item(title: "Null", symbol: "point.3.connected.trianglepath.dotted", source: .null, unavailableReason: nil),
+        Item(title: "Empty Group", symbol: "folder.badge.plus", source: .group, unavailableReason: nil),
+        Item(title: "Project", symbol: "square.stack.3d.up", source: nil, unavailableReason: nil),
+        Item(title: "Transitions", symbol: "arrow.left.arrow.right", source: nil, unavailableReason: "Transition models and rendering are not implemented."),
+        Item(title: "3D Particles", symbol: "sparkles", source: nil, unavailableReason: "No particle simulation or 3D renderer is available."),
+        Item(title: "Aurora", symbol: "sun.horizon", source: nil, unavailableReason: "No Aurora effect engine is available."),
+        Item(title: "Adjustment Layer", symbol: "slider.horizontal.3", source: nil, unavailableReason: "Adjustment compositing is not implemented.")
     ]
-    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+    private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
     var body: some View {
-        NavigationView {
-            VStack(alignment: .leading, spacing: 15) {
-                Text("ELEMENTS").font(.system(size: 10, weight: .bold, design: .monospaced)).tracking(1.5).foregroundStyle(AstraTheme.accent)
-                LazyVGrid(columns: columns, spacing: 10) {
-                    ForEach(items, id: \.0) { item in
-                        Button {
-                            if item.0 == "Project" { showingProjects = true }
-                            else if let source = item.2 { onAdd(source, item.0); dismiss() }
-                        } label: {
-                            VStack(spacing: 9) {
-                                Image(systemName: item.1).font(.system(size: 21, weight: .medium))
-                                    .foregroundStyle(AstraTheme.accent)
-                                Text(item.0).font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                                    .multilineTextAlignment(.center).lineLimit(2).frame(height: 28)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    AstraSectionLabel(title: "Elements")
+                    LazyVGrid(columns: columns, spacing: 8) {
+                        ForEach(items) { item in
+                            if let reason = item.unavailableReason {
+                                unavailableTile(item, reason: reason)
+                            } else {
+                                Button {
+                                    if item.title == "Project" {
+                                        showingProjects = true
+                                    } else if let source = item.source {
+                                        onAdd(source, item.title)
+                                        dismiss()
+                                    }
+                                } label: {
+                                    VStack(spacing: 8) {
+                                        Image(systemName: item.symbol)
+                                            .font(.system(size: 20, weight: .medium))
+                                            .foregroundStyle(AstraTheme.accent)
+                                        Text(item.title)
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(AstraTheme.primaryText)
+                                        Text(item.title == "Null" ? "Control layer" : (item.title == "Project" ? "Import project" : "Organize layers"))
+                                            .font(.system(size: 8))
+                                            .foregroundStyle(AstraTheme.secondaryText)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 76)
+                                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.8))
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .frame(maxWidth: .infinity).frame(height: 106)
-                            .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 14))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(AstraTheme.separator, lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
                     }
+                    Text("Nulls and groups do not render pixels. Project imports create editable nested composition layers.")
+                        .font(.system(size: 9))
+                        .foregroundStyle(AstraTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Nulls are non-rendering control layers. Empty groups organize related layers.")
-                    .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
-                Spacer()
+                .padding(12)
+                .frame(maxWidth: 620)
+                .frame(maxWidth: .infinity)
             }
-            .padding(18).background(AstraTheme.background)
-            .navigationTitle("Elements").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .background(AstraTheme.background)
+            .navigationTitle("Elements")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AstraTheme.accent)
+                }
+            }
             .sheet(isPresented: $showingProjects) {
-                NavigationView {
+                NavigationStack {
                     VStack(spacing: 0) {
-                        Toggle("Include imported media", isOn: $includeMedia).font(.system(size: 12, weight: .medium))
-                            .tint(AstraTheme.accent).padding(16)
+                        Toggle("Include imported media", isOn: $includeMedia)
+                            .font(.system(size: 11, weight: .medium))
+                            .tint(AstraTheme.accent)
+                            .padding(12)
                         Text(includeMedia ? "Media files are copied into this project." : "Only layers and nested compositions are imported.")
-                            .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
+                            .font(.system(size: 9))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 8)
                         List(store.projects.filter { $0.id != currentProjectID }) { project in
                             Button {
                                 onImportProject(project, includeMedia)
                                 showingProjects = false
                                 dismiss()
                             } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(project.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(project.name)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(AstraTheme.primaryText)
                                     Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
-                                        .font(.system(size: 10, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
+                                        .font(.system(size: 9, design: .monospaced))
+                                        .foregroundStyle(AstraTheme.secondaryText)
                                 }
                             }
+                            .listRowBackground(AstraTheme.surface)
+                        }
+                        .scrollContentBackground(.hidden)
+                    }
+                    .background(AstraTheme.background)
+                    .navigationTitle("Import Project")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Cancel") { showingProjects = false }
                         }
                     }
-                    .background(AstraTheme.background).navigationTitle("Import Project").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showingProjects = false } } }
                 }
             }
         }
+        .preferredColorScheme(.dark)
+    }
+
+    private func unavailableTile(_ item: Item, reason: String) -> some View {
+        VStack(spacing: 7) {
+            Image(systemName: item.symbol)
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(AstraTheme.subtleText)
+            Text(item.title)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(AstraTheme.secondaryText)
+            Text("NO ENGINE")
+                .font(.system(size: 7, weight: .bold, design: .monospaced))
+                .foregroundStyle(AstraTheme.subtleText)
+            Text(reason)
+                .font(.system(size: 7))
+                .foregroundStyle(AstraTheme.subtleText)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 76)
+        .padding(.horizontal, 4)
+        .background(AstraTheme.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, style: StrokeStyle(lineWidth: 0.8, dash: [3, 3])))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(item.title), unavailable. \(reason)")
     }
 }
 

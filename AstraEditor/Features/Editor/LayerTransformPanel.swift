@@ -140,6 +140,7 @@ struct LayerTransformPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            modeTabs
             valueDisplay
             Rectangle().fill(AstraTheme.separator).frame(height: 1)
             HStack(spacing: 8) {
@@ -147,7 +148,6 @@ struct LayerTransformPanel: View {
                 controlSurface
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .layoutPriority(1)
-                modeRail
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
@@ -378,51 +378,53 @@ struct LayerTransformPanel: View {
         .buttonStyle(.plain)
     }
 
-    private var modeRail: some View {
-        VStack(spacing: 5) {
-            ForEach(tabs) { tab in
-                Button {
-                    if tab.id == "move" {
-                        let now = ProcessInfo.processInfo.systemUptime
-                        if let lastMoveTapTime, now - lastMoveTapTime < 0.32 {
-                            selectedTab = moveTapStartedInAnchor ? "move" : "anchor"
-                            self.lastMoveTapTime = nil
+    private var modeTabs: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(tabs) { tab in
+                    Button {
+                        if tab.id == "move" {
+                            let now = ProcessInfo.processInfo.systemUptime
+                            if let lastMoveTapTime, now - lastMoveTapTime < 0.32 {
+                                selectedTab = moveTapStartedInAnchor ? "move" : "anchor"
+                                self.lastMoveTapTime = nil
+                            } else {
+                                moveTapStartedInAnchor = selectedTab == "anchor"
+                                selectedTab = "move"
+                                lastMoveTapTime = now
+                            }
                         } else {
-                            moveTapStartedInAnchor = selectedTab == "anchor"
-                            selectedTab = "move"
-                            lastMoveTapTime = now
+                            selectedTab = tab.id
+                            lastMoveTapTime = nil
                         }
-                    } else {
-                        selectedTab = tab.id
-                        lastMoveTapTime = nil
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: tab.symbol).font(.system(size: 11, weight: .semibold))
+                            Text(tab.title.uppercased())
+                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(selectedTab == tab.id || (tab.id == "move" && selectedTab == "anchor") ? AstraTheme.accent : AstraTheme.secondaryText)
+                        .padding(.horizontal, 10)
+                        .frame(height: 31)
+                        .background(
+                            selectedTab == tab.id || (tab.id == "move" && selectedTab == "anchor")
+                                ? AstraTheme.accent.opacity(0.12) : AstraTheme.surface,
+                            in: RoundedRectangle(cornerRadius: 7)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 7)
+                                .stroke(selectedTab == tab.id || (tab.id == "move" && selectedTab == "anchor") ? AstraTheme.accent.opacity(0.55) : AstraTheme.separator, lineWidth: 0.7)
+                        }
                     }
-                    UISelectionFeedbackGenerator().selectionChanged()
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: tab.symbol).font(.system(size: 15, weight: .semibold))
-                        Text(tab.title.uppercased())
-                            .font(.system(size: 6, weight: .bold, design: .monospaced))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                    .foregroundStyle(selectedTab == tab.id || (tab.id == "move" && selectedTab == "anchor") ? AstraTheme.accent : AstraTheme.secondaryText)
-                    .frame(width: 54, height: 37)
-                    .background(
-                        selectedTab == tab.id || (tab.id == "move" && selectedTab == "anchor")
-                            ? AstraTheme.accent.opacity(0.12) : AstraTheme.surface,
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(selectedTab == tab.id || (tab.id == "move" && selectedTab == "anchor") ? AstraTheme.accent.opacity(0.5) : AstraTheme.separator, lineWidth: 0.7)
-                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
         }
-        .frame(width: 58)
-        .padding(.top, 4)
+        .background(AstraTheme.background)
     }
 
     @ViewBuilder

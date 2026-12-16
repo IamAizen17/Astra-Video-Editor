@@ -1557,10 +1557,16 @@ struct EditorWorkspaceView: View {
     }
 
     private var moreToolsSheet: some View {
-        MoreEditorToolsPanel { _ in
-            showingMore = false
-            showingVectorDrawing = true
-        }
+        MoreEditorToolsPanel(
+            onDrawPath: {
+                showingMore = false
+                showingVectorDrawing = true
+            },
+            onAddShape: { kind in
+                addShapeLayer(kind)
+                showingMore = false
+            }
+        )
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -4672,36 +4678,98 @@ struct EditorWorkspaceView: View {
 }
 
 private struct MoreEditorToolsPanel: View {
-    let onSelect: (String) -> Void
+    let onDrawPath: () -> Void
+    let onAddShape: (TimelineShapeKind) -> Void
     @Environment(\.dismiss) private var dismiss
-    private let tools: [(String, String)] = [
-        ("Vector Drawing", "point.topleft.down.to.point.bottomright.curvepath")
+
+    private let tools: [(String, String, TimelineShapeKind?)] = [
+        ("Rectangle", "rectangle", .rectangle),
+        ("Ellipse", "circle", .ellipse),
+        ("Polygon", "pentagon", .polygon),
+        ("Star", "star", .star)
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Capsule().fill(Color.white.opacity(0.2)).frame(width: 38, height: 4).frame(maxWidth: .infinity).padding(.top, 10)
-            Text("More Tools").font(.system(size: 18, weight: .bold)).padding(.horizontal, 18)
-            Text("Create editable vector paths on the composition canvas.").font(.system(size: 11)).foregroundStyle(AstraTheme.secondaryText).padding(.horizontal, 18)
+        NavigationStack {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
-                    ForEach(tools, id: \.0) { item in
-                        Button { dismiss(); onSelect(item.0) } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: item.1).font(.system(size: 17)).foregroundStyle(AstraTheme.accent)
-                                Text(item.0).font(.system(size: 11, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 12) {
+                    AstraSectionLabel(title: "Vector Tools")
+                    Button {
+                        onDrawPath()
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                                .font(.system(size: 18, weight: .medium))
+                                .foregroundStyle(AstraTheme.accent)
+                                .frame(width: 34, height: 34)
+                                .background(AstraTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Draw with Points")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(AstraTheme.primaryText)
+                                Text("Create an editable point-defined path")
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(AstraTheme.secondaryText)
                             }
-                            .padding(13).background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 11))
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(AstraTheme.subtleText)
                         }
-                        .buttonStyle(.plain)
+                        .padding(9)
+                        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.8))
                     }
+                    .buttonStyle(.plain)
+
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                        ForEach(tools, id: \.0) { item in
+                            Button {
+                                if let kind = item.2 { onAddShape(kind) }
+                                dismiss()
+                            } label: {
+                                VStack(spacing: 6) {
+                                    Image(systemName: item.1)
+                                        .font(.system(size: 19, weight: .medium))
+                                        .foregroundStyle(AstraTheme.accent)
+                                    Text(item.0)
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(AstraTheme.primaryText)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 66)
+                                .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.8))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    AstraUnavailableFeatureRow(
+                        title: "Import SVG",
+                        detail: "SVG parsing and conversion to editable Astra paths are not implemented.",
+                        symbol: "doc.badge.arrow.up"
+                    )
+                    AstraUnavailableFeatureRow(
+                        title: "Import Layered PSD",
+                        detail: "Layer extraction and PSD-to-composition mapping are not implemented.",
+                        symbol: "square.3.layers.3d"
+                    )
                 }
-                .padding(.horizontal, 18)
+                .padding(12)
             }
-            Spacer(minLength: 0)
+            .background(AstraTheme.background)
+            .navigationTitle("Vector")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AstraTheme.accent)
+                }
+            }
         }
-        .background(AstraTheme.surface).preferredColorScheme(.dark)
+        .preferredColorScheme(.dark)
     }
 }
 
