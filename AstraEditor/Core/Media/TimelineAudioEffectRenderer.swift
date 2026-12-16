@@ -468,8 +468,18 @@ enum TimelineAudioEffectRenderer {
             interleaved: false
         )
 
-        let converter = AVAudioConverter(from: engine.mainMixerNode.outputFormat(forBus: 0), to: outputFormat)!
         let maximumFramesPerBuffer = 4_096
+        do {
+            try engine.enableManualRenderingMode(
+                .offline,
+                format: inputFormat,
+                maximumFrameCount: AVAudioFrameCount(maximumFramesPerBuffer)
+            )
+        } catch {
+            throw TimelineAudioEffectRenderError.engineStartFailed(error.localizedDescription)
+        }
+
+        let converter = AVAudioConverter(from: engine.mainMixerNode.outputFormat(forBus: 0), to: outputFormat)!
         var renderedFrames = 0
         let expectedFrameCount = outputFrameCount
         let automation = TimelineGraphEngine.makeEvaluator(
