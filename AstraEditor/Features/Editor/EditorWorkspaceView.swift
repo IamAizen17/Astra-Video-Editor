@@ -4271,8 +4271,16 @@ struct EditorWorkspaceView: View {
             break
         case .elements:
             showingElementsPanel = true
-        case .effects:
+        case .presets:
+            if selectedTimelineLayer != nil {
+                showingPresetSettings = true
+            } else {
+                showNotice("Select a layer before opening presets.")
+            }
+        case .vector:
             showingMore = true
+        case .captions, .threeD, .drawing:
+            showNotice("\(tool.title) is unavailable because its engine is not implemented.")
         }
     }
 
