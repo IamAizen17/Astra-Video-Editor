@@ -101,7 +101,6 @@ struct EditorToolDock: View {
         }
         .background(Capsule(style: .continuous).fill(AstraTheme.background))
         .overlay(Capsule(style: .continuous).stroke(AstraTheme.separator, lineWidth: 0.9))
-        .padding(.horizontal, 12)
         .padding(.vertical, 5)
         .background(AstraTheme.background)
     }
