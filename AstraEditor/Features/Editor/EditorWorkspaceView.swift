@@ -2579,10 +2579,10 @@ struct EditorWorkspaceView: View {
                     togglePlayback()
                 } label: {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(AstraTheme.accent)
                         .frame(width: 36, height: 36)
-                        .background(AstraTheme.accent, in: Circle())
+                        .contentShape(Rectangle())
                 }
                 .disabled(activeComposition == nil)
                 .accessibilityLabel(isPlaying ? "Pause" : "Play")
