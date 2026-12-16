@@ -11,6 +11,7 @@
 - [x] Add a direct Home-to-Projects library action and tighten Home/New Project spacing and control density.
 - [x] Compact Projects sorting/import controls, remove the oversized import information card and increase responsive grid density.
 - [ ] Complete Home and Projects responsive layouts against docs/References.
+- [x] Make the compact editor preview/timeline allocation responsive to short landscape viewports.
 - [ ] Rebuild the editor shell and contextual tool dock against the supplied workspace references.
 - [ ] Complete reference-by-reference editor panel implementation and engine coverage audit.
 
