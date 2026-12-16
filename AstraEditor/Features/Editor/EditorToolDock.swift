@@ -29,7 +29,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
         case .audio: return "waveform"
         case .text: return "textformat"
         case .elements: return "square.grid.2x2"
-        case .captions: return "captions.bubble"
+        case .captions: return "text.bubble"
         case .presets: return "square.grid.2x2.fill"
         case .threeD: return "cube"
         case .drawing: return "pencil.tip.crop.circle"

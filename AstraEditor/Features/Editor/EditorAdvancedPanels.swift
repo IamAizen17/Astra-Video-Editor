@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import Photos
 import UniformTypeIdentifiers
 
@@ -318,7 +319,7 @@ struct AudioLayerSettingsPanel: View {
 
 @MainActor
 struct CompositionExportPanel: View {
-    private enum ExportOutputKind {
+    private enum ExportOutputKind: Equatable {
         case video
         case projectFile
     }

@@ -128,7 +128,7 @@ Follow the supplied Editor Workspace and Empty Composition references.
 
 ### Shapes
 - Compact, scrollable grid with consistent icon scale and labels.
-- Use the reference's first-page catalog and second-page extension. Supported shapes create layers; Capsule, Slice, Flower, Star 4, Star 6 and Gear remain disabled until generators exist.
+- Use the reference's first-page catalog and second-page extension. Preset actions are available for selected layers; Captions, 3D and Drawing remain visibly disabled. Supported shapes create layers; Capsule, Slice, Flower, Star 4, Star 6 and Gear remain disabled until generators exist.
 - Selection creates a real shape layer and closes the picker.
 
 ### Elements

@@ -14,6 +14,7 @@ This file is the implementation contract for every control represented in docs/R
 | Shape picker | TimelineShapeKind, TimelineEditingOperations.addShape, shape compositor | Implemented for the 23 model-backed shapes. The reference's Capsule, Slice, Flower, Star 4, Star 6 and Gear entries are shown disabled because those shape generators do not exist. |
 | Null | TimelineLayerSource.null, hierarchy/parenting engine | Implemented as a non-rendering control/parent layer. |
 | Empty Group | TimelineLayerSource.group, group/ungroup engine | Implemented for grouping and hierarchy. |
+| Presets | LayerPresetPanel, LayerPresetStore and selected-layer preset commands | Implemented for supported layer preset operations. |
 | Project element | ElementsPanel, ProjectPackageService, project import workflow | Project import is supported; optional media inclusion is supported. |
 | Vector path drawing | VectorDrawingPanel, TimelineEditingOperations.addVectorPath, shape compositor | Implemented for point-defined editable paths. This is not a complete SVG/PSD vector importer. |
 | Move & Transform | LayerTransformPanel, TimelineTransform, TimelineGraphEngine | Implemented for position, anchor, rotation, scale, skew, keyframes and Fine trackpad interaction. |
