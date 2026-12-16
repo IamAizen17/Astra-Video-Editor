@@ -145,9 +145,13 @@ struct LayerTransformPanel: View {
             Rectangle().fill(AstraTheme.separator).frame(height: 1)
             HStack(spacing: 8) {
                 utilityRail
-                controlSurface
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .layoutPriority(1)
+                ZStack(alignment: .topTrailing) {
+                    controlSurface
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .layoutPriority(1)
+                    transformOptionsMenu
+                        .padding(6)
+                }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
@@ -324,48 +328,48 @@ struct LayerTransformPanel: View {
         VStack(spacing: 13) {
             railAction("Keyframe", symbol: keyframeIsActive ? "diamond.fill" : "diamond", active: keyframeIsActive) { toggleCurrentAnimation() }
             railAction("Graph", symbol: "chart.xyaxis.line", active: false) { openGraphEditor() }
-            Menu {
-                Button("Copy \(activeTitle)") { copyCurrentProperty() }
-                Button("Paste \(activeTitle)") { pasteCurrentProperty() }
-                    .disabled(TimelineTransformClipboard.properties[activeProperty ?? ""] == nil)
-                Button(trackpadSnappingEnabled ? "Disable Trackpad Snapping" : "Enable Trackpad Snapping") {
-                    trackpadSnappingEnabled.toggle()
-                }
-                Button("Copy All Transform") { TimelineTransformClipboard.transform = transform }
-                Button("Paste All Transform") {
-                    if let copied = TimelineTransformClipboard.transform {
-                        transform = copied
-                        scaleLinked = abs(copied.scaleX - copied.scaleY) < 0.0001
-                    }
-                }
-                .disabled(TimelineTransformClipboard.transform == nil)
-                if selectedTab == "scale" {
-                    Button("Fit to Comp") { setScaleMode(.fit) }
-                    Button("Stretch to Comp") { setScaleMode(.stretch) }
-                    Button("Fill to Comp") { setScaleMode(.fill) }
-                }
-                Button("Reset Current Property", role: .destructive) { resetCurrentProperty() }
-                Button("Reset All Transform", role: .destructive) {
-                    transform = .identity
-                    scaleLinked = true
-                }
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold))
-                    Text("MORE")
-                        .font(.system(size: 6, weight: .bold, design: .monospaced))
-                        .lineLimit(1)
-                }
-                .foregroundStyle(AstraTheme.secondaryText)
-                .frame(width: 46, height: 42)
-                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(AstraTheme.separator, lineWidth: 1))
-                .contentShape(Rectangle())
-            }
             Spacer(minLength: 0)
         }
         .frame(width: 58)
         .padding(.top, 4)
+    }
+
+    private var transformOptionsMenu: some View {
+        Menu {
+            Button("Copy \(activeTitle)") { copyCurrentProperty() }
+            Button("Paste \(activeTitle)") { pasteCurrentProperty() }
+                .disabled(TimelineTransformClipboard.properties[activeProperty ?? ""] == nil)
+            Button(trackpadSnappingEnabled ? "Disable Trackpad Snapping" : "Enable Trackpad Snapping") {
+                trackpadSnappingEnabled.toggle()
+            }
+            Button("Copy All Transform") { TimelineTransformClipboard.transform = transform }
+            Button("Paste All Transform") {
+                if let copied = TimelineTransformClipboard.transform {
+                    transform = copied
+                    scaleLinked = abs(copied.scaleX - copied.scaleY) < 0.0001
+                }
+            }
+            .disabled(TimelineTransformClipboard.transform == nil)
+            if selectedTab == "scale" {
+                Button("Fit to Comp") { setScaleMode(.fit) }
+                Button("Stretch to Comp") { setScaleMode(.stretch) }
+                Button("Fill to Comp") { setScaleMode(.fill) }
+            }
+            Button("Reset Current Property", role: .destructive) { resetCurrentProperty() }
+            Button("Reset All Transform", role: .destructive) {
+                transform = .identity
+                scaleLinked = true
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(AstraTheme.secondaryText)
+                .frame(width: 34, height: 34)
+                .background(AstraTheme.elevated, in: Circle())
+                .overlay(Circle().stroke(AstraTheme.separator, lineWidth: 0.8))
+                .contentShape(Circle())
+        }
+        .accessibilityLabel("More transform settings")
     }
 
     private var keyframeIsActive: Bool {
