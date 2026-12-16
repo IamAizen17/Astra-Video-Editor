@@ -45,13 +45,20 @@ enum TimelineAudioEffectRenderer {
         let modifiedAt = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         let sourceIdentity = "\(sourceURL.path)|\(sourceSize)|\(modifiedAt)"
         let sourceHash = hash(sourceIdentity)
-        let extractedURL = directory.appendingPathComponent("source-\(sourceHash).m4a")
+        let sourceExtension = sourceURL.pathExtension.lowercased()
+        let preservesPCM = ["caf", "wav", "aif", "aiff"].contains(sourceExtension)
+        let extractedExtension = preservesPCM ? sourceExtension : "m4a"
+        let extractedURL = directory.appendingPathComponent("source-\(sourceHash).\(extractedExtension)")
         let extractedIsValid = fileManager.fileExists(atPath: extractedURL.path)
             && ((try? fileManager.attributesOfItem(atPath: extractedURL.path)[.size] as? NSNumber)?.intValue ?? 0) > 0
         if !extractedIsValid {
             try? fileManager.removeItem(at: extractedURL)
             do {
-                try await AudioExtractionService().extractAudio(from: sourceURL, to: extractedURL)
+                if preservesPCM {
+                    try fileManager.copyItem(at: sourceURL, to: extractedURL)
+                } else {
+                    try await AudioExtractionService().extractAudio(from: sourceURL, to: extractedURL)
+                }
             } catch {
                 try? fileManager.removeItem(at: extractedURL)
                 throw error
@@ -500,38 +507,88 @@ enum TimelineAudioEffectRenderer {
         }
         player.play()
 
+        let canRenderDirectly = converter.inputFormat.commonFormat == outputFormat.commonFormat
+            && converter.inputFormat.channelCount == outputFormat.channelCount
+            && abs(converter.inputFormat.sampleRate - outputFormat.sampleRate) < 0.5
+            && converter.inputFormat.isInterleaved == outputFormat.isInterleaved
+        var consecutiveUnavailableFrames = 0
         while renderedFrames < expectedFrameCount {
             try Task.checkCancellation()
             let remaining = expectedFrameCount - renderedFrames
             let requestedCount = min(maximumFramesPerBuffer, remaining)
-            guard let sourceBuffer = AVAudioPCMBuffer(
-                pcmFormat: converter.inputFormat,
-                frameCapacity: AVAudioFrameCount(requestedCount)
-            ), let outputBuffer = AVAudioPCMBuffer(
+            guard let outputBuffer = AVAudioPCMBuffer(
                 pcmFormat: outputFormat,
                 frameCapacity: AVAudioFrameCount(requestedCount)
             ) else {
                 throw TimelineAudioEffectRenderError.renderProducedNoAudio
             }
 
-            var conversionError: NSError?
-            let status = converter.convert(to: outputBuffer, error: &conversionError) { _, inputStatus in
-                let requested = AVAudioFrameCount(requestedCount)
-                do {
-                    try engine.renderOffline(requested, to: sourceBuffer)
-                    inputStatus.pointee = .haveData
-                    return sourceBuffer
-                } catch {
-                    inputStatus.pointee = .noDataNow
-                    return nil
+            if canRenderDirectly {
+                let renderStatus = try engine.renderOffline(
+                    AVAudioFrameCount(requestedCount),
+                    to: outputBuffer
+                )
+                if renderStatus == .cannotDoInCurrentContext {
+                    consecutiveUnavailableFrames += 1
+                    guard consecutiveUnavailableFrames <= 64 else {
+                        throw TimelineAudioEffectRenderError.renderTimedOut
+                    }
+                    Thread.sleep(forTimeInterval: 0.001)
+                    continue
+                }
+                consecutiveUnavailableFrames = 0
+                if renderStatus == .insufficientDataFromInputNode && outputBuffer.frameLength == 0 {
+                    break
+                }
+                if renderStatus == .error {
+                    throw TimelineAudioEffectRenderError.renderFailed
+                }
+            } else {
+                guard let sourceBuffer = AVAudioPCMBuffer(
+                    pcmFormat: converter.inputFormat,
+                    frameCapacity: AVAudioFrameCount(requestedCount)
+                ) else {
+                    throw TimelineAudioEffectRenderError.renderProducedNoAudio
+                }
+                var conversionError: NSError?
+                var offlineRenderError: Error?
+                let status = converter.convert(to: outputBuffer, error: &conversionError) { _, inputStatus in
+                    do {
+                        let renderStatus = try engine.renderOffline(
+                            AVAudioFrameCount(requestedCount),
+                            to: sourceBuffer
+                        )
+                        if renderStatus == .cannotDoInCurrentContext {
+                            inputStatus.pointee = .noDataNow
+                            return nil
+                        }
+                        if renderStatus == .error {
+                            offlineRenderError = TimelineAudioEffectRenderError.renderFailed
+                            inputStatus.pointee = .noDataNow
+                            return nil
+                        }
+                        if renderStatus == .insufficientDataFromInputNode && sourceBuffer.frameLength == 0 {
+                            inputStatus.pointee = .endOfStream
+                            return nil
+                        }
+                        inputStatus.pointee = .haveData
+                        return sourceBuffer
+                    } catch {
+                        offlineRenderError = error
+                        inputStatus.pointee = .noDataNow
+                        return nil
+                    }
+                }
+                if let offlineRenderError { throw offlineRenderError }
+                if let conversionError { throw conversionError }
+                if status == .error { throw TimelineAudioEffectRenderError.renderFailed }
+                if outputBuffer.frameLength == 0 {
+                    if status == .endOfStream { break }
+                    throw TimelineAudioEffectRenderError.renderTimedOut
                 }
             }
-            if let conversionError { throw conversionError }
-            if status == .error { throw TimelineAudioEffectRenderError.renderFailed }
-            if outputBuffer.frameLength == 0 {
-                if status == .endOfStream { break }
-                throw TimelineAudioEffectRenderError.renderTimedOut
-            }
+
+            guard outputBuffer.frameLength > 0 else { break }
             Self.applyAutomation(
                 to: outputBuffer,
                 firstOutputSample: renderedFrames,
@@ -542,7 +599,6 @@ enum TimelineAudioEffectRenderer {
             try outputFile.write(from: outputBuffer)
             renderedFrames += Int(outputBuffer.frameLength)
         }
-
         engine.stop()
         attachedEffects.forEach(engine.detach)
         player.stop()
