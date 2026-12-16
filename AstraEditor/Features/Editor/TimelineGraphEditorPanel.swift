@@ -13,7 +13,7 @@ private enum TimelineGraphMode: String, CaseIterable, Identifiable {
         switch self {
         case .value: return "Value"
         case .speed: return "Speed"
-        case .curve: return "Curve"
+        case .curve: return "Easing"
         }
     }
 }
@@ -155,9 +155,13 @@ struct TimelineGraphEditorPanel: View {
             } else {
                 propertyToolbar
                 graphToolbar
-                graph
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .layoutPriority(1)
+                HStack(spacing: 0) {
+                    graphUtilityRail
+                    Rectangle().fill(AstraTheme.separator).frame(width: 0.7)
+                    graph
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .layoutPriority(1)
+                }
                 graphFooter
             }
         }
@@ -216,7 +220,7 @@ struct TimelineGraphEditorPanel: View {
             }
             .accessibilityLabel("Cancel graph edits")
             VStack(alignment: .leading, spacing: 2) {
-                Text("GRAPH EDITOR")
+                Text(graphMode == .curve ? "EASING CURVE" : "GRAPH EDITOR")
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .tracking(1.1)
                     .foregroundStyle(AstraTheme.primaryText)
@@ -304,80 +308,122 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var graphToolbar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                HStack(spacing: 2) {
-                    graphModeButton(.value, symbol: "waveform.path")
-                    graphModeButton(.speed, symbol: "speedometer")
-                    graphModeButton(.curve, symbol: "point.3.connected.trianglepath.dotted")
-                }
-                .padding(3)
-                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-
-                graphToolButton("minus.magnifyingglass", action: { viewport.zoom(by: 1 / 1.25, anchorX: viewport.laneWidth / 2) }, enabled: viewport.zoomScale > TimelineViewportModel.minimumZoomScale && graphMode != .curve)
-                graphToolButton("plus.magnifyingglass", action: { viewport.zoom(by: 1.25, anchorX: viewport.laneWidth / 2) }, enabled: viewport.zoomScale < TimelineViewportModel.maximumZoomScale && graphMode != .curve)
-                Button {
-                    viewport.setFollowMode(.centered, frameRate: frameRate)
-                } label: {
-                    Text("Fit to Project")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(AstraTheme.primaryText)
-                        .padding(.horizontal, 9)
-                        .frame(height: 32)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
-                }
-                .disabled(graphMode == .curve)
-                .opacity(graphMode == .curve ? 0.4 : 1)
-
-                graphToolButton("chevron.left", action: { selectNeighbor(-1) }, enabled: !propertyKeyframes.isEmpty)
-                graphToolButton("chevron.right", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
-                graphToolButton(isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square", action: toggleMultiSelect, enabled: !propertyKeyframes.isEmpty && graphMode != .curve)
-                graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
-                Menu {
-                    Button("Pan Earlier") { viewport.pan(horizontalPoints: viewport.laneWidth * 0.15) }
-                        .disabled(graphMode == .curve)
-                    Button("Pan Later") { viewport.pan(horizontalPoints: -viewport.laneWidth * 0.15) }
-                        .disabled(graphMode == .curve)
-                    if graphMode == .curve {
-                        Divider()
-                        Button(allowCurveOvershoot ? "Clamp Curve to 0–100%" : "Allow Overshoot") {
-                            allowCurveOvershoot.toggle()
-                        }
-                    }
-                    if graphMode != .curve {
-                        Divider()
-                        Button(isMultiSelectEnabled ? "Finish Multi-Select" : "Select Multiple") { toggleMultiSelect() }
-                        Button("Select All Keyframes") { selectAllKeyframes() }
-                            .disabled(propertyKeyframes.isEmpty)
-                        Divider()
-                        Button("Copy Selected Keyframes") { copySelectedKeyframes() }
-                            .disabled(selectedKeyframeIDs.isEmpty)
-                        Button("Paste Selected at Playhead") { pasteSelectedKeyframesAtPlayhead() }
-                            .disabled(copiedKeyframes.isEmpty)
-                        Divider()
-                        Button("Keyframe Velocity…") { showingVelocityEditor = true }
-                            .disabled(graphTargetKeyframe == nil)
-                        Divider()
-                        Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
-                        Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
-                        Divider()
-                        Button("Delete Selected Keyframes", role: .destructive) { deleteSelectedKeyframes() }
-                            .disabled(selectedKeyframeIDs.isEmpty && selectedKeyframeID == nil)
-                    }
-                    Button("Copy Curve") { copiedCurve = graphMode == .curve ? selectedCurveSegment?.start : selectedKeyframe }
-                    Button("Paste Curve") { pasteCurve(toAll: false) }
-                    Button("Paste Curve to All") { pasteCurve(toAll: true) }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 13, weight: .bold))
-                        .frame(width: 32, height: 32)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
-                }
-                .foregroundStyle(AstraTheme.primaryText)
+        HStack(spacing: 8) {
+            HStack(spacing: 2) {
+                graphModeButton(.value, symbol: "waveform.path")
+                graphModeButton(.speed, symbol: "speedometer")
+                graphModeButton(.curve, symbol: "point.3.connected.trianglepath.dotted")
             }
-            .padding(.horizontal, 12)
+            .padding(3)
+            .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+
+            Spacer(minLength: 4)
+
+            graphToolButton(
+                "minus.magnifyingglass",
+                action: { viewport.zoom(by: 1 / 1.25, anchorX: viewport.laneWidth / 2) },
+                enabled: viewport.zoomScale > TimelineViewportModel.minimumZoomScale && graphMode != .curve
+            )
+            graphToolButton(
+                "plus.magnifyingglass",
+                action: { viewport.zoom(by: 1.25, anchorX: viewport.laneWidth / 2) },
+                enabled: viewport.zoomScale < TimelineViewportModel.maximumZoomScale && graphMode != .curve
+            )
+            Button {
+                viewport.setFollowMode(.centered, frameRate: frameRate)
+            } label: {
+                Text("Fit")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(AstraTheme.primaryText)
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
+                    .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .disabled(graphMode == .curve)
+            .opacity(graphMode == .curve ? 0.4 : 1)
         }
-        .padding(.bottom, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(AstraTheme.background)
+    }
+
+    private var graphUtilityRail: some View {
+        VStack(spacing: 9) {
+            Button { closePanel() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(width: 31, height: 31)
+                    .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+            }
+            .accessibilityLabel("Close Graph Editor")
+
+            if graphMode != .curve {
+                graphToolButton("diamond.fill", action: addKeyframeAtPlayhead, enabled: true)
+                    .accessibilityLabel("Add keyframe at playhead")
+                graphToolButton("chevron.up", action: { selectNeighbor(-1) }, enabled: !propertyKeyframes.isEmpty)
+                    .accessibilityLabel("Select previous keyframe")
+                graphToolButton("chevron.down", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
+                    .accessibilityLabel("Select next keyframe")
+                graphToolButton(
+                    isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square",
+                    action: toggleMultiSelect,
+                    enabled: !propertyKeyframes.isEmpty
+                )
+                .accessibilityLabel(isMultiSelectEnabled ? "Finish multi-select" : "Select multiple keyframes")
+            }
+
+            graphMoreMenu
+            Spacer(minLength: 0)
+        }
+        .frame(width: 42)
+        .padding(.top, 7)
+        .padding(.bottom, 6)
+        .background(AstraTheme.surface)
+    }
+
+    private var graphMoreMenu: some View {
+        Menu {
+            Button("Pan Earlier") { viewport.pan(horizontalPoints: viewport.laneWidth * 0.15) }
+                .disabled(graphMode == .curve)
+            Button("Pan Later") { viewport.pan(horizontalPoints: -viewport.laneWidth * 0.15) }
+                .disabled(graphMode == .curve)
+            if graphMode == .curve {
+                Divider()
+                Button(allowCurveOvershoot ? "Clamp Curve to 0–100%" : "Allow Overshoot") {
+                    allowCurveOvershoot.toggle()
+                }
+            } else {
+                Divider()
+                Button(isMultiSelectEnabled ? "Finish Multi-Select" : "Select Multiple") { toggleMultiSelect() }
+                Button("Select All Keyframes") { selectAllKeyframes() }
+                    .disabled(propertyKeyframes.isEmpty)
+                Divider()
+                Button("Copy Selected Keyframes") { copySelectedKeyframes() }
+                    .disabled(selectedKeyframeIDs.isEmpty)
+                Button("Paste Selected at Playhead") { pasteSelectedKeyframesAtPlayhead() }
+                    .disabled(copiedKeyframes.isEmpty)
+                Divider()
+                Button("Keyframe Velocity…") { showingVelocityEditor = true }
+                    .disabled(graphTargetKeyframe == nil)
+                Divider()
+                Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
+                Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
+                    .disabled(copiedKeyframe == nil)
+                Button("Delete Selected Keyframes", role: .destructive) { deleteSelectedKeyframes() }
+                    .disabled(selectedKeyframeIDs.isEmpty && selectedKeyframeID == nil)
+            }
+            Divider()
+            Button("Copy Curve") { copiedCurve = graphMode == .curve ? selectedCurveSegment?.start : selectedKeyframe }
+            Button("Paste Curve") { pasteCurve(toAll: false) }
+            Button("Paste Curve to All") { pasteCurve(toAll: true) }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(AstraTheme.primaryText)
+                .frame(width: 31, height: 31)
+                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+        }
+        .accessibilityLabel("More Graph Editor actions")
     }
 
     private func graphModeButton(_ mode: TimelineGraphMode, symbol: String) -> some View {
