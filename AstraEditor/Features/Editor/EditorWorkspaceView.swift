@@ -865,7 +865,7 @@ struct EditorWorkspaceView: View {
 
     private func compactWorkspace(geometry: GeometryProxy) -> some View {
         let isCompactViewport = geometry.size.height < 500
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             preview
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .frame(minHeight: isCompactViewport ? 88 : 150)
