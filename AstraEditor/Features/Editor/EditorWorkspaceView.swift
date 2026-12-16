@@ -845,26 +845,30 @@ struct EditorWorkspaceView: View {
     }
 
     private func timelineHeight(for geometry: GeometryProxy) -> CGFloat {
+        let isCompactViewport = geometry.size.height < 500
         let headerHeight: CGFloat = timelineWorkspaceMode == .fullScreen ? 0 : 44
-        let availableHeight = max(geometry.size.height - headerHeight, 320)
+        let availableHeight = max(geometry.size.height - headerHeight, isCompactViewport ? 220 : 320)
+        let minimumTimelineHeight: CGFloat = isCompactViewport ? 112 : 190
         let preferred: CGFloat
         switch timelineWorkspaceMode {
         case .compact:
-            preferred = min(max(availableHeight * 0.30, 190), 260)
+            preferred = min(max(availableHeight * 0.30, minimumTimelineHeight), isCompactViewport ? 180 : 260)
         case .expanded:
-            preferred = min(max(availableHeight * 0.46, 260), 400)
+            preferred = min(max(availableHeight * 0.46, isCompactViewport ? 180 : 260), isCompactViewport ? 260 : 400)
         case .fullScreen:
             preferred = availableHeight
         }
-        let availableMaximum = max(availableHeight - 252, 180)
+        let reservedPreviewAndControls: CGFloat = isCompactViewport ? 156 : 252
+        let availableMaximum = max(availableHeight - reservedPreviewAndControls, minimumTimelineHeight)
         return min(compactTimelineHeight ?? preferred, availableMaximum)
     }
 
     private func compactWorkspace(geometry: GeometryProxy) -> some View {
+        let isCompactViewport = geometry.size.height < 500
         VStack(spacing: 0) {
             preview
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .frame(minHeight: 150)
+                .frame(minHeight: isCompactViewport ? 88 : 150)
             transport
             timelineResizeHandle(geometry: geometry)
             timelineHeader
