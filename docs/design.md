@@ -120,7 +120,7 @@ Follow the supplied Editor Workspace and Empty Composition references.
 
 ### Bottom tool dock
 - Horizontal, compact, touch-first tool strip.
-- Supported tools include Media, Audio, Shapes, Text, Elements, Effects and Vector Path.
+- Supported tools include Media, Audio, Shapes, Text, Elements, Presets and Vector Path. Effects remain in the selected-layer action panel. Captions, 3D and Drawing appear disabled until their engines exist.
 - Do not show unsupported Captions, 3D, Drawing, transitions or other engine-less tools as working actions.
 - Selection opens contextual actions instead of permanently expanding all controls.
 
@@ -128,12 +128,12 @@ Follow the supplied Editor Workspace and Empty Composition references.
 
 ### Shapes
 - Compact, scrollable grid with consistent icon scale and labels.
-- Use the complete supported TimelineShapeKind catalog.
+- Use the reference's first-page catalog and second-page extension. Supported shapes create layers; Capsule, Slice, Flower, Star 4, Star 6 and Gear remain disabled until generators exist.
 - Selection creates a real shape layer and closes the picker.
 
 ### Elements
 - Two-column compact catalog matching the reference.
-- Working items: Null, Empty Group and Project import.
+- Working items: Null, Empty Group and Project import. Camera, Transitions, 3D Particles and Aurora are disabled. Adjustment Layer is disabled until its compositing engine exists.
 - Camera and Adjustment Layer must be shown as unavailable until their rendering/compositing engines exist.
 - Transitions, 3D Particles and Aurora are unavailable until a corresponding model and renderer exist.
 - Disabled entries must explain the missing engine and cannot mutate the project.

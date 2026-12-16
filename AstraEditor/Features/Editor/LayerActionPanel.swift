@@ -5,6 +5,8 @@ private struct LayerPanelAction: Identifiable {
     let symbol: String
     let identifier: String
     var isActive = false
+    var isAvailable = true
+    var unavailableReason: String?
     var id: String { identifier }
 }
 
@@ -20,8 +22,21 @@ struct LayerActionPanel: View {
     private var supportsVolume: Bool { asset.kind == .audio || (asset.kind == .video && hasAudio) }
 
     private var actions: [LayerPanelAction] {
+        if asset.kind == .precomposition {
+            return [
+                .init(title: "Undo Precomp", symbol: "arrow.uturn.backward", identifier: "Undo Precomp", isAvailable: false, unavailableReason: "A targeted un-precompose command is not implemented."),
+                .init(title: "Border & Shadow", symbol: "square.on.square", identifier: "Border and Shadow"),
+                .init(title: "Blend & Opacity", symbol: "circle.lefthalf.filled", identifier: "Blending and Opacity"),
+                .init(title: "Mask", symbol: "square.on.square.dashed", identifier: "Mask", isAvailable: false, unavailableReason: "General layer-mask authoring is not implemented."),
+                .init(title: "Transform", symbol: "move.3d", identifier: "Move and Transform"),
+                .init(title: "Motion Sculpt", symbol: "waveform.path", identifier: "Motion Sculpt", isAvailable: false, unavailableReason: "No motion-sculpt engine is available."),
+                .init(title: "Edit Group", symbol: "square.stack.3d.down.right", identifier: "Open Precomposition"),
+                .init(title: "Presets", symbol: "square.grid.2x2", identifier: "Presets"),
+                .init(title: "Effects", symbol: "slider.horizontal.3", identifier: "Effects")
+            ]
+        }
+
         var values: [LayerPanelAction] = []
-        if asset.kind == .precomposition { values.append(.init(title: "Open", symbol: "arrow.up.forward.app", identifier: "Open Precomposition")) }
         if supportsSpeed { values.append(.init(title: "Speed", symbol: "speedometer", identifier: "Speed")) }
         if asset.kind == .text { values.append(.init(title: "Text", symbol: "textformat", identifier: "Edit Text")) }
         values += [
@@ -42,6 +57,10 @@ struct LayerActionPanel: View {
             }
             return true
         }
+    }
+
+    private var visibleActions: [LayerPanelAction] {
+        asset.kind == .precomposition || isExpanded ? actions : Array(actions.prefix(5))
     }
 
     private var gridColumns: [GridItem] {
@@ -71,7 +90,7 @@ struct LayerActionPanel: View {
                         .frame(width: 26, height: 26)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("SELECTED LAYER")
+                    Text(asset.kind == .precomposition ? "PRE-COMPOSITION" : "SELECTED LAYER")
                         .font(.system(size: 8, weight: .bold, design: .monospaced))
                         .tracking(1)
                         .foregroundStyle(AstraTheme.secondaryText)
@@ -81,7 +100,7 @@ struct LayerActionPanel: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                Text(isExpanded ? "TOOLS" : "LAYER")
+                Text(asset.kind == .precomposition ? "ACTIONS" : (isExpanded ? "TOOLS" : "LAYER"))
                     .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundStyle(AstraTheme.accent)
             }
@@ -89,27 +108,45 @@ struct LayerActionPanel: View {
             .padding(.bottom, 6)
 
             LazyVGrid(columns: gridColumns, spacing: 0) {
-                ForEach(isExpanded ? actions : Array(actions.prefix(5))) { action in
-                    Button { onAction(action.identifier) } label: {
-                        VStack(spacing: 5) {
-                            Image(systemName: action.symbol)
-                                .font(.system(size: 15, weight: .semibold))
-                            Text(action.title)
-                                .font(.system(size: 8, weight: .medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
+                ForEach(visibleActions) { action in
+                    if action.isAvailable {
+                        Button { onAction(action.identifier) } label: {
+                            VStack(spacing: 5) {
+                                Image(systemName: action.symbol)
+                                    .font(.system(size: 15, weight: .semibold))
+                                Text(action.title)
+                                    .font(.system(size: 7, weight: .medium))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.65)
+                            }
+                            .foregroundStyle(isLocked ? AstraTheme.subtleText : (action.isActive ? AstraTheme.accent : AstraTheme.primaryText))
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(action.isActive ? AstraTheme.accent.opacity(0.09) : AstraTheme.surface)
+                            .overlay(Rectangle().stroke(AstraTheme.separator.opacity(0.85), lineWidth: 0.5))
+                            .contentShape(Rectangle())
                         }
-                        .foregroundStyle(isLocked ? AstraTheme.subtleText : (action.isActive ? AstraTheme.accent : AstraTheme.primaryText))
+                        .buttonStyle(.plain)
+                        .disabled(isLocked)
+                    } else {
+                        VStack(spacing: 4) {
+                            Image(systemName: action.symbol)
+                                .font(.system(size: 14, weight: .semibold))
+                            Text(action.title)
+                                .font(.system(size: 7, weight: .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.65)
+                            Text("NO ENGINE")
+                                .font(.system(size: 5, weight: .bold, design: .monospaced))
+                        }
+                        .foregroundStyle(AstraTheme.subtleText)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(action.isActive ? AstraTheme.accent.opacity(0.09) : AstraTheme.surface)
-                        .overlay(Rectangle().stroke(AstraTheme.separator.opacity(0.85), lineWidth: 0.5))
-                        .contentShape(Rectangle())
+                        .background(AstraTheme.surface.opacity(0.65))
+                        .overlay(Rectangle().stroke(AstraTheme.separator, style: StrokeStyle(lineWidth: 0.5, dash: [2, 2])))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("\(action.title), unavailable. \(action.unavailableReason ?? "Engine not implemented.")")
                     }
-                    .buttonStyle(.plain)
-                    .disabled(isLocked)
                 }
             }
-            .padding(.horizontal, 0)
             .padding(.bottom, 6)
         }
         .background(AstraTheme.surface)
@@ -126,5 +163,4 @@ struct LayerActionPanel: View {
                 }
         )
     }
-
 }

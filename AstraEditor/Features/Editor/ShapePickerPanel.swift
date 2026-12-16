@@ -45,7 +45,8 @@ struct ShapePickerPanel: View {
             ShapeOption(title: "Line", shape: .line, symbol: "line.diagonal"),
             ShapeOption(title: "Speech Bubble", shape: .speechBubble, symbol: "bubble.left.fill"),
             ShapeOption(title: "Starburst", shape: .starburst, symbol: "sun.max.fill"),
-            ShapeOption(title: "Path", shape: .path, symbol: "point.topleft.down.to.point.bottomright.curvepath")
+            ShapeOption(title: "Path", shape: .path, symbol: "point.topleft.down.to.point.bottomright.curvepath"),
+            ShapeOption(title: "Heart", shape: .heart, symbol: "heart.fill")
         ]
     ]
 

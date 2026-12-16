@@ -11,7 +11,7 @@ This file is the implementation contract for every control represented in docs/R
 | Project format settings | EditorProject, TimelineComposition, ProjectSettingsPanel | Implemented for aspect, dimensions, frame rate, duration and background. |
 | Preview settings | EditorPreviewSettings, PreviewQualityController, proxy/cache services | Implemented for preview quality, cache and preview-only proxies. |
 | Editing settings | TimelineEditingSettings, timeline command and viewport services | Implemented for current snapping and timeline preferences. |
-| Shape picker | TimelineShapeKind, TimelineEditingOperations.addShape, shape compositor | Implemented for the model's shape catalog, including rectangle, ellipse, polygon, star and path. |
+| Shape picker | TimelineShapeKind, TimelineEditingOperations.addShape, shape compositor | Implemented for the 23 model-backed shapes. The reference's Capsule, Slice, Flower, Star 4, Star 6 and Gear entries are shown disabled because those shape generators do not exist. |
 | Null | TimelineLayerSource.null, hierarchy/parenting engine | Implemented as a non-rendering control/parent layer. |
 | Empty Group | TimelineLayerSource.group, group/ungroup engine | Implemented for grouping and hierarchy. |
 | Project element | ElementsPanel, ProjectPackageService, project import workflow | Project import is supported; optional media inclusion is supported. |
@@ -31,12 +31,15 @@ These must not be presented as working controls. If shown to match a reference c
 
 | UI item | Current source evidence | Missing implementation |
 |---|---|---|
+| Reference shape variants (Capsule, Slice, Flower, Star 4, Star 6, Gear) | No matching TimelineShapeKind or shape path generator exists. | Shape path definitions, fill/stroke behavior and editable model support. |
 | Camera layer | TimelineLayerSource.camera exists, but source resolution returns nil for camera. | Camera model, projection, camera transform/evaluation and renderer. |
 | Adjustment Layer | TimelineLayerSource.adjustment exists, but source resolution returns nil and effect-reference resolution excludes adjustment targets. | Adjustment compositing semantics, effect-stack evaluation against underlying layers, ordering and export parity. |
 | Transitions | No transition layer model or dedicated transition runtime in the timeline/render engine. | Transition model, parameters, time evaluation, preview and export renderer. |
 | 3D Particles | No particle layer model or particle renderer. | Particle simulation, 3D scene representation, deterministic frame evaluation and GPU renderer. |
 | Aurora | No Aurora layer/effect model or renderer. | Defined effect contract and preview/export implementation. |
 | Motion Sculpt | No motion-sculpt model, authoring UI contract or renderer. | Feature definition, model, interaction and rendering engine. |
+| Undo Precomp action | General timeline undo exists, but no targeted un-precompose command or operation identity is exposed to the layer action panel. | Safe un-precompose operation with restoration of nested layers, timing, media references, mattes and project history. |
+| General Mask authoring | Matte composition is supported for selected precompose workflows, but there is no general layer-mask authoring panel or mask object model. | Editable mask layer/path model, mask modes/feather/expansion and preview/export parity. |
 | 3D editing | Current transform model and compositor are 2D; no 3D scene/camera pipeline. | 3D transforms, camera, depth ordering, lights and renderer. |
 | Captions / automatic subtitles | Text layers exist, but no caption track, transcription or subtitle timing engine. | Caption model, speech-to-text/timing workflow and export integration. |
 | Freehand brush drawing | Point-defined vector paths exist, but no brush/stroke engine. | Pressure-aware stroke model, brush library and raster/vector renderer. |
