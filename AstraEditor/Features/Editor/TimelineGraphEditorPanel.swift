@@ -31,6 +31,7 @@ struct TimelineGraphEditorPanel: View {
     private let onSeekFrame: ((Int) -> Void)?
     private let currentFrame: Int
     private let frameRate: Int
+    private let compositionDurationFrames: Int
     private let initialKeyframes: [TimelineKeyframe]
     private let layerStartFrame: Int
     @Binding private var viewport: TimelineViewportModel
@@ -63,6 +64,7 @@ struct TimelineGraphEditorPanel: View {
         keyframes: [TimelineKeyframe],
         currentFrame: Int = 0,
         frameRate: Int = 30,
+        compositionDurationFrames: Int = 0,
         initialProperty: String? = nil,
         initialSelectedKeyframeIDs: Set<UUID> = [],
         layerStartFrame: Int = 0,
@@ -80,6 +82,7 @@ struct TimelineGraphEditorPanel: View {
         self.onSeekFrame = onSeekFrame
         self.currentFrame = max(currentFrame, 0)
         self.frameRate = min(max(frameRate, 1), 240)
+        self.compositionDurationFrames = max(compositionDurationFrames, 0)
         let sortedKeyframes = keyframes.sorted {
             if $0.frame != $1.frame { return $0.frame < $1.frame }
             if $0.property != $1.property { return $0.property < $1.property }
@@ -218,17 +221,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Button {
-                onPreviewChange(initialKeyframes)
-                closePanel()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 34, height: 34)
-                    .background(AstraTheme.elevated, in: Circle())
-            }
-            .accessibilityLabel("Cancel graph edits")
+        HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(graphMode == .curve ? "Easing curve" : "Graph Editor")
                     .font(.system(size: 14, weight: .semibold))
@@ -246,13 +239,13 @@ struct TimelineGraphEditorPanel: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(AstraTheme.background)
                     .padding(.horizontal, 18)
-                    .frame(height: 34)
+                    .frame(height: 32)
                     .background(AstraTheme.accent, in: Capsule())
             }
         }
         .foregroundStyle(AstraTheme.primaryText)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 7)
     }
 
     private var emptyState: some View {
@@ -316,6 +309,12 @@ struct TimelineGraphEditorPanel: View {
         .padding(.vertical, 8)
     }
 
+    private func fitGraphToComposition() {
+        let durationFrames = max(compositionDurationFrames, propertyKeyframes.last?.frame ?? 1)
+        let duration = TimelineTimebase.seconds(for: durationFrames, frameRate: frameRate)
+        viewport.fitComposition(duration: duration, laneWidth: viewport.laneWidth)
+    }
+
     private var graphToolbar: some View {
         HStack(spacing: 5) {
             graphToolButton(
@@ -329,7 +328,7 @@ struct TimelineGraphEditorPanel: View {
                 enabled: viewport.zoomScale < TimelineViewportModel.maximumZoomScale && graphMode != .curve
             )
             Button {
-                viewport.setFollowMode(.centered, frameRate: frameRate)
+                fitGraphToComposition()
             } label: {
                 Text("Fit to project")
                     .font(.system(size: 10, weight: .semibold))
