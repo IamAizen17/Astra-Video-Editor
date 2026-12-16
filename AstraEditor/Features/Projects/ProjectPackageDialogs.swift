@@ -7,37 +7,104 @@ struct ProjectPackageExportSheet: View {
     @State private var includeMedia = true
 
     var body: some View {
-        NavigationView {
-            Form {
-                Section("Package contents") {
-                    Toggle("Include imported media", isOn: $includeMedia)
-                    Text(includeMedia
-                         ? "The project, compositions and imported source files will be packaged together."
-                         : "Only the project structure and editable layers will be included. Media layers will be omitted.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("PROJECT PACKAGE")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .tracking(1.1)
+                            .foregroundStyle(AstraTheme.accent)
+                        Text(projectName)
+                            .font(.system(size: 19, weight: .bold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                        Text("Choose what to include in the editable Astra project file.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        AstraSectionLabel(title: "Package Contents")
+                        Toggle(isOn: $includeMedia) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Include imported media")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(AstraTheme.primaryText)
+                                Text(includeMedia
+                                     ? "Project, compositions and imported source files are packaged together."
+                                     : "Only the project structure and editable layers are included. Media layers will be omitted.")
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(AstraTheme.secondaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .tint(AstraTheme.accent)
+                    }
+                    .padding(12)
+                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
+
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.shield")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(AstraTheme.accent)
+                            Text("Astra Project Format")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(AstraTheme.primaryText)
+                        }
+                        Text("The .astrapjf file uses a compact, reversible encoded format. It is not encrypted and does not prevent someone from reverse engineering or extracting its contents.")
+                            .font(.system(size: 9))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(12)
+                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
                 }
-                Section("Project file format") {
-                    Label("No password required", systemImage: "checkmark.shield")
-                    Text("Astra stores project data in a compact, reversible encoded format. This is not encryption and does not prevent someone from reverse engineering or extracting the contents.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                .padding(14)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
-            .navigationTitle("Export Project")
+            .background(AstraTheme.background)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button {
+                    onExport(includeMedia)
+                    dismiss()
+                } label: {
+                    HStack {
+                        Image(systemName: "square.and.arrow.up")
+                        Text("Export Project File")
+                    }
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 45)
+                    .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .padding(.bottom, 7)
+                .background(AstraTheme.surface)
+                .overlay(alignment: .top) { Rectangle().fill(AstraTheme.separator).frame(height: 0.8) }
+            }
+            .navigationTitle("Project File")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Export") {
-                        onExport(includeMedia)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
                         dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AstraTheme.secondaryText)
                     }
+                    .accessibilityLabel("Close project export")
                 }
             }
         }
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -88,7 +155,7 @@ struct ProjectPackageImportSheet: View {
                         .foregroundStyle(AstraTheme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(16)
+                .padding(12)
             }
             .background(AstraTheme.background)
             .navigationTitle("Inspect Project")
@@ -118,9 +185,9 @@ struct ProjectPackageImportSheet: View {
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(AstraTheme.secondaryText)
         }
-        .padding(14)
+        .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(AstraTheme.separator, lineWidth: 1))
     }
 
