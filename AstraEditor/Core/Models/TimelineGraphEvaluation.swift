@@ -55,6 +55,72 @@ enum TimelineGraphEngine {
         }
     }
 
+    struct GraphSample {
+        let frame: Double
+        let value: Double
+    }
+
+    /// Samples the same compiled value evaluator used by preview and export.
+    /// The requested range is clipped to the animated interval before sampling.
+    static func valueGraphSamples(
+        keyframes: [TimelineKeyframe],
+        property: String,
+        dimension: Int,
+        frameRange: ClosedRange<Double>,
+        sampleCount: Int = 320
+    ) -> [GraphSample] {
+        let points = TimelineKeyframeEditing.canonicalized(keyframes.filter { $0.property == property })
+        guard let fallback = points.first?.values else { return [] }
+        let evaluator = Evaluator(points: points, fallback: fallback)
+        return sampledGraphPoints(points: points, frameRange: frameRange, sampleCount: sampleCount) { frame in
+            let values = evaluator.value(at: frame)
+            return values.indices.contains(dimension) ? values[dimension] : 0
+        }
+    }
+
+    /// Samples signed scalar velocity or spatial path-speed magnitude in value-units/second.
+    static func speedGraphSamples(
+        keyframes: [TimelineKeyframe],
+        property: String,
+        dimension: Int,
+        frameRange: ClosedRange<Double>,
+        frameRate: Int,
+        sampleCount: Int = 320
+    ) -> [GraphSample] {
+        let points = TimelineKeyframeEditing.canonicalized(keyframes.filter { $0.property == property })
+        let framesPerSecond = Double(min(max(frameRate, 1), 240))
+        return sampledGraphPoints(points: points, frameRange: frameRange, sampleCount: sampleCount) { frame in
+            let perFrame = isSpatialProperty(property)
+                ? spatialSpeedMagnitude(points: points, at: frame)
+                : velocity(points: points, at: frame, dimension: dimension)
+            return perFrame * framesPerSecond
+        }
+    }
+
+    private static func sampledGraphPoints(
+        points: [TimelineKeyframe],
+        frameRange: ClosedRange<Double>,
+        sampleCount: Int,
+        valueAt: (Double) -> Double
+    ) -> [GraphSample] {
+        guard let first = points.first, let last = points.last,
+              frameRange.lowerBound.isFinite, frameRange.upperBound.isFinite,
+              frameRange.lowerBound <= frameRange.upperBound else { return [] }
+        let lower = max(frameRange.lowerBound, Double(first.frame))
+        let upper = min(frameRange.upperBound, Double(last.frame))
+        guard lower <= upper else { return [] }
+        guard upper > lower else {
+            return [GraphSample(frame: lower, value: valueAt(lower))]
+        }
+        let count = min(max(sampleCount, 1), 4_096)
+        return (0...count).map { index in
+            let progress = Double(index) / Double(count)
+            let frame = lower + (upper - lower) * progress
+            let value = valueAt(frame)
+            return GraphSample(frame: frame, value: value.isFinite ? value : 0)
+        }
+    }
+
     private struct CompiledEvaluatorKey: Hashable {
         let compositionID: UUID
         let compositionRevision: Int
@@ -151,6 +217,10 @@ enum TimelineGraphEngine {
     /// Custom Bezier tracks use the exact dy/dx derivative of the evaluated cubic segment.
     static func velocity(keyframes: [TimelineKeyframe], property: String, at frame: Double, dimension: Int) -> Double {
         let points = TimelineKeyframeEditing.canonicalized(keyframes.filter { $0.property == property })
+        return velocity(points: points, at: frame, dimension: dimension)
+    }
+
+    private static func velocity(points: [TimelineKeyframe], at frame: Double, dimension: Int) -> Double {
         guard frame.isFinite, dimension >= 0, points.count > 1,
               let first = points.first, let last = points.last,
               frame >= Double(first.frame), frame <= Double(last.frame) else { return 0 }
@@ -708,6 +778,10 @@ enum TimelineGraphEngine {
 
     static func spatialSpeedMagnitude(keyframes: [TimelineKeyframe], property: String = "position", at frame: Double) -> Double {
         let points = TimelineKeyframeEditing.canonicalized(keyframes.filter { $0.property == property })
+        return spatialSpeedMagnitude(points: points, at: frame)
+    }
+
+    private static func spatialSpeedMagnitude(points: [TimelineKeyframe], at frame: Double) -> Double {
         guard frame.isFinite, points.count > 1,
               let first = points.first, let last = points.last,
               frame >= Double(first.frame), frame <= Double(last.frame) else { return 0 }
@@ -723,7 +797,7 @@ enum TimelineGraphEngine {
         }
         let dimensions = max(points.map { $0.values.count }.max() ?? 1, 1)
         let components = (0..<dimensions).map {
-            velocity(keyframes: keyframes, property: property, at: frame, dimension: $0)
+            velocity(points: points, at: frame, dimension: $0)
         }
         return vectorMagnitude(components)
     }
