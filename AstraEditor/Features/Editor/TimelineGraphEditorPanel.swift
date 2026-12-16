@@ -411,7 +411,7 @@ struct TimelineGraphEditorPanel: View {
     private var graphFooter: some View {
         VStack(spacing: 8) {
             HStack {
-                Text(graphMode == .curve ? "CURVE EDITOR" : (graphMode == .speed ? "SPEED GRAPH" : "EASING PRESETS"))
+                Text(graphMode == .curve ? "EASING CURVE" : (graphMode == .speed ? "SPEED GRAPH" : "VALUE GRAPH"))
                     .font(.system(size: 9, weight: .bold, design: .rounded))
                     .tracking(0.9)
                     .foregroundStyle(AstraTheme.secondaryText)

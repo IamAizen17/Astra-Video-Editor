@@ -386,7 +386,7 @@ struct CompositionExportPanel: View {
                 .padding(16)
             }
             .background(AstraTheme.background)
-            .navigationTitle("Render Composition")
+            .navigationTitle("Export & Share")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -415,7 +415,44 @@ struct CompositionExportPanel: View {
     }
 
     private var settingsContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 13) {
+            VStack(alignment: .leading, spacing: 8) {
+                AstraSectionLabel(title: "Output Format", trailing: "Supported")
+                HStack(spacing: 9) {
+                    Image(systemName: "film")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(AstraTheme.accent)
+                        .frame(width: 34, height: 34)
+                        .background(AstraTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Video · MP4")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                        Text("H.264 video with mixed timeline audio")
+                            .font(.system(size: 9))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                    }
+                    Spacer()
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(AstraTheme.accent)
+                }
+                .padding(9)
+                .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.accent.opacity(0.55), lineWidth: 0.8))
+                AstraUnavailableFeatureRow(
+                    title: "HEVC / H.265",
+                    detail: "The current video writer exports H.264 only.",
+                    symbol: "film"
+                )
+                AstraUnavailableFeatureRow(
+                    title: "PNG, Image Sequence and GIF",
+                    detail: "Still-image and animated-image export engines are not implemented.",
+                    symbol: "photo"
+                )
+                Text("Astra project packages can be exported from Projects using the project actions menu.")
+                    .font(.system(size: 9))
+                    .foregroundStyle(AstraTheme.secondaryText)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 sectionLabel("RESOLUTION")
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {

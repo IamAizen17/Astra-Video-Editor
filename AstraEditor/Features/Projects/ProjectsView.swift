@@ -42,13 +42,13 @@ struct ProjectsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 19) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(selectedProjectIDs.isEmpty ? "Projects" : "Select Projects")
-                            .font(.system(size: 27, weight: .bold, design: .rounded))
+                            .font(.system(size: 22, weight: .bold))
                         Text(selectedProjectIDs.isEmpty ? "\(store.projects.count) saved project\(store.projects.count == 1 ? "" : "s")" : "\(selectedProjectIDs.count) selected")
-                            .font(.system(size: 12)).foregroundStyle(AstraTheme.secondaryText)
+                            .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
                     }
                     Spacer()
                     Menu {
@@ -73,8 +73,8 @@ struct ProjectsView: View {
                         Button { showingAEPImporter = true } label: { Label("Import After Effects Project (.aep)", systemImage: "film") }
                     } label: {
                         Label("Import", systemImage: "square.and.arrow.down")
-                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(AstraTheme.background)
-                            .padding(.horizontal, 13).frame(height: 40)
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 12).frame(height: 36)
                             .background(AstraTheme.accent, in: Capsule())
                     }
                     .accessibilityLabel("Import project")
@@ -100,7 +100,7 @@ struct ProjectsView: View {
                             .accessibilityLabel("Dismiss keyboard")
                     }
                 }
-                .padding(13).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 13))
+                .padding(10).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 13).stroke(AstraTheme.separator, lineWidth: 1))
 
                 HStack(spacing: 8) {
@@ -126,13 +126,13 @@ struct ProjectsView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 38)
                     .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 18))
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 10)], spacing: 10) {
                         ForEach(visibleProjects) { project in projectRow(project) }
                     }
                 }
                 if let error = store.lastError { Text(error).font(.footnote).foregroundStyle(.orange) }
             }
-            .padding(.horizontal, 18).padding(.top, 25).padding(.bottom, 25)
+            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 18)
             .frame(maxWidth: 850).frame(maxWidth: .infinity)
         }
         .background(AstraTheme.background)
@@ -278,9 +278,9 @@ struct ProjectsView: View {
                     ProjectThumbnail(project: project, height: 52)
                         .frame(width: 78, height: 52)
                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(project.name)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AstraTheme.primaryText)
                             .lineLimit(1)
                         Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
@@ -312,11 +312,11 @@ struct ProjectsView: View {
             }
             .accessibilityLabel("Project actions for \(project.name)")
         }
-        .padding(10)
+        .padding(8)
         .background(isSelected ? AstraTheme.accent.opacity(0.09) : AstraTheme.surface,
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .stroke(isSelected ? AstraTheme.accent.opacity(0.65) : AstraTheme.separator, lineWidth: 1))
+            .stroke(isSelected ? AstraTheme.accent.opacity(0.65) : AstraTheme.separator, lineWidth: 0.8))
         .contextMenu { projectContextMenu(project, isSelected: isSelected) }
     }
     

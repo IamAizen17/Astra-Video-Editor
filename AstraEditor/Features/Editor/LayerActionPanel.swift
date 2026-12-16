@@ -53,8 +53,8 @@ struct LayerActionPanel: View {
             Capsule()
                 .fill(AstraTheme.secondaryText.opacity(0.5))
                 .frame(width: 32, height: 3)
-                .padding(.top, 7)
-                .padding(.bottom, 8)
+                .padding(.top, 5)
+                .padding(.bottom, 5)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -68,7 +68,7 @@ struct LayerActionPanel: View {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.up")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(AstraTheme.secondaryText)
-                        .frame(width: 28, height: 28)
+                        .frame(width: 26, height: 26)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("SELECTED LAYER")
@@ -100,7 +100,7 @@ struct LayerActionPanel: View {
                                 .minimumScaleFactor(0.7)
                         }
                         .foregroundStyle(isLocked ? AstraTheme.subtleText : (action.isActive ? AstraTheme.accent : AstraTheme.primaryText))
-                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .frame(maxWidth: .infinity, minHeight: 48)
                         .background(action.isActive ? AstraTheme.accent.opacity(0.09) : AstraTheme.surface)
                         .overlay(Rectangle().stroke(AstraTheme.separator.opacity(0.85), lineWidth: 0.5))
                         .contentShape(Rectangle())
@@ -110,7 +110,7 @@ struct LayerActionPanel: View {
                 }
             }
             .padding(.horizontal, 0)
-            .padding(.bottom, 8)
+            .padding(.bottom, 6)
         }
         .background(AstraTheme.surface)
         .overlay(alignment: .top) { Rectangle().fill(AstraTheme.separator).frame(height: 1) }

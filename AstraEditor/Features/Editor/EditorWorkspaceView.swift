@@ -1663,44 +1663,63 @@ struct EditorWorkspaceView: View {
     }
 
     private var compositionHeader: some View {
-        HStack(spacing: 10) {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold))
-                    .frame(width: 38, height: 38)
-                    .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AstraTheme.separator, lineWidth: 1))
+        HStack(spacing: 7) {
+            AstraCompactIconButton(symbol: "chevron.left", accessibilityLabel: "Back") {
+                dismiss()
             }
-            .accessibilityLabel("Back")
             Button {
                 renameValue = project.name
                 showingRename = true
             } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(project.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(project.name)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
                     Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
-                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .font(.system(size: 8, weight: .medium, design: .monospaced))
                         .foregroundStyle(AstraTheme.secondaryText)
                 }
-                .foregroundStyle(AstraTheme.primaryText).frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(AstraTheme.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Rename composition")
-            Button { showingSettings = true } label: {
-                Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .semibold))
-                    .frame(width: 38, height: 38).background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
+            Menu {
+                Button {
+                    renameValue = project.name
+                    showingRename = true
+                } label: {
+                    Label("Rename Project", systemImage: "pencil")
+                }
+                Button {
+                    compositionScale = 1
+                } label: {
+                    Label("Reset Preview Zoom", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+                .disabled(project.previewSettings.lockCompositionScale)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(AstraTheme.primaryText)
+                    .frame(width: 36, height: 40)
+                    .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
             }
-            .accessibilityLabel("Composition settings")
-            Button { showingExportSheet = true } label: {
-                Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(AstraTheme.background).frame(width: 40, height: 38)
-                    .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityLabel("Project actions")
+            AstraCompactIconButton(symbol: "gearshape", accessibilityLabel: "Project settings") {
+                showingSettings = true
             }
-            .accessibilityLabel("Render")
+            AstraCompactIconButton(symbol: "square.and.arrow.up", accessibilityLabel: "Render", isEmphasized: true) {
+                showingExportSheet = true
+            }
         }
-        .foregroundStyle(AstraTheme.primaryText).padding(.horizontal, 13).padding(.vertical, 8)
+        .foregroundStyle(AstraTheme.primaryText)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
         .background(AstraTheme.background)
-        .overlay(alignment: .bottom) { Rectangle().fill(AstraTheme.separator).frame(height: 1) }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(AstraTheme.separator).frame(height: 0.8)
+        }
     }
 
     private var layerHeader: some View {
