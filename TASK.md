@@ -1,9 +1,17 @@
 # Astra Editor: Editor and Timeline Rebuild Plan
 
-> Updated: 2026-12-13  
+> Updated: 2026-12-16  
 > Target branch: `rebranding`  
 > Scope: native SwiftUI editor workspace, timeline interaction, timeline domain engine, playback, preview, audio, rendering, persistence and regression coverage.  
 > Product direction: an original professional mobile editor using the interaction principles of Alight Motion and established compositing-editor conventions. This is not a pixel-for-pixel clone.
+
+## UI redesign progress
+
+- [x] Establish Astra technical-mobile design direction: near-black/charcoal surfaces, electric-blue accent, compact contextual controls and adaptive iPhone/iPad layouts.
+- [x] Add a direct Home-to-Projects library action and tighten Home/New Project spacing and control density.
+- [ ] Complete Home and Projects responsive layouts against docs/References.
+- [ ] Rebuild the editor shell and contextual tool dock against the supplied workspace references.
+- [ ] Complete reference-by-reference editor panel implementation and engine coverage audit.
 
 ## Engineering rules
 
