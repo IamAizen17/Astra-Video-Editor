@@ -1490,3 +1490,44 @@ Crash mitigation commits: 879c1962, 0b2b93fe, 2aa1199e, c7f3cf7, 65525e1. User-r
 - [x] Split audio-effect render cache identity construction into explicit components to avoid Swift type-checker complexity while preserving field order and values.
 - [x] Write audio render silence padding in bounded 2,048-frame chunks until the expected output length is reached.
 - [ ] Verify the latest rebranding commit with the iOS Simulator build/test workflow and a manual unsigned archive run.
+
+
+## Full UI rebuild: approved reference parity
+
+**Updated:** 2026-12-16  
+**Target:** existing rebranding branch and redesign PR  
+**Visual direction:** technical, compact, electric blue, adaptive mobile-first  
+**Normative references:** docs/References/
+
+- [x] Inspect and rename all 18 supplied reference images to descriptive filenames without modifying image bytes.
+- [x] Add a reference README describing each screen and the annotated Move & Transform requirements.
+- [x] Audit the current UI and map supplied controls to existing models and engines.
+- [x] Document engine-backed controls and unavailable features in docs/UI-ENGINE-COVERAGE.md.
+- [ ] Replace the previous green-accent design constraint with the approved electric-blue design system.
+- [ ] Implement shared SwiftUI tokens and compact reusable controls.
+- [ ] Rebuild Home as a compact project-first mobile dashboard.
+- [ ] Rebuild Projects library with compact responsive cards, search, sorting and contextual actions.
+- [ ] Rebuild New Project as a compact aspect/resolution/frame-rate/background workflow.
+- [ ] Rebuild Project Settings tabs and format controls to match the references.
+- [ ] Rebuild the editor top bar, preview/transport layout, timeline chrome and bottom tool dock to match the supplied workspace.
+- [ ] Rebuild Shape picker with the complete supported shape catalog.
+- [ ] Rebuild Elements picker; expose Null, Empty Group and Project import; mark Camera, Adjustment, Transitions, 3D Particles and Aurora unavailable.
+- [ ] Rebuild Vector tools; wire editable point paths and supported shape creation; mark SVG and layered PSD import unavailable.
+- [ ] Rebuild Move & Transform control placement to match the annotated reference.
+- [ ] Rebuild Graph Editor with distinct Value Graph, Speed Graph and Easing Curve layouts while preserving the existing graph engine.
+- [ ] Rebuild Effects stack and precomposition contextual actions without changing render semantics.
+- [ ] Rebuild Export & Share UI around supported MP4/H.264 and Astra project package flows; list unsupported formats/codecs.
+- [ ] Audit every enabled control against the engine coverage matrix.
+- [ ] Add/update UI and model regression tests for changed workflows.
+- [ ] Run XcodeGen validation, iOS Simulator build/tests and inspect the resulting workflow logs.
+- [ ] Verify Home -> New Project -> Editor, Home -> Projects -> Existing Project -> Editor, export, settings, graph and transform flows on iPhone and iPad.
+- [ ] Confirm physical-device behavior separately; Simulator success does not establish device performance or layout.
+
+### Non-negotiable UI rebuild constraints
+
+- Recreate the supplied references at device-relative scale and preserve their control placement and interaction model.
+- Keep the app native SwiftUI and iOS/iPadOS 16 compatible.
+- Do not rewrite project serialization, media import, timeline commands, undo/redo, compositor, Metal preview, audio engine, effect ABI or export internals merely to change presentation.
+- Preserve all working behavior and project compatibility.
+- Do not expose engine-less features as working controls.
+- Keep changes on rebranding; do not create branches or PRs.
