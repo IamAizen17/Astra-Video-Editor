@@ -148,21 +148,31 @@ struct TimelineGraphEditorPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Capsule()
+                .fill(AstraTheme.secondaryText.opacity(0.45))
+                .frame(width: 38, height: 4)
+                .padding(.top, 7)
+                .padding(.bottom, 4)
             header
             Rectangle().fill(AstraTheme.separator).frame(height: 1)
             if propertyNames.isEmpty {
                 emptyState
             } else {
-                propertyToolbar
-                graphToolbar
                 HStack(spacing: 0) {
                     graphUtilityRail
                     Rectangle().fill(AstraTheme.separator).frame(width: 0.7)
-                    graph
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .layoutPriority(1)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 4) {
+                            propertyToolbar.frame(maxWidth: .infinity)
+                            graphToolbar
+                        }
+                        .padding(.trailing, 8)
+                        graph
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .layoutPriority(1)
+                        graphFooter
+                    }
                 }
-                graphFooter
             }
         }
         .background(AstraTheme.background.ignoresSafeArea())
@@ -213,16 +223,15 @@ struct TimelineGraphEditorPanel: View {
                 onPreviewChange(initialKeyframes)
                 closePanel()
             } label: {
-                Image(systemName: "xmark")
+                Image(systemName: "chevron.left")
                     .font(.system(size: 13, weight: .semibold))
                     .frame(width: 34, height: 34)
                     .background(AstraTheme.elevated, in: Circle())
             }
             .accessibilityLabel("Cancel graph edits")
             VStack(alignment: .leading, spacing: 2) {
-                Text(graphMode == .curve ? "EASING CURVE" : "GRAPH EDITOR")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .tracking(1.1)
+                Text(graphMode == .curve ? "Easing curve" : "Graph Editor")
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(AstraTheme.primaryText)
                 Text(selectedProperty.isEmpty ? "Animation curves" : propertyDisplayName(selectedProperty))
                     .font(.system(size: 10, weight: .medium))
@@ -308,17 +317,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var graphToolbar: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 2) {
-                graphModeButton(.value, symbol: "waveform.path")
-                graphModeButton(.speed, symbol: "speedometer")
-                graphModeButton(.curve, symbol: "point.3.connected.trianglepath.dotted")
-            }
-            .padding(3)
-            .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
-
-            Spacer(minLength: 4)
-
+        HStack(spacing: 5) {
             graphToolButton(
                 "minus.magnifyingglass",
                 action: { viewport.zoom(by: 1 / 1.25, anchorX: viewport.laneWidth / 2) },
@@ -332,19 +331,16 @@ struct TimelineGraphEditorPanel: View {
             Button {
                 viewport.setFollowMode(.centered, frameRate: frameRate)
             } label: {
-                Text("Fit")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(AstraTheme.primaryText)
-                    .padding(.horizontal, 10)
-                    .frame(height: 32)
-                    .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                Text("Fit to project")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AstraTheme.accent)
+                    .padding(.horizontal, 7)
+                    .frame(height: 30)
             }
             .disabled(graphMode == .curve)
             .opacity(graphMode == .curve ? 0.4 : 1)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(AstraTheme.background)
+        .padding(.vertical, 4)
     }
 
     private var graphUtilityRail: some View {
@@ -455,128 +451,57 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var graphFooter: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text(graphMode == .curve ? "EASING CURVE" : (graphMode == .speed ? "SPEED GRAPH" : "VALUE GRAPH"))
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .tracking(0.9)
+        HStack(spacing: 12) {
+            Button { cycleGraphMode(-1) } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(AstraTheme.secondaryText)
-                Spacer()
-                Menu {
-                    ForEach(TimelineTemporalBezierMode.allCases) { mode in
-                        Button(mode.title) { applyTemporalMode(mode) }
-                    }
-                } label: {
-                    Label((graphTargetKeyframe?.temporalBezierMode ?? .independent).title, systemImage: "point.3.connected.trianglepath.dotted")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(AstraTheme.accent)
-                }
-                .disabled(graphTargetKeyframe == nil)
-                if isSpatialTimelineProperty(selectedProperty) {
-                    Menu {
-                        ForEach(TimelineSpatialBezierMode.allCases) { mode in
-                            Button(mode.title) { applySpatialMode(mode) }
-                        }
-                        Button(graphTargetKeyframe?.isRoving == true ? "Disable Roving" : "Enable Roving") { toggleRoving() }
-                    } label: {
-                        Label("Spatial", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(AstraTheme.accent)
-                    }
-                }
+                    .frame(width: 34, height: 36)
             }
+            .accessibilityLabel("Previous graph mode")
 
-            if graphMode == .value {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
-                        ForEach(TimelineEasingPreset.allCases) { preset in
-                            Button { applyPreset(preset) } label: {
-                                VStack(spacing: 5) {
-                                    presetGlyph(preset)
-                                        .frame(width: 38, height: 24)
-                                    Text(preset.title)
-                                        .font(.system(size: 9, weight: .medium))
-                                        .lineLimit(1)
-                                }
-                                .foregroundStyle(isPresetSelected(preset) ? AstraTheme.accent : AstraTheme.secondaryText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 7)
-                                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-                            }
-                        }
-                    }
-                }
-            } else if graphMode == .curve {
-                HStack(spacing: 12) {
-                    Button { cycleCurvePreset(-1) } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 11, weight: .bold))
-                    }
-                    .accessibilityLabel("Previous easing preset")
-                    Spacer(minLength: 4)
-                    Text(curveBezierDescription)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(AstraTheme.secondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Spacer(minLength: 4)
-                    Button { cycleCurvePreset(1) } label: {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .bold))
-                    }
-                    .accessibilityLabel("Next easing preset")
-                    Menu {
-                        Button("Copy Curve") { copiedCurve = selectedCurveSegment?.start }
-                            .disabled(selectedCurveSegment == nil)
-                        Button("Paste Curve") { pasteCurve(toAll: false) }
-                            .disabled(copiedCurve == nil || selectedCurveSegment == nil)
-                        Button("Paste Curve to All Keyframes") { pasteCurve(toAll: true) }
-                            .disabled(copiedCurve == nil || propertyKeyframes.count < 2)
-                        Divider()
-                        Button(allowCurveOvershoot ? "Clamp Curve to 0–100%" : "Allow Overshoot") {
-                            allowCurveOvershoot.toggle()
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 30, height: 30)
-                            .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Curve editor options")
-                }
-                .foregroundStyle(AstraTheme.primaryText)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 7)
-                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-            } else {
-                HStack(spacing: 10) {
-                    Text(graphTargetKeyframe.map { "FRAME \($0.frame)" } ?? "NO KEY SELECTED")
-                    Spacer()
-                    if let target = graphTargetKeyframe {
-                        Text(String(format: "%.4f → %.4f", temporalSpeed(for: target, incoming: true), temporalSpeed(for: target, incoming: false)))
-                    } else {
-                        Text("—")
-                    }
-                    Text("UNITS / SEC")
-                }
-                .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                .foregroundStyle(AstraTheme.secondaryText)
+            VStack(spacing: 2) {
+                Text(graphMode == .curve ? "EASING CURVE" : graphMode.title.uppercased())
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(1)
+                    .foregroundStyle(AstraTheme.primaryText)
+                Text(graphReadout)
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .lineLimit(1)
             }
+            .frame(maxWidth: .infinity)
 
-            if graphMode == .value {
-                HStack(spacing: 10) {
-                    Text(graphTargetKeyframe.map { "FRAME \($0.frame)" } ?? "NO KEY SELECTED")
-                    Spacer()
-                    Text(graphTargetKeyframe?.values.indices.contains(selectedDimension) == true
-                         ? graphTargetKeyframe!.values[selectedDimension].formatted(.number.precision(.fractionLength(0...2)))
-                         : "—")
-                    Text("VALUE")
-                }
-                .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                .foregroundStyle(AstraTheme.secondaryText)
+            Button { cycleGraphMode(1) } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .frame(width: 34, height: 36)
             }
+            .accessibilityLabel("Next graph mode")
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(AstraTheme.surface)
+    }
+
+    private var graphReadout: String {
+        guard let target = graphTargetKeyframe else { return "Select a keyframe" }
+        switch graphMode {
+        case .value:
+            let value = target.values.indices.contains(selectedDimension) ? target.values[selectedDimension] : 0
+            return "F\\(target.frame)  ·  \\(value.formatted(.number.precision(.fractionLength(0...2))))"
+        case .speed:
+            return "F\\(target.frame)  ·  \\(String(format: "%.3g", speedAtFrame(target.frame))) /s"
+        case .curve:
+            return curveBezierDescription
+        }
+    }
+
+    private func cycleGraphMode(_ direction: Int) {
+        let modes = TimelineGraphMode.allCases
+        guard let index = modes.firstIndex(of: graphMode), !modes.isEmpty else { return }
+        graphMode = modes[(index + direction + modes.count) % modes.count]
     }
 
     private func activePreset(for keyframe: TimelineKeyframe) -> TimelineEasingPreset {
@@ -1208,15 +1133,15 @@ struct TimelineGraphEditorPanel: View {
 
     private var graph: some View {
         GeometryReader { geometry in
-            let availableWidth = max(geometry.size.width - 52, 1)
-            let availableHeight = max(geometry.size.height - 38, 1)
-            let curvePlotSide = min(max(geometry.size.width - 160, 1), availableHeight)
-            let curveGroupWidth = curvePlotSide + 100
-            let curveOriginX = max((geometry.size.width - curveGroupWidth) / 2, 32)
+            let availableWidth = max(geometry.size.width - 42, 1)
+            let availableHeight = max(geometry.size.height - 30, 1)
+            let curvePlotSide = min(max(geometry.size.width - 150, 1), availableHeight)
+            let curveGroupWidth = curvePlotSide + 92
+            let curveOriginX = max((geometry.size.width - curveGroupWidth) / 2, 22)
             let rect = graphMode == .curve
-                ? CGRect(x: curveOriginX, y: 12, width: curvePlotSide, height: curvePlotSide)
-                : CGRect(x: 38, y: 12, width: availableWidth, height: availableHeight)
-            let curvePanelCenterX = curveOriginX + curvePlotSide + 50
+                ? CGRect(x: curveOriginX, y: 10, width: curvePlotSide, height: curvePlotSide)
+                : CGRect(x: 34, y: 10, width: availableWidth, height: availableHeight)
+            let curvePanelCenterX = curveOriginX + curvePlotSide + 46
             let range = graphValueRange
             let frames = frameRange
             ZStack(alignment: .topLeading) {
@@ -1351,16 +1276,7 @@ struct TimelineGraphEditorPanel: View {
                 }
                 }
 
-                Text(graphMode == .value ? "VALUE" : (graphMode == .speed ? "SPEED" : "PROGRESS"))
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .foregroundStyle(AstraTheme.secondaryText)
-                    .rotationEffect(.degrees(-90))
-                    .position(x: 10, y: rect.midY)
-                Text(graphMode == .curve ? "INTERVAL TIME" : "FRAME")
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .foregroundStyle(AstraTheme.secondaryText)
-                    .position(x: rect.midX, y: geometry.size.height - 7)
-                if graphMode == .curve {
+remove axis labels                if graphMode == .curve {
                     curvePresetPanel
                         .frame(height: rect.height)
                         .position(x: curvePanelCenterX, y: rect.midY)
@@ -1368,8 +1284,8 @@ struct TimelineGraphEditorPanel: View {
             }
             .coordinateSpace(name: "timelineGraph")
         }
-        .frame(minHeight: 280)
-        .padding(.horizontal, 8)
+        .frame(minHeight: 180)
+        .padding(.horizontal, 5)
         .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal, 8)
         .padding(.bottom, 8)
@@ -1383,11 +1299,17 @@ struct TimelineGraphEditorPanel: View {
                 line.move(to: CGPoint(x: rect.minX, y: y))
                 line.addLine(to: CGPoint(x: rect.maxX, y: y))
                 context.stroke(line, with: .color(AstraTheme.separator.opacity(0.7)), lineWidth: 0.7)
-                let value = graphValueRange.upperBound - (graphValueRange.upperBound - graphValueRange.lowerBound) * Double(step) / 4
-                context.draw(
-                    Text(String(format: "%.2f", value)).font(.system(size: 8, design: .monospaced)).foregroundColor(AstraTheme.secondaryText),
-                    at: CGPoint(x: 18, y: y)
-                )
+                if step == 0 || step == 4 {
+                    let value = step == 0 ? graphValueRange.upperBound : graphValueRange.lowerBound
+                    let suffix = graphMode == .speed ? "/s" : (graphMode == .curve ? "%" : "")
+                    let displayValue = graphMode == .curve ? value * 100 : value
+                    context.draw(
+                        Text(String(format: "%.3g%@", displayValue, suffix))
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundColor(AstraTheme.secondaryText),
+                        at: CGPoint(x: 18, y: y)
+                    )
+                }
             }
             if graphMode == .speed, graphValueRange.contains(0) {
                 let zeroY = rect.maxY - CGFloat((0 - graphValueRange.lowerBound) / max(graphValueRange.upperBound - graphValueRange.lowerBound, 0.0001)) * rect.height
@@ -1403,14 +1325,16 @@ struct TimelineGraphEditorPanel: View {
                 line.move(to: CGPoint(x: x, y: rect.minY))
                 line.addLine(to: CGPoint(x: x, y: rect.maxY))
                 context.stroke(line, with: .color(AstraTheme.separator.opacity(0.45)), lineWidth: 0.7)
-                let frame = frameRange.lowerBound + (frameRange.upperBound - frameRange.lowerBound) * Double(step) / 4
-                let label = graphMode == .curve ? "\(Int((Double(step) / 4 * 100).rounded()))%" : "F\(safeRoundedFrame(frame))"
-                context.draw(
-                    Text(label)
-                        .font(.system(size: 8, weight: .medium, design: .monospaced))
-                        .foregroundColor(AstraTheme.secondaryText),
-                    at: CGPoint(x: x, y: rect.maxY + 12)
-                )
+                if step == 0 || step == 4 {
+                    let frame = frameRange.lowerBound + (frameRange.upperBound - frameRange.lowerBound) * Double(step) / 4
+                    let label = graphMode == .curve ? (step == 0 ? "0%" : "100%") : "\(safeRoundedFrame(frame))f"
+                    context.draw(
+                        Text(label)
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundColor(AstraTheme.secondaryText),
+                        at: CGPoint(x: step == 0 ? rect.minX + 12 : rect.maxX - 12, y: rect.maxY + 12)
+                    )
+                }
             }
         }
     }
@@ -1845,9 +1769,11 @@ struct TimelineGraphEditorPanel: View {
     private var speedSamples: [(frame: Double, speed: Double)] {
         guard let first = propertyKeyframes.first, let last = propertyKeyframes.last,
               last.frame > first.frame else { return [] }
-        let lower = Double(first.frame)
-        let upper = Double(last.frame)
-        let step = max((upper - lower) / 320, 0.125)
+        let visibleRange = frameRange
+        let lower = max(Double(first.frame), visibleRange.lowerBound)
+        let upper = min(Double(last.frame), visibleRange.upperBound)
+        guard upper >= lower else { return [] }
+        let step = max((upper - lower) / 320, 0.0625)
         var result: [(frame: Double, speed: Double)] = []
         var frame = lower
         while frame < upper {
@@ -1941,9 +1867,21 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var valueRange: ClosedRange<Double> {
-        let values = propertyKeyframes.compactMap { $0.values.indices.contains(selectedDimension) ? $0.values[selectedDimension] : nil }
-        let minimum = values.min() ?? 0
-        let maximum = values.max() ?? 1
+        var plottedValues = propertyKeyframes.compactMap {
+            $0.values.indices.contains(selectedDimension) ? $0.values[selectedDimension] : nil
+        }
+        for pair in zip(propertyKeyframes, propertyKeyframes.dropFirst()) {
+            let segment = TimelineGraphEngine.bezierSegment(
+                from: pair.0,
+                to: pair.1,
+                dimension: selectedDimension,
+                includeSpatialTangents: false
+            )
+            plottedValues.append(segment.control1.value)
+            plottedValues.append(segment.control2.value)
+        }
+        let minimum = plottedValues.min() ?? 0
+        let maximum = plottedValues.max() ?? 1
         let padding = max((maximum - minimum) * 0.15, 1)
         return (minimum - padding)...(maximum + padding)
     }
