@@ -301,7 +301,7 @@ struct TimelineGraphEditorPanel: View {
                 .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
             }
             Spacer(minLength: 0)
-            Text(graphTargetKeyframe.map { "F\($0.frame)" } ?? "—")
+            Text(graphTargetKeyframe.map { "F\(TimelineKeyframeEditing.compositionFrame(localFrame: $0.frame, layerStartFrame: layerStartFrame))" } ?? "—")
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(AstraTheme.accent)
         }
@@ -486,12 +486,16 @@ struct TimelineGraphEditorPanel: View {
 
     private var graphReadout: String {
         guard let target = graphTargetKeyframe else { return "Select a keyframe" }
+        let compositionFrame = TimelineKeyframeEditing.compositionFrame(
+            localFrame: target.frame,
+            layerStartFrame: layerStartFrame
+        )
         switch graphMode {
         case .value:
             let value = target.values.indices.contains(selectedDimension) ? target.values[selectedDimension] : 0
-            return "F\\(target.frame)  ·  \\(value.formatted(.number.precision(.fractionLength(0...2))))"
+            return "F\(compositionFrame)  ·  \(value.formatted(.number.precision(.fractionLength(0...2))))"
         case .speed:
-            return "F\\(target.frame)  ·  \\(String(format: "%.3g", speedAtFrame(target.frame))) /s"
+            return "F\(compositionFrame)  ·  \(String(format: "%.3g", speedAtFrame(target.frame))) /s"
         case .curve:
             return curveBezierDescription
         }
@@ -1145,8 +1149,9 @@ struct TimelineGraphEditorPanel: View {
             let frames = frameRange
             ZStack(alignment: .topLeading) {
                 graphGrid(in: rect)
-                let playheadTime = graphMode == .curve ? curvePlayheadProgress : Double(currentGraphFrame)
-                let playheadX = point(time: playheadTime, value: range.upperBound, in: rect, frames: frames, values: range).x
+                let playheadX: CGFloat = graphMode == .curve
+                    ? point(time: curvePlayheadProgress, value: range.upperBound, in: rect, frames: frames, values: range).x
+                    : rect.minX + CGFloat((Double(viewport.playheadFrame) - frames.lowerBound) / max(frames.upperBound - frames.lowerBound, 1)) * rect.width
                 Path { path in
                     path.move(to: CGPoint(x: playheadX, y: rect.minY))
                     path.addLine(to: CGPoint(x: playheadX, y: rect.maxY))
@@ -1734,8 +1739,9 @@ remove axis labels                if graphMode == .curve {
     private func point(time: Double, value: Double, in rect: CGRect, frames: ClosedRange<Double>, values: ClosedRange<Double>) -> CGPoint {
         let frameSpan = max(frames.upperBound - frames.lowerBound, 1)
         let valueSpan = max(values.upperBound - values.lowerBound, 0.0001)
+        let displayTime = graphMode == .curve ? time : time + Double(layerStartFrame)
         return CGPoint(
-            x: rect.minX + CGFloat((time - frames.lowerBound) / frameSpan) * rect.width,
+            x: rect.minX + CGFloat((displayTime - frames.lowerBound) / frameSpan) * rect.width,
             y: rect.maxY - CGFloat((value - values.lowerBound) / valueSpan) * rect.height
         )
     }
@@ -1743,8 +1749,10 @@ remove axis labels                if graphMode == .curve {
     private func coordinates(for point: CGPoint, in rect: CGRect, frames: ClosedRange<Double>, values: ClosedRange<Double>) -> (time: Double, value: Double) {
         let x = min(max((point.x - rect.minX) / max(rect.width, 1), 0), 1)
         let y = min(max((rect.maxY - point.y) / max(rect.height, 1), 0), 1)
+        let displayFrame = frames.lowerBound + Double(x) * (frames.upperBound - frames.lowerBound)
+        let localFrame = graphMode == .curve ? displayFrame : displayFrame - Double(layerStartFrame)
         return (
-            frames.lowerBound + Double(x) * (frames.upperBound - frames.lowerBound),
+            localFrame,
             values.lowerBound + Double(y) * (values.upperBound - values.lowerBound)
         )
     }
@@ -1757,9 +1765,16 @@ remove axis labels                if graphMode == .curve {
         return Int(rounded)
     }
 
+    private var localFrameRange: ClosedRange<Double> {
+        viewport.makeTransform(frameRate: frameRate).localFrameRange(relativeTo: layerStartFrame)
+    }
+
     private var frameRange: ClosedRange<Double> {
-        if graphMode == .curve { return 0...1 }
-        return viewport.makeTransform(frameRate: frameRate).localFrameRange(relativeTo: layerStartFrame)
+        guard graphMode != .curve else { return 0...1 }
+        let transform = viewport.makeTransform(frameRate: frameRate)
+        let lower = TimelineTimebase.frame(for: transform.visibleTimeRange.lowerBound, frameRate: frameRate)
+        let upper = TimelineTimebase.frame(for: transform.visibleTimeRange.upperBound, frameRate: frameRate)
+        return Double(lower)...Double(max(upper, lower + 1))
     }
 
     private var speedSamples: [(frame: Double, speed: Double)] {
@@ -1767,7 +1782,7 @@ remove axis labels                if graphMode == .curve {
             keyframes: keyframes,
             property: selectedProperty,
             dimension: selectedDimension,
-            frameRange: frameRange,
+            frameRange: localFrameRange,
             frameRate: frameRate,
             sampleCount: 320
         ).map { (frame: $0.frame, speed: $0.value) }
