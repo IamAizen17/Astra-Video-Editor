@@ -506,10 +506,6 @@ enum TimelineAudioEffectRenderer {
 
             var conversionError: NSError?
             let status = converter.convert(to: outputBuffer, error: &conversionError) { _, inputStatus in
-                if let conversionError {
-                    inputStatus.pointee = .noDataNow
-                    return nil
-                }
                 let requested = AVAudioFrameCount(requestedCount)
                 do {
                     try engine.renderOffline(requested, to: sourceBuffer)
