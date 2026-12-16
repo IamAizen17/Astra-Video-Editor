@@ -24,6 +24,7 @@ struct AstraUnavailableFeatureRow: View {
     let title: String
     let detail: String
     var symbol: String = "lock"
+    var statusLabel: String = "NO ENGINE"
 
     var body: some View {
         HStack(spacing: 10) {
@@ -37,7 +38,7 @@ struct AstraUnavailableFeatureRow: View {
                     Text(title)
                         .font(AstraTypography.control)
                         .foregroundStyle(AstraTheme.secondaryText)
-                    Text("NO ENGINE")
+                    Text(statusLabel)
                         .font(.system(size: 7, weight: .bold, design: .monospaced))
                         .foregroundStyle(AstraTheme.subtleText)
                         .padding(.horizontal, 5)
@@ -55,7 +56,7 @@ struct AstraUnavailableFeatureRow: View {
         .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: AstraCornerRadius.control))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.7))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), unavailable. \(detail)")
+        .accessibilityLabel("\(title), \(statusLabel.lowercased()). \(detail)")
     }
 }
 
