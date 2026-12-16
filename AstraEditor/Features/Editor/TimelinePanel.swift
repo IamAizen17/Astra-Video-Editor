@@ -85,12 +85,12 @@ struct TimelinePanel: View {
     @GestureState private var isRangeSelectionGestureActive = false
     @GestureState private var isKeyframeMoveGestureActive = false
 
-    private let labelWidth: CGFloat = 148
-    private let trackNameWidth: CGFloat = 62
-    private let hierarchyControlWidth: CGFloat = 14
-    private let trackControlWidth: CGFloat = 72
-    private let reorderControlWidth: CGFloat = 40
-    private let rowHeight: CGFloat = 38
+    private let labelWidth: CGFloat = 118
+    private let trackNameWidth: CGFloat = 50
+    private let hierarchyControlWidth: CGFloat = 12
+    private let trackControlWidth: CGFloat = 56
+    private let reorderControlWidth: CGFloat = 28
+    private let rowHeight: CGFloat = 36
     private let basePointsPerSecond: CGFloat = 34.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * CGFloat(viewport.zoomScale) }
     private var playheadTime: Double {
@@ -403,7 +403,7 @@ struct TimelinePanel: View {
                         let tickTime = Double(tick) * tickInterval
                         let x = layout.x(forSeconds: tickTime)
                         let label = Text(rulerLabel(tickTime))
-                            .font(.system(size: 7, weight: .medium, design: .monospaced))
+                            .font(.system(size: 8, weight: .medium, design: .monospaced))
                             .foregroundColor(AstraTheme.secondaryText)
                         context.draw(label, at: CGPoint(x: x, y: 8), anchor: .center)
                         var majorTick = Path()
@@ -571,7 +571,7 @@ struct TimelinePanel: View {
                 Image(systemName: isVisible ? "eye" : "eye.slash")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(isVisible ? AstraTheme.secondaryText : .orange)
-                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .frame(maxWidth: .infinity, minHeight: 36)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

@@ -40,7 +40,7 @@ struct TimelineLayerHierarchyLabel: View {
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(selected ? tint : AstraTheme.secondaryText)
             Text(title)
-                .font(.system(size: 7, weight: .medium))
+                .font(.system(size: 8, weight: .medium))
                 .foregroundStyle(selected ? AstraTheme.primaryText : AstraTheme.secondaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -51,7 +51,7 @@ struct TimelineLayerHierarchyLabel: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.leading, 4 + CGFloat(max(depth, 0)) * 8)
+        .padding(.leading, 4 + CGFloat(max(depth, 0)) * 6)
         .padding(.trailing, 4)
         .frame(width: width, height: height)
         .background(isPrimary ? AstraTheme.elevated.opacity(0.95) : (selected ? AstraTheme.elevated : AstraTheme.surface))
