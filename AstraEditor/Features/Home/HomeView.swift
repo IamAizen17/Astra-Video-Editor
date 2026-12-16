@@ -6,6 +6,7 @@ struct HomeView: View {
     let onCreate: () -> Void
     let onOpen: (EditorProject) -> Void
     var onOpenAI: () -> Void = {}
+    var onOpenProjects: () -> Void = {}
 
     private var recentProjects: [EditorProject] {
         Array(store.projects.sorted { $0.modifiedAt > $1.modifiedAt }.prefix(3))
@@ -15,7 +16,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 8).fill(AstraTheme.accent).frame(width: 32, height: 32)
@@ -40,7 +41,7 @@ struct HomeView: View {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Your workspace")
-                            .font(.system(size: 23, weight: .bold))
+                            .font(.system(size: 19, weight: .bold))
                             .foregroundStyle(AstraTheme.primaryText)
                         Text("\(store.projects.count) project\(store.projects.count == 1 ? "" : "s")")
                             .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -61,8 +62,19 @@ struct HomeView: View {
                     .accessibilityLabel("Create new project")
                 }
 
-                HStack {
-                    AstraSectionLabel(title: "Recent Projects", trailing: "Latest 3")
+                HStack(alignment: .center) {
+                    AstraSectionLabel(title: "Recent Projects", trailing: "LATEST 3")
+                    Button(action: onOpenProjects) {
+                        HStack(spacing: 4) {
+                            Text("ALL PROJECTS")
+                            Image(systemName: "arrow.up.right")
+                        }
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundStyle(AstraTheme.accent)
+                        .padding(.leading, 8)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("View all projects")
                 }
 
                 if recentProjects.isEmpty {
