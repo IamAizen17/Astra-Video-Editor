@@ -46,7 +46,7 @@ struct ProjectsView: View {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(selectedProjectIDs.isEmpty ? "Projects" : "Select Projects")
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.system(size: 19, weight: .semibold))
                         Text(selectedProjectIDs.isEmpty ? "\(store.projects.count) saved project\(store.projects.count == 1 ? "" : "s")" : "\(selectedProjectIDs.count) selected")
                             .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
                     }
@@ -59,23 +59,23 @@ struct ProjectsView: View {
                             }
                         }
                     } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: "arrow.up.arrow.down.circle").font(.system(size: 15, weight: .semibold))
-                            Text(sort.rawValue).font(.system(size: 11, weight: .semibold))
-                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-                        }
-                        .foregroundStyle(AstraTheme.primaryText).padding(.horizontal, 12).padding(.vertical, 11)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(AstraTheme.separator, lineWidth: 1))
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                            .frame(width: 36, height: 36)
+                            .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 1))
                     }
+                    .accessibilityLabel("Sort projects: \(sort.rawValue)")
                     Menu {
                         Button { showingAstraImporter = true } label: { Label("Import Astra Project (.astrapjf)", systemImage: "square.stack.3d.up") }
                         Button { showingAEPImporter = true } label: { Label("Import After Effects Project (.aep)", systemImage: "film") }
                     } label: {
-                        Label("Import", systemImage: "square.and.arrow.down")
-                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                            .padding(.horizontal, 12).frame(height: 36)
-                            .background(AstraTheme.accent, in: Capsule())
+                        Image(systemName: "square.and.arrow.down")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 8))
                     }
                     .accessibilityLabel("Import project")
                 }
@@ -100,21 +100,18 @@ struct ProjectsView: View {
                             .accessibilityLabel("Dismiss keyboard")
                     }
                 }
-                .padding(10).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal, 10).frame(height: 38).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 13).stroke(AstraTheme.separator, lineWidth: 1))
 
-                HStack(spacing: 8) {
-                    Image(systemName: "doc.badge.arrow.up").foregroundStyle(AstraTheme.accent)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Import project file").font(.system(size: 12, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                        Text("Astra project packages are supported. After Effects .aep conversion is being implemented.")
-                            .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                HStack(spacing: 6) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(AstraTheme.subtleText)
+                    Text("Astra packages supported · AEP conversion unavailable")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(AstraTheme.secondaryText)
                     Spacer(minLength: 0)
                 }
-                .padding(12).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 13))
-                .overlay(RoundedRectangle(cornerRadius: 13).stroke(AstraTheme.separator, lineWidth: 1))
 
                 if visibleProjects.isEmpty {
                     VStack(spacing: 10) {
@@ -126,7 +123,7 @@ struct ProjectsView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 38)
                     .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 18))
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
                         ForEach(visibleProjects) { project in projectRow(project) }
                     }
                 }
