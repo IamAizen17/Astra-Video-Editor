@@ -1,3 +1,5 @@
+> **Superseded design note:** The original visual direction in this historical document is no longer authoritative. Use [docs/design.md](design.md), [docs/References/README.md](References/README.md) and [docs/UI-ENGINE-COVERAGE.md](UI-ENGINE-COVERAGE.md). Current direction: technical, compact, electric blue, mobile-first and adaptive.
+
 # Astra rebranding and interface redesign
 
 This branch is the long-lived development line for the Astra product redesign. Keep all follow-up work on `rebranding` and update the existing redesign PR until the maintainer explicitly requests a branch change.

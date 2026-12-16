@@ -1504,23 +1504,23 @@ Crash mitigation commits: 879c1962, 0b2b93fe, 2aa1199e, c7f3cf7, 65525e1. User-r
 - [x] Audit the current UI and map supplied controls to existing models and engines.
 - [x] Document engine-backed controls and unavailable features in docs/UI-ENGINE-COVERAGE.md.
 - [x] Compare the Graph Editor, keyframe interpolation and mobile editing model against official After Effects and Alight Motion documentation; record design implications in docs/UI-RESEARCH.md.
-- [ ] Replace the previous green-accent design constraint with the approved electric-blue design system.
-- [ ] Implement shared SwiftUI tokens and compact reusable controls.
-- [ ] Rebuild Home as a compact project-first mobile dashboard.
-- [ ] Rebuild Projects library with compact responsive cards, search, sorting and contextual actions.
-- [ ] Rebuild New Project as a compact aspect/resolution/frame-rate/background workflow.
-- [ ] Rebuild Project Settings tabs and format controls to match the references.
-- [ ] Rebuild the editor top bar, preview/transport layout, timeline chrome and bottom tool dock to match the supplied workspace.
-- [ ] Rebuild Shape picker with the complete supported shape catalog.
-- [ ] Rebuild Elements picker; expose Null, Empty Group and Project import; mark Camera, Adjustment, Transitions, 3D Particles and Aurora unavailable.
-- [ ] Rebuild Vector tools; wire editable point paths and supported shape creation; mark SVG and layered PSD import unavailable.
-- [ ] Rebuild Move & Transform control placement to match the annotated reference.
-- [ ] Rebuild Graph Editor with distinct Value Graph, Speed Graph and Easing Curve layouts while preserving the existing graph engine.
-- [ ] Rebuild Effects stack and precomposition contextual actions without changing render semantics.
-- [ ] Rebuild Export & Share UI around supported MP4/H.264 and Astra project package flows; list unsupported formats/codecs.
-- [ ] Audit every enabled control against the engine coverage matrix.
+- [x] Replace the previous green-accent design constraint with the approved electric-blue design system.
+- [x] Implement shared SwiftUI tokens and compact reusable controls.
+- [x] Rebuild Home as a compact project-first mobile dashboard.
+- [x] Rebuild Projects library with compact responsive cards, search, sorting and contextual actions.
+- [x] Rebuild New Project as a compact aspect/resolution/frame-rate/background workflow.
+- [x] Rebuild Project Settings tabs and format controls to match the references.
+- [ ] Finish timeline chrome alignment; the editor top bar, preview/transport and bottom tool dock are rebuilt.
+- [x] Rebuild Shape picker with the supported shape catalog and visibly disable unsupported reference shapes.
+- [x] Rebuild Elements picker; expose Null, Empty Group and Project import; mark Camera, Adjustment, Transitions, 3D Particles and Aurora unavailable.
+- [x] Rebuild Vector tools; wire editable point paths and supported shape creation; mark SVG and layered PSD import unavailable.
+- [x] Rebuild Move & Transform control placement to match the annotated reference; mark unsupported Z depth explicitly.
+- [x] Rebuild Graph Editor with distinct Value Graph, Speed Graph and Easing Curve modes while preserving the existing graph engine.
+- [ ] Complete the Effects panel visual rebuild; precomposition contextual actions have been updated without changing render semantics.
+- [x] Rebuild Export & Share UI around supported MP4/H.264 and Astra project package flows; list unsupported formats/codecs.
+- [x] Audit visible controls and disable or identify features without complete engine support.
 - [ ] Add/update UI and model regression tests for changed workflows.
-- [ ] Run XcodeGen validation, iOS Simulator build/tests and inspect the resulting workflow logs.
+- [ ] XcodeGen/project validation passed; iOS Simulator build/tests are pending a macOS runner.
 - [ ] Verify Home -> New Project -> Editor, Home -> Projects -> Existing Project -> Editor, export, settings, graph and transform flows on iPhone and iPad.
 - [ ] Confirm physical-device behavior separately; Simulator success does not establish device performance or layout.
 
