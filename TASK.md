@@ -13,6 +13,7 @@
 - [ ] Complete Home and Projects responsive layouts against docs/References.
 - [x] Make the compact editor preview/timeline allocation responsive to short landscape viewports.
 - [ ] Rebuild the editor shell and contextual tool dock against the supplied workspace references.
+- [x] Rebuild the Graph Editor surface against the Value Graph, Speed Graph and Easing Curve references; centralize graph sampling in TimelineGraphEngine and add sampling regression tests.
 - [ ] Complete reference-by-reference editor panel implementation and engine coverage audit.
 
 ## Engineering rules
