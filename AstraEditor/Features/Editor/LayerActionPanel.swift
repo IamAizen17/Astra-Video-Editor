@@ -7,6 +7,7 @@ private struct LayerPanelAction: Identifiable {
     var isActive = false
     var isAvailable = true
     var unavailableReason: String?
+    var unavailableLabel: String = "NO ENGINE"
     var id: String { identifier }
 }
 
@@ -24,10 +25,10 @@ struct LayerActionPanel: View {
     private var actions: [LayerPanelAction] {
         if asset.kind == .precomposition {
             return [
-                .init(title: "Undo Precomp", symbol: "arrow.uturn.backward", identifier: "Undo Precomp", isAvailable: false, unavailableReason: "A targeted un-precompose command is not implemented."),
+                .init(title: "Undo Precomp", symbol: "arrow.uturn.backward", identifier: "Undo Precomp", isAvailable: false, unavailableReason: "A targeted un-precompose command is not implemented.", unavailableLabel: "NO COMMAND"),
                 .init(title: "Border & Shadow", symbol: "square.on.square", identifier: "Border and Shadow"),
                 .init(title: "Blend & Opacity", symbol: "circle.lefthalf.filled", identifier: "Blending and Opacity"),
-                .init(title: "Mask", symbol: "square.on.square.dashed", identifier: "Mask", isAvailable: false, unavailableReason: "General layer-mask authoring is not implemented."),
+                .init(title: "Mask", symbol: "square.on.square.dashed", identifier: "Mask", isAvailable: false, unavailableReason: "General layer-mask authoring is not implemented.", unavailableLabel: "NO UI"),
                 .init(title: "Transform", symbol: "move.3d", identifier: "Move and Transform"),
                 .init(title: "Motion Sculpt", symbol: "waveform.path", identifier: "Motion Sculpt", isAvailable: false, unavailableReason: "No motion-sculpt engine is available."),
                 .init(title: "Edit Group", symbol: "square.stack.3d.down.right", identifier: "Open Precomposition"),
@@ -135,7 +136,7 @@ struct LayerActionPanel: View {
                                 .font(.system(size: 7, weight: .medium))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.65)
-                            Text("NO ENGINE")
+                            Text(action.unavailableLabel)
                                 .font(.system(size: 5, weight: .bold, design: .monospaced))
                         }
                         .foregroundStyle(AstraTheme.subtleText)
