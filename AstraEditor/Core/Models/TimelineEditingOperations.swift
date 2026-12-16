@@ -1034,7 +1034,7 @@ extension TimelineGraphEngine {
         let targetID = compositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == targetID }), points.count >= 2 else { return nil }
         var composition = project.compositions[index]
-        let shape = TimelineShape(kind: .path, width: Double(composition.width), height: Double(composition.height), fillHex: "#57E99A", strokeHex: "#FFFFFF", strokeWidth: 5, points: points)
+        let shape = TimelineShape(kind: .path, width: Double(composition.width), height: Double(composition.height), fillHex: "#3185FF", strokeHex: "#FFFFFF", strokeWidth: 5, points: points)
         let layer = TimelineLayer(name: name, trackIndex: TimelineEngine.nextAvailableTrackIndex(occupied: Set(composition.layers.map(\.trackIndex))), source: .shape, shape: shape, startFrame: max(atFrame, 0), durationFrames: max(composition.durationFrames - max(atFrame, 0), 1))
         composition.layers.append(layer)
         composition.layers = TimelineComposition.stableTrackOrder(composition.layers)

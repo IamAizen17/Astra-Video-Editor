@@ -93,7 +93,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         width: Int = 1080,
         height: Int = 1080,
         frameRate: Int = 30,
-        backgroundHex: String = "#080B0C",
+        backgroundHex: String = "#090B0F",
         aspectPreset: String? = nil
     ) -> EditorProject {
         let now = Date()
@@ -126,7 +126,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         media: [MediaAsset],
         clips: [TimelineClip] = [],
         markers: [TimelineMarker] = [],
-        backgroundHex: String = "#080B0C",
+        backgroundHex: String = "#090B0F",
         aspectPreset: String? = nil,
         previewSettings: EditorPreviewSettings = EditorPreviewSettings(),
         editingSettings: EditorEditingSettings = EditorEditingSettings(),
@@ -185,7 +185,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         media = try values.decodeIfPresent([MediaAsset].self, forKey: .media) ?? []
         clips = try values.decodeIfPresent([TimelineClip].self, forKey: .clips) ?? []
         markers = try values.decodeIfPresent([TimelineMarker].self, forKey: .markers) ?? []
-        backgroundHex = try values.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#080B0C"
+        backgroundHex = try values.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#090B0F"
         previewSettings = try values.decodeIfPresent(EditorPreviewSettings.self, forKey: .previewSettings) ?? EditorPreviewSettings()
         editingSettings = try values.decodeIfPresent(EditorEditingSettings.self, forKey: .editingSettings) ?? EditorEditingSettings()
         timelineSchemaVersion = try values.decodeIfPresent(Int.self, forKey: .timelineSchemaVersion) ?? 0

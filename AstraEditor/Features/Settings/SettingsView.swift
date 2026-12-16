@@ -369,7 +369,7 @@ struct SettingsView: View {
         case "Dark Theme (OLED)": return .black
         case "Eye Protection": return Color(hex: "#DCE6D2")
         case "Custom": return Color(hex: customThemeBackground)
-        default: return Color(hex: "#080B0C")
+        default: return Color(hex: "#090B0F")
         }
     }
 

@@ -745,7 +745,7 @@ struct TimelineShape: Codable, Equatable {
         kind: TimelineShapeKind,
         width: Double = 400,
         height: Double = 400,
-        fillHex: String = "#57E99A",
+        fillHex: String = "#3185FF",
         strokeHex: String? = nil,
         strokeWidth: Double = 0,
         cornerRadius: Double = 24,

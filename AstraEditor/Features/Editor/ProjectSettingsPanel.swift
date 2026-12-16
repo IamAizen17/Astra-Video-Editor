@@ -25,7 +25,7 @@ struct ProjectSettingsPanel: View {
     @State private var customHeight = ""
     @State private var selectedAspect = "1:1"
 
-    private let backgrounds = ["#080B0C", "#000000", "#FFFFFF", "#202B36", "#163A2B", "#382020"]
+    private let backgrounds = ["#090B0F", "#000000", "#FFFFFF", "#202B36", "#163A2B", "#382020"]
 
     var body: some View {
         VStack(spacing: 0) {
