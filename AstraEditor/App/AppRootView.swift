@@ -24,7 +24,7 @@ struct AppRootView: View {
                 AstraTheme.background.ignoresSafeArea()
                 AnyView(Group {
                     switch selectedSection {
-                    case .home: HomeView(onCreate: presentNewProject, onOpen: openProject, onOpenAI: { selectedSection = .ai })
+                    case .home: HomeView(onCreate: presentNewProject, onOpen: openProject, onOpenAI: { selectedSection = .ai }, onOpenProjects: { selectedSection = .projects })
                     case .projects: ProjectsView(onOpen: openProject, selectedProjectIDs: $selectedProjectIDs)
                     case .ai: AIFeaturesView()
                     case .settings: SettingsView()
