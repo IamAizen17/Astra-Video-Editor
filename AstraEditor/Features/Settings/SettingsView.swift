@@ -40,11 +40,11 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 23) {
+            VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Settings").font(.system(size: 29, weight: .bold, design: .rounded)).foregroundStyle(AstraTheme.primaryText)
+                    Text("Settings").font(.system(size: 22, weight: .bold)).foregroundStyle(AstraTheme.primaryText)
                     Text("Preferences, storage, diagnostics and application information.")
-                        .font(.system(size: 12)).foregroundStyle(AstraTheme.secondaryText)
+                        .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
                 }
 
                 section("WORKSPACE", "Defaults used when creating a new composition.") {
@@ -379,29 +379,29 @@ struct SettingsView: View {
         case "Dark Theme (OLED)": return "True black surfaces for OLED displays"
         case "Eye Protection": return "Soft green-tinted low-glare surfaces"
         case "Custom": return "Choose your own interface colours"
-        default: return "Astra's signature dark and green appearance"
+        default: return "Astra's technical dark interface with electric-blue accents"
         }
     }
 
     private var divider: some View { Rectangle().fill(AstraTheme.separator).frame(height: 1) }
 
     private func section<Content: View>(_ title: String, _ subtitle: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(AstraTheme.accent)
                 Text(subtitle).font(.system(size: 11)).foregroundStyle(AstraTheme.secondaryText)
             }
-            VStack(alignment: .leading, spacing: 11, content: content)
-                .padding(14).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 17))
-                .overlay(RoundedRectangle(cornerRadius: 17).stroke(AstraTheme.separator, lineWidth: 1))
+            VStack(alignment: .leading, spacing: 8, content: content)
+                .padding(11).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
         }
     }
 
     private func settingRow<Trailing: View>(_ title: String, detail: String, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                Text(detail).font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                Text(detail).font(.system(size: 9)).foregroundStyle(AstraTheme.secondaryText)
             }
             Spacer(minLength: 8)
             trailing()
@@ -411,9 +411,9 @@ struct SettingsView: View {
     private func actionRow(_ title: String, detail: String, symbol: String) -> some View {
         HStack(spacing: 11) {
             Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(AstraTheme.accent)
-                .frame(width: 32, height: 32).background(AstraTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                .frame(width: 28, height: 28).background(AstraTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
                 Text(detail).font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
             }
             Spacer()

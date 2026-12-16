@@ -26,3 +26,16 @@ This branch is the long-lived development line for the Astra product redesign. K
 - Do not add or replace the app icon unless explicitly requested; the existing AppIcon asset catalog remains unchanged.
 - Keep memory stress tests bounded, cancellable where practical and opt-in. Never allocate until the operating system terminates the app.
 - Do not claim physical-device performance, full `.aep` conversion or TestFlight readiness without the corresponding implementation and verification.
+
+
+## Full UI rebuild (2026-12-16)
+
+The current user-approved redesign supersedes the earlier green-accent visual direction. The new system is technical, compact, mobile-first, electric blue and adaptive. Recreate the supplied references under docs/References at device-relative proportions, starting with Home, Projects and New Project, then the editor shell and all contextual panels.
+
+Normative design and implementation documents:
+- docs/design.md
+- docs/References/README.md
+- docs/UI-ENGINE-COVERAGE.md
+- docs/UI-RESEARCH.md
+
+The engine coverage document is authoritative for feature availability. Do not present Camera, Adjustment Layer, Transitions, 3D Particles, Aurora, SVG/PSD import, Motion Sculpt, motion blur, HEVC, still PNG, image-sequence or GIF workflows as functional until their respective engines are implemented and tested. Keep all existing project, timeline, preview, audio, effects and export behavior compatible.

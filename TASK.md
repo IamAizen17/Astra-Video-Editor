@@ -1503,6 +1503,7 @@ Crash mitigation commits: 879c1962, 0b2b93fe, 2aa1199e, c7f3cf7, 65525e1. User-r
 - [x] Add a reference README describing each screen and the annotated Move & Transform requirements.
 - [x] Audit the current UI and map supplied controls to existing models and engines.
 - [x] Document engine-backed controls and unavailable features in docs/UI-ENGINE-COVERAGE.md.
+- [x] Compare the Graph Editor, keyframe interpolation and mobile editing model against official After Effects and Alight Motion documentation; record design implications in docs/UI-RESEARCH.md.
 - [ ] Replace the previous green-accent design constraint with the approved electric-blue design system.
 - [ ] Implement shared SwiftUI tokens and compact reusable controls.
 - [ ] Rebuild Home as a compact project-first mobile dashboard.

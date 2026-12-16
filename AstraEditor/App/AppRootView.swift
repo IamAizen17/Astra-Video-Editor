@@ -203,20 +203,36 @@ struct AppRootView: View {
 
 private struct AIFeaturesView: View {
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 34, weight: .light)).foregroundStyle(AstraTheme.accent)
-                .frame(width: 76, height: 76)
-                .background(AstraTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 24))
-            Text("AI Features").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(AstraTheme.primaryText)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 9) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(AstraTheme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(AstraTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("AI Features")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                    Text("CREATIVE ASSISTANCE")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .tracking(1)
+                        .foregroundStyle(AstraTheme.secondaryText)
+                }
+            }
             Text("Intelligent editing tools are being developed for Astra Editor.")
-                .font(.system(size: 13)).foregroundStyle(AstraTheme.secondaryText)
-                .multilineTextAlignment(.center).frame(maxWidth: 280)
-            Text("COMING SOON").font(.system(size: 10, weight: .bold)).tracking(1.5)
-                .foregroundStyle(AstraTheme.accent).padding(.horizontal, 14).padding(.vertical, 8)
-                .background(AstraTheme.accent.opacity(0.12), in: Capsule())
+                .font(.system(size: 11))
+                .foregroundStyle(AstraTheme.secondaryText)
+            Text("COMING SOON")
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                .tracking(1)
+                .foregroundStyle(AstraTheme.accent)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(AstraTheme.accent.opacity(0.10), in: Capsule())
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AstraTheme.background)
     }
 }
