@@ -1796,7 +1796,6 @@ struct EditorWorkspaceView: View {
                     get: { selectedTimelineLayer?.isVisible ?? true },
                     set: setSelectedLayerVisible
                 ))
-                Toggle("Preview Isolation", isOn: $layerHidden)
                 Toggle("Solo", isOn: Binding(
                     get: { selectedTimelineLayer?.isSolo == true },
                     set: setSelectedLayerSolo
@@ -2445,32 +2444,64 @@ struct EditorWorkspaceView: View {
         }
     }
 
-    private var previewQualityControl: some View {
-        Menu {
-            ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "Sixteenth"], id: \.self) { quality in
-                Button {
-                    previewQuality = quality
-                    project.previewSettings.quality = quality
-                    store.save(project)
-                } label: {
-                    if previewQuality == quality || (quality == "Sixteenth" && previewQuality == "1/16") {
-                        Label(quality, systemImage: "checkmark")
-                    } else {
-                        Text(quality)
+    private var previewViewControls: some View {
+        HStack(spacing: 9) {
+            Button {
+                layerHidden.toggle()
+            } label: {
+                Image(systemName: layerHidden ? "eye.slash" : "eye")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(layerHidden ? AstraTheme.accent : AstraTheme.primaryText)
+                    .frame(width: 30, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(selectedAssetID == nil)
+            .accessibilityLabel(layerHidden ? "Show selected layer in preview" : "Hide selected layer in preview")
+
+            Menu {
+                Picker("Composition Scale", selection: $compositionScale) {
+                    Text("25%").tag(0.25)
+                    Text("50%").tag(0.50)
+                    Text("75%").tag(0.75)
+                    Text("100%").tag(1.0)
+                    Text("200%").tag(2.0)
+                }
+                .disabled(project.previewSettings.lockCompositionScale)
+                Button("Reset to 100%") { compositionScale = 1.0 }
+                    .disabled(project.previewSettings.lockCompositionScale)
+                Section("Preview Quality") {
+                    ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "Sixteenth"], id: \.self) { quality in
+                        Button {
+                            previewQuality = quality
+                            project.previewSettings.quality = quality
+                            store.save(project)
+                        } label: {
+                            if previewQuality == quality || (quality == "Sixteenth" && previewQuality == "1/16") {
+                                Label(quality, systemImage: "checkmark")
+                            } else {
+                                Text(quality)
+                            }
+                        }
                     }
                 }
+                Divider()
+                Toggle("Grid", isOn: $showGrid)
+                Toggle("Loop Preview", isOn: $loopEnabled)
+                Divider()
+                Button("Full Screen: Off") { setPreviewFullscreenMode(.off) }
+                Button("Full Screen: Landscape") { setPreviewFullscreenMode(.landscape) }
+                Button("Full Screen: Portrait") { setPreviewFullscreenMode(.portrait) }
+            } label: {
+                Text("\(Int((compositionScale * 100).rounded()))%")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(AstraTheme.primaryText)
+                    .frame(minWidth: 40, height: 28)
+                    .contentShape(Rectangle())
             }
-        } label: {
-            Text(previewQualityDisplayName)
-                .font(.system(size: 7, weight: .bold, design: .monospaced))
-                .lineLimit(1)
-                .foregroundStyle(AstraTheme.accent)
-                .padding(.horizontal, 7)
-                .frame(height: 23)
-                .background(AstraTheme.background.opacity(0.86), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(AstraTheme.accent.opacity(0.45), lineWidth: 0.8))
+            .buttonStyle(.plain)
+            .accessibilityLabel("Preview zoom, \(Int((compositionScale * 100).rounded())) percent")
         }
-        .accessibilityLabel("Preview quality currently \(previewQualityDisplayName)")
     }
 
     private var preview: some View {
@@ -2529,7 +2560,7 @@ struct EditorWorkspaceView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            previewQualityControl
+            previewViewControls
                 .padding(.top, 7)
                 .padding(.trailing, 12)
         }
@@ -2641,30 +2672,7 @@ struct EditorWorkspaceView: View {
                 }
                 .accessibilityLabel("Layer clipboard")
 
-                Menu {
-                    Picker("Composition Scale", selection: $compositionScale) {
-                        Text("25%").tag(0.25)
-                        Text("50%").tag(0.50)
-                        Text("75%").tag(0.75)
-                        Text("100%").tag(1.0)
-                        Text("200%").tag(2.0)
-                    }
-                    .disabled(project.previewSettings.lockCompositionScale)
-                    Button("Reset to 100%") { compositionScale = 1.0 }
-                        .disabled(project.previewSettings.lockCompositionScale)
-                    Divider()
-                    Toggle("Grid", isOn: $showGrid)
-                    Toggle("Loop Preview", isOn: $loopEnabled)
-                    Divider()
-                    Button("Full Screen: Off") { setPreviewFullscreenMode(.off) }
-                    Button("Full Screen: Landscape") { setPreviewFullscreenMode(.landscape) }
-                    Button("Full Screen: Portrait") { setPreviewFullscreenMode(.portrait) }
-                } label: {
-                    Image(systemName: "square.dashed")
-                        .font(.system(size: 13, weight: .medium))
-                        .frame(width: 30, height: 36)
-                }
-                .accessibilityLabel("Composition view")
+
             }
             .frame(width: 170, alignment: .trailing)
         }
