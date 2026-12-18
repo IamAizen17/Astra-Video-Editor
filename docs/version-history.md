@@ -1,3 +1,13 @@
+## 2026-12-18: Alight Motion parity, timeline engine correctness
+- Corrected paused seek handling so centered/edge viewport follow is reconciled with the sought frame while follow-off preserves the user's viewport.
+- Preserved viewport center time across initial geometry configuration and lane-width changes; centered-follow remains anchored to the playhead after resize.
+- Hardened viewport zoom overflow, non-positive auto-scroll step handling and invalid lane-width normalization.
+- Ensured one-shot timeline accessibility edits and keyframe paste/delete actions register through the editor's undo transaction hooks.
+- Hardened playback-clock seek re-anchoring against invalid host timestamps.
+- Added regression tests for viewport seek/follow, resize anchoring, zoom overflow, auto-scroll validation, coordinate-space geometry, project history and playback-clock stability.
+- Added Set A test-gap inventory and updated active branch/task-ledger instructions. Physical Alight Motion iOS reference capture remains required for app-version-specific gesture thresholds and undocumented interaction details.
+- GitHub Actions simulator jobs are failing before any step is reported (`steps: null`, `logs_url: null`); local Xcode is unavailable in this session. The new tests are committed but not yet executed in an iOS Simulator.
+
 ## 2026-12-05: Proactive memory management and export coordination
 - Added a shared Dispatch memory-pressure monitor for warning and critical events, with process-available-memory budgets, device-tier fallback values and foreground recovery.
 - Added adjustable preview-frame, decoded-frame and Metal texture-pool budgets with explicit LRU trimming and cache occupancy accounting.
