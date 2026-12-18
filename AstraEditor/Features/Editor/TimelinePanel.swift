@@ -126,7 +126,14 @@ struct TimelinePanel: View {
     }
 
     var body: some View {
-        AnyView(
+        let safeDuration = max(duration.isFinite ? duration : 60, 1)
+        let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
+        let rows = orderedMedia
+        let rowIndices = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($0.element.id, $0.offset) })
+        let primaryID = rows.first(where: { $0.kind != .audio && $0.kind != .group })?.id
+        let firstAudioID = rows.first(where: { $0.kind == .audio })?.id
+
+        return AnyView(
         GeometryReader { geometry in
             let laneWidth = max(geometry.size.width - labelWidth - reorderControlWidth, 1)
             let layout = TimelineCoordinateSpace(
@@ -134,12 +141,6 @@ struct TimelinePanel: View {
                 laneWidth: laneWidth,
                 frameRate: frameRate
             )
-            let safeDuration = max(duration.isFinite ? duration : 60, 1)
-            let clipsByMediaID = Dictionary(grouping: clips, by: \.mediaID)
-            let rows = orderedMedia
-            let rowIndices = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($0.element.id, $0.offset) })
-            let primaryID = rows.first(where: { $0.kind != .audio && $0.kind != .group })?.id
-            let firstAudioID = rows.first(where: { $0.kind == .audio })?.id
 
             AnyView(VStack(spacing: 0) {
                 ruler(layout: layout, duration: safeDuration)
