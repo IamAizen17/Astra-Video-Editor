@@ -23,7 +23,7 @@ struct AppRootView: View {
             ZStack {
                 AstraTheme.background.ignoresSafeArea()
                 VStack(spacing: 0) {
-                    AstraBrandHeader()
+                    AstraBrandHeader().id(activeTheme)
                     Group {
                     switch selectedSection {
                     case .home: HomeView(onCreate: presentNewProject, onOpen: openProject, onOpenAI: { selectedSection = .ai }, onOpenProjects: { selectedSection = .projects })
