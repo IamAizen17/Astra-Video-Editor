@@ -77,4 +77,19 @@ final class CompositionPlaybackClockTests: XCTestCase {
         XCTAssertEqual(clock.anchorFrame, 0)
     }
 
+    func testFrameRateConversionPreservesCompositionTime() {
+        let oldFrame = 300
+        let oldFrameRate = 30
+        let newFrameRate = 60
+        let preservedTime = TimelineTimebase.seconds(for: oldFrame, frameRate: oldFrameRate)
+        let rebasedFrame = TimelineTimebase.frame(for: preservedTime, frameRate: newFrameRate)
+
+        XCTAssertEqual(rebasedFrame, 600)
+        XCTAssertEqual(
+            TimelineTimebase.seconds(for: rebasedFrame, frameRate: newFrameRate),
+            preservedTime,
+            accuracy: 1.0 / Double(newFrameRate)
+        )
+    }
+
 }

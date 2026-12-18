@@ -110,7 +110,7 @@
 - [ ] Make ruler tap seek the playhead to the tapped frame using the observed Alight Motion behaviour.
 - [ ] Make ruler drag continuously seek with frame-accurate updates.
 - [x] Preserve the viewport offset when a programmatic seek occurs unless the selected follow policy requires a viewport adjustment.
-- [ ] Keep playback time authoritative in the playback clock while playback-follow updates the viewport.
+- [x] Keep playback time authoritative in the playback clock while playback-follow updates the viewport.
 - [x] Make centered-follow keep the playhead at the exact measured center anchor during playback.
 - [ ] Implement edge-follow only if the current Alight Motion reference exposes an equivalent mode.
 - [ ] Prevent manual viewport movement from silently disabling follow without matching the reference resume behaviour.
@@ -657,3 +657,5 @@
 - Playback clock initialization audit found an integer-underflow edge case: the initial frame clamp subtracted one from the unvalidated input duration before applying the minimum duration. It now clamps against the normalized stored duration, with an `Int.min` regression test.
 
 - Playback frame-rate transition audit: the workspace previously reconfigured the clock from the old frame index when composition FPS changed during playback, changing the represented time. The driver now exposes its active FPS; the workspace preserves the same composition-time position and resumes only when the same composition's frame rate changes. Timeline viewport synchronization now uses the driver's rebased frame while playing and the seconds-based playhead while paused.
+
+- Added a frame-rate conversion regression proving that changing from 30 fps to 60 fps preserves the same composition time while the playback clock remains authoritative.
