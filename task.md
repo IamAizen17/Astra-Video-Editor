@@ -128,7 +128,7 @@
 - [ ] Implement jump-to-next-edit or next marker only when confirmed in the reference UI.
 - [ ] Display the current time readout using the reference timecode format and precision.
 - [x] Keep frame stepping aligned to the composition frame rate.
-- [ ] Prevent accumulated floating-point drift during long playback sessions.
+- [x] Prevent accumulated floating-point drift during long playback sessions.
 - [ ] Add tests proving viewport pan does not mutate clip timing.
 - [ ] Add tests proving viewport pan updates centered playhead time correctly.
 - [x] Add tests proving ruler seek does not mutate viewport offset unexpectedly.
