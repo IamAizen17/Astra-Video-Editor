@@ -375,22 +375,13 @@ final class TimelineViewportModelTests: XCTestCase {
     }
 
     func testGesturePriorityRejectsEveryConflictingTimelineOwnerPair() {
-        let conflicts: [(TimelineGestureOwner, TimelineGestureOwner)] = [
-            (.pinchZoom, .rulerScrub),
-            (.pinchZoom, .clipMove),
-            (.clipMove, .viewportPan),
-            (.viewportPan, .clipMove),
-            (.keyframeMove, .clipMove),
-            (.keyframeMove, .trackReorder),
-            (.trackReorder, .trim),
-            (.trim, .trackReorder)
-        ]
-
-        for (activeOwner, competingOwner) in conflicts {
-            var controller = TimelineInteractionController()
-            XCTAssertTrue(controller.begin(activeOwner))
-            XCTAssertFalse(controller.begin(competingOwner))
-            XCTAssertEqual(controller.owner, activeOwner)
+        for activeOwner in TimelineGestureOwner.allCases {
+            for competingOwner in TimelineGestureOwner.allCases where competingOwner != activeOwner {
+                var controller = TimelineInteractionController()
+                XCTAssertTrue(controller.begin(activeOwner))
+                XCTAssertFalse(controller.begin(competingOwner))
+                XCTAssertEqual(controller.owner, activeOwner)
+            }
         }
     }
 
