@@ -1,3 +1,9 @@
+> **LEGACY REFERENCE ONLY — DO NOT USE AS THE ACTIVE TASK LIST**
+>
+> This file was moved from the repository root on 2026-12-18. Its checkboxes and historical status are preserved as-is. Some items are duplicated, superseded, completed, or inconsistent with the new Alight Motion parity program. Use the root [task.md](../task.md) for active work. Use [ALIGHT-MOTION-PARITY-RESEARCH.md](ALIGHT-MOTION-PARITY-RESEARCH.md) and [ALIGHT-MOTION-UI-RESEARCH.md](ALIGHT-MOTION-UI-RESEARCH.md) for specifications.
+
+---
+
 # Astra Editor: Editor and Timeline Rebuild Plan
 
 > Updated: 2026-12-18  
