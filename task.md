@@ -101,7 +101,7 @@
 
 - [ ] Define one authoritative timeline viewport state containing visible time range, center time, horizontal offset, zoom scale, lane width, frame rate and follow mode.
 - [ ] Define the exact Alight Motion default playhead-follow mode from current iOS reference recordings.
-- [ ] Keep the playhead visually fixed at the reference center position while the timeline content moves beneath it in centered-follow mode.
+- [x] Keep the playhead visually fixed at the reference center position while the timeline content moves beneath it in centered-follow mode.
 - [ ] Update the current composition frame from the time under the fixed playhead whenever the viewport scrolls in centered mode.
 - [ ] Make the ruler, clips, keyframes, waveforms, markers, cache coverage and playhead share the same viewport transform.
 - [ ] Make timeline horizontal drag move the viewport without directly mutating clip positions.
@@ -109,15 +109,15 @@
 - [ ] Keep ruler scrubbing independent from viewport pan.
 - [ ] Make ruler tap seek the playhead to the tapped frame using the observed Alight Motion behaviour.
 - [ ] Make ruler drag continuously seek with frame-accurate updates.
-- [ ] Preserve the viewport offset when a programmatic seek occurs unless the selected follow policy requires a viewport adjustment.
+- [x] Preserve the viewport offset when a programmatic seek occurs unless the selected follow policy requires a viewport adjustment.
 - [ ] Keep playback time authoritative in the playback clock while playback-follow updates the viewport.
-- [ ] Make centered-follow keep the playhead at the exact measured center anchor during playback.
+- [x] Make centered-follow keep the playhead at the exact measured center anchor during playback.
 - [ ] Implement edge-follow only if the current Alight Motion reference exposes an equivalent mode.
 - [ ] Prevent manual viewport movement from silently disabling follow without matching the reference resume behaviour.
 - [ ] Implement the observed policy for resuming automatic follow after manual pan.
 - [ ] Keep manual pan and playback-follow transitions free from visible jumps.
 - [ ] Preserve viewport center time when the timeline panel height changes.
-- [ ] Preserve viewport center time when device orientation changes.
+- [x] Preserve viewport center time when device orientation changes.
 - [ ] Preserve viewport center time when the editor enters or exits a contextual property panel.
 - [ ] Preserve viewport center time when a layer is selected or deselected.
 - [ ] Implement fit-composition-to-view using the exact observed time-range padding.
@@ -127,12 +127,12 @@
 - [ ] Implement jump-to-previous-edit or previous marker only when confirmed in the reference UI.
 - [ ] Implement jump-to-next-edit or next marker only when confirmed in the reference UI.
 - [ ] Display the current time readout using the reference timecode format and precision.
-- [ ] Keep frame stepping aligned to the composition frame rate.
+- [x] Keep frame stepping aligned to the composition frame rate.
 - [ ] Prevent accumulated floating-point drift during long playback sessions.
 - [ ] Add tests proving viewport pan does not mutate clip timing.
 - [ ] Add tests proving viewport pan updates centered playhead time correctly.
-- [ ] Add tests proving ruler seek does not mutate viewport offset unexpectedly.
-- [ ] Add tests proving playback-follow maintains the reference center anchor.
+- [x] Add tests proving ruler seek does not mutate viewport offset unexpectedly.
+- [x] Add tests proving playback-follow maintains the reference center anchor.
 - [ ] Add tests proving orientation and panel resizing preserve the viewport's anchored time.
 
 ## P2 — Timeline gestures, gesture arbitration and touch priority
@@ -643,3 +643,5 @@
 - CI follow-up: reran failed jobs for run `50378635561`; the simulator job failed before steps were reported and the validation job remained queued. GitHub returned `steps: null` and `logs_url: null`; the log download endpoint reported no log blob. This is not evidence of a Swift compile or test assertion failure.
 
 - Viewport geometry fix in progress: preserve `centerTime` when lane width changes, including first geometry configuration, while centered-follow remains playhead-anchored and edge-follow re-evaluates its threshold after resizing. Regression tests replace the previous time-origin-preservation assumption with center-anchor assertions.
+
+- Centered playback-follow now has an explicit regression assertion that the playhead maps to the lane midpoint before and after a lane-width change. Frame stepping, follow-aware seek behavior, and ruler-seek offset preservation are covered by the existing viewport tests.

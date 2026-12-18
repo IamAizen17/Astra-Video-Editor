@@ -260,4 +260,17 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertEqual(viewport.x(forFrame: 1_800, frameRate: 30), 150, accuracy: 0.0001)
     }
 
+    func testCenteredPlaybackFollowKeepsPlayheadAtExactLaneCenter() {
+        var viewport = TimelineViewportModel(centerTime: 8, followMode: .centered)
+        viewport.updateGeometry(laneWidth: 360, frameRate: 60, duration: 120)
+        viewport.updatePlayback(frame: 1_200, frameRate: 60)
+
+        XCTAssertEqual(viewport.centerTime, 20, accuracy: 0.000001)
+        XCTAssertEqual(viewport.x(forFrame: viewport.playheadFrame, frameRate: 60), 180, accuracy: 0.0001)
+
+        viewport.updateGeometry(laneWidth: 220, frameRate: 60, duration: 120)
+        XCTAssertEqual(viewport.centerTime, 20, accuracy: 0.000001)
+        XCTAssertEqual(viewport.x(forFrame: viewport.playheadFrame, frameRate: 60), 110, accuracy: 0.0001)
+    }
+
 }
