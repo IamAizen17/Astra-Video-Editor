@@ -19,6 +19,8 @@ Base commit: `d9b0e822ba579ff9c597910a64e02618a96a1473` on `rebranding`.
 - [x] Match the precomposition action dock's four-item first row and five-item second row from the supplied reference.
 - [x] Remove the custom selected-layer title header from the precomposition action dock.
 - [x] Prevent precomposition action-dock expansion gestures from toggling state without a visible effect.
+- [x] Match the editor add-tool dock's seven-item order, singular Shape label, reference iconography and unfilled selected state; remove unrelated 3D/Drawing/Vector entries from the primary dock.
+- [x] Record Captions as unavailable in `docs/UI-ENGINE-COVERAGE.md` because no caption track/transcription engine exists.
 - [ ] Capture and implement the precomposition upper quick-action strip and its exact close/gesture semantics.
 - [x] Separate track-area horizontal pan from playhead scrubbing; remove viewport-centre seeks from pan commit and cancellation.
 - [x] Make ruler drag/tap map the finger's timeline coordinate directly to a frame-aligned playhead time without mutating viewport offset.
