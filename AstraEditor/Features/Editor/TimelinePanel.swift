@@ -1537,7 +1537,9 @@ struct TimelinePanel: View {
     private func cancelActiveGestures() {
         gestureCancellationToken += 1
         guard let owner = interactionController.owner else { return }
-        cancelledGestureOwners.insert(owner)
+        if owner != .pinchZoom && owner != .verticalScroll {
+            cancelledGestureOwners.insert(owner)
+        }
 
         switch owner {
         case .viewportPan:
