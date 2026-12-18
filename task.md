@@ -94,7 +94,7 @@
 - [x] Audit timeline mutations for transaction boundaries, undo registration and save scheduling.
 - [x] Audit existing timeline tests and list every required but currently untested interaction.
 - [ ] Create a traceability matrix linking each captured reference to the Astra view, model, engine API, test and evidence file.
-- [ ] Add a confirmed/inferred/unknown evidence label to every behaviour in `docs/ALIGHT-MOTION-PARITY-RESEARCH.md`.
+- [x] Add a confirmed/inferred/unknown evidence label to every behaviour in `docs/ALIGHT-MOTION-PARITY-RESEARCH.md`.
 - [ ] Record the current Astra baseline with simulator screenshots and interaction recordings before changing behaviour.
 
 ## P1 — Timeline viewport, centered playhead and time navigation
@@ -667,3 +667,5 @@
 - Gesture cancellation audit found clip-move, trim and track-reorder cancellation paths that restored interaction state but left the pending project-history transaction open. Those paths now close the transaction on cancellation (without creating an undo entry when no project mutation occurred), and the track-reorder early-exit path also closes its transaction.
 
 - Created `docs/ALIGHT-MOTION-TRACEABILITY.md` as the behavior-to-view/model/engine/test/evidence matrix. It records the current evidence classification and explicitly leaves current-iOS reference artifacts pending; P0 reference-capture and matrix-completion checkboxes remain open until those captures exist.
+
+- Evidence labels are now attached to every behavior subsection in the parity research document. Officially documented capabilities are separated from current-iOS UI/gesture details that remain unknown; supplied Astra reference images are explicitly not treated as Alight Motion captures.

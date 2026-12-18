@@ -70,6 +70,9 @@ Required captures:
 
 ### 3.1 Application-level navigation
 
+**Evidence: UNKNOWN for the current iOS UI.** Public product material establishes the project-oriented workflow, but current tab order, card layout, transitions, safe-area behavior and multi-select semantics require direct capture. This label applies to every behavior listed in this subsection.
+
+
 The public listing and tutorial material show a project-oriented app with a creation entry point and project/template/element workflows. Exact current iOS tab labels/order must be captured from the installed app rather than assumed from older tutorials.
 
 Tasks:
@@ -82,6 +85,9 @@ Tasks:
 - [ ] Remove Astra-only home/dock patterns if they conflict with captured reference screens.
 
 ### 3.2 New project setup
+
+**Evidence: OFFICIALLY DOCUMENTED capabilities; UNKNOWN current UI.** Project settings such as dimensions, frame rate and background are documented; exact current sheet layout, defaults, presets, validation and transitions require direct capture. This label applies to every behavior listed in this subsection.
+
 
 Confirmed product capabilities include user-configurable project resolution and frame rate. Existing project settings are opened from the top-right of the editor. Exact sheet layout and default values require capture.
 
@@ -99,6 +105,9 @@ Tasks:
 - [ ] Test changing format on a populated project and explicitly handle alignment changes.
 
 ### 3.3 Main editor shell
+
+**Evidence: OFFICIALLY DOCUMENTED editing workflow; UNKNOWN current UI geometry.** Exact toolbar order, preview/timeline proportions, contextual panel behavior and control states require direct capture. This label applies to every behavior listed in this subsection.
+
 
 The editor is a unified preview + timeline + contextual editing workspace. It must not become a generic desktop-style inspector UI squeezed into a phone.
 
@@ -120,6 +129,9 @@ Tasks:
 
 ### 3.4 Preview canvas and view options
 
+**Evidence: OFFICIALLY DOCUMENTED Pan and Zoom capability; UNKNOWN gesture thresholds and current control layout.** Exact touch count, gesture priority, centroid handling and selected-layer routing require current iOS observation. This label applies to every behavior listed in this subsection.
+
+
 Confirmed behaviour: explicit Pan and Zoom mode, two-finger pan/pinch when no layer is selected, two-finger double-tap recenter to 100%, repeat to restore prior state, View Options zoom control, and Active Camera View state restoration.
 
 Implementation progress on `feature/alight-motion-parity`: the preview's top-right overlay now exposes the eye/selected-layer preview visibility control and a percentage zoom menu. Preview quality, grid, loop and full-screen options remain accessible from that menu; the eye action uses preview-only hidden-layer state and does not change persistent layer visibility.
@@ -139,6 +151,9 @@ Tasks:
 
 ### 3.5 Add-layer flow
 
+**Evidence: OFFICIALLY DOCUMENTED layer capabilities; UNKNOWN current menu ordering and transitions.** Exact category order, picker layout, selection behavior and insertion/playhead rules require direct capture. This label applies to every behavior listed in this subsection.
+
+
 Official product information confirms multiple graphics/video/audio layers, vector/bitmap, text, shapes, cameras, nulls, groups, masks and reusable elements. Official iOS audio docs confirm Add (+) > Audio > View All > Files.
 
 Tasks:
@@ -156,6 +171,9 @@ Tasks:
 - [ ] Verify every add category creates the correct Astra model object and can be edited/rendered/exported.
 
 ### 3.6 Timeline and layer stack
+
+**Evidence: OFFICIALLY DOCUMENTED timeline/keyframe editing capabilities; UNKNOWN current iOS gesture semantics and visual details.** Exact pan, scrub, pinch, selection, trim, reorder, snapping and marker behavior require direct capture. This label applies to every behavior listed in this subsection.
+
 
 The timeline is the highest-priority parity surface. It must match the reference's visual grammar and interaction model rather than Astra's current invented layout.
 
@@ -186,6 +204,9 @@ Tasks:
 
 ### 3.7 Layer selection and contextual property panels
 
+**Evidence: UNKNOWN for current iOS selection and panel behavior.** Exact hit regions, panel navigation, numeric entry, keyboard behavior, keyframe affordances and dismissal require direct capture. This label applies to every behavior listed in this subsection.
+
+
 The official workflow is Add, Adjust, Animate. The quick-start material describes adding and adjusting layers before animation. Exact property panel layout must be captured.
 
 Tasks:
@@ -202,6 +223,9 @@ Tasks:
 - [ ] Keep panel edits undoable and persisted.
 
 ### 3.8 Move & Transform
+
+**Evidence: OFFICIALLY DOCUMENTED transform/keyframe capabilities; supplied Astra reference images are separate design inputs; UNKNOWN current iOS panel and gesture semantics.** Exact axis controls, direct manipulation, snapping and commit behavior require direct capture. This label applies to every behavior listed in this subsection.
+
 
 Official support material confirms Position, Scale, Rotation and Anchor controls and precise numeric editing. The user's supplied Move & Transform references are binding for the panel layout.
 
@@ -230,6 +254,9 @@ Tasks:
 
 ### 3.9 Keyframes, easing and Graph Editor
 
+**Evidence: OFFICIALLY DOCUMENTED easing and graph capabilities; UNKNOWN exact current iOS graph UI and touch semantics.** Handle constraints, graph navigation, segment selection, copy/paste and gesture priority require direct capture. This label applies to every behavior listed in this subsection.
+
+
 Officially documented behaviours are detailed above. This section is a hard requirement, not a cosmetic graph redesign.
 
 Tasks:
@@ -251,6 +278,9 @@ Tasks:
 
 ### 3.10 Effects browser and effect stack
 
+**Evidence: OFFICIALLY DOCUMENTED effects workflow; UNKNOWN current browser/stack UI and parameter interaction.** Exact categories, ordering, favorites, search, reorder and parameter controls require direct capture. This label applies to every behavior listed in this subsection.
+
+
 Official product material confirms a large composable effects library. The official guide describes opening an effect's Guide from the effect browser/panel. Effects can interact with animation, parenting and compositing.
 
 Tasks:
@@ -270,6 +300,9 @@ Tasks:
 
 ### 3.11 Text, shapes, vector drawing and color
 
+**Evidence: OFFICIALLY DOCUMENTED feature capabilities; UNKNOWN current iOS creation and property-panel UI.** Exact tool ordering, controls, handles, picker semantics and gestures require direct capture. This label applies to every behavior listed in this subsection.
+
+
 Official product material confirms custom fonts, vector/bitmap editing, solid/gradient/media fills, borders, shadows and strokes. Detailed panel layouts require capture.
 
 Tasks:
@@ -286,6 +319,9 @@ Tasks:
 - [ ] Ensure all values map to Astra shape/text/vector models and renderer.
 
 ### 3.12 Groups, masks, parenting, nulls, cameras and elements
+
+**Evidence: OFFICIALLY DOCUMENTED parenting, null, camera and Elements capabilities; UNKNOWN current iOS UI and exact interaction semantics.** Supplied Astra reference images are not Alight Motion captures. This label applies to every behavior listed in this subsection.
+
 
 Confirmed behaviours:
 - Parenting is one-way; a layer has at most one parent and can have multiple children; parent transforms affect descendants; timeline order does not define parentage.
@@ -313,6 +349,9 @@ Tasks:
 
 ### 3.13 Audio editing
 
+**Evidence: OFFICIALLY DOCUMENTED iOS audio import and audio extraction capabilities; UNKNOWN current timeline/audio-control UI.** Exact audio track, automation, trim, mute/solo and relink behavior require direct capture. This label applies to every behavior listed in this subsection.
+
+
 Official iOS docs confirm adding audio via Add > Audio > View All > Files; a video layer can expose Extract Audio in its overflow menu. Full timeline waveform and audio panel details need capture.
 
 Tasks:
@@ -326,6 +365,9 @@ Tasks:
 - [ ] Verify audio preview and exported mux stay synchronized after trim, move, split and retime.
 
 ### 3.14 Export and sharing
+
+**Evidence: OFFICIALLY DOCUMENTED export and project-backup capabilities; UNKNOWN current iOS export UI and state transitions.** Exact formats, settings, progress, cancellation, errors and destinations require direct capture. This label applies to every behavior listed in this subsection.
+
 
 Official product material lists MP4, GIF, PNG sequences and stills, plus project packages. Official support documents export-from-project-list as a lower-resource path and settings for codec, resolution, frame rate and quality.
 
