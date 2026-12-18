@@ -2573,78 +2573,62 @@ struct EditorWorkspaceView: View {
             HStack(spacing: 11) {
                 Button(action: undoTimelineEdit) {
                     Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(timelineHistory.canUndo ? AstraTheme.primaryText : AstraTheme.subtleText)
-                        .frame(width: 34, height: 34)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .disabled(!timelineHistory.canUndo)
                 .accessibilityLabel("Undo")
                 Button(action: redoTimelineEdit) {
                     Image(systemName: "arrow.uturn.forward")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(timelineHistory.canRedo ? AstraTheme.primaryText : AstraTheme.subtleText)
-                        .frame(width: 34, height: 34)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .disabled(!timelineHistory.canRedo)
                 .accessibilityLabel("Redo")
             }
-            .frame(width: 170, alignment: .leading)
 
             Spacer(minLength: 0)
 
             HStack(spacing: 8) {
                 Button { stepFrame(-1) } label: {
                     Image(systemName: "backward.frame.fill")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(AstraTheme.primaryText)
-                        .frame(width: 34, height: 34)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Previous frame")
 
                 Button {
                     togglePlayback()
                 } label: {
-                    TimelineView(.animation(minimumInterval: 0.2, paused: !isPlaying)) { context in
-                        let colors: [Color] = [AstraTheme.accent, .cyan, .mint, .orange, .pink, .yellow]
-                        let phase = UInt64(max(Int(context.date.timeIntervalSinceReferenceDate * 5), 0))
-                        let mixed = (phase &* 2_862_933_555_777_941_757 &+ 3_037_000_493) % UInt64(colors.count)
-                        let tint = isPlaying ? colors[Int(mixed)] : AstraTheme.accent
-                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(tint)
-                            .frame(width: 42, height: 38)
-                            .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(tint.opacity(0.7), lineWidth: 1))
-                    }
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(AstraTheme.accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .disabled(activeComposition == nil)
                 .accessibilityLabel(isPlaying ? "Pause" : "Play")
-                .onLongPressGesture(minimumDuration: 0.45) {
-                    loopEnabled.toggle()
-                    playbackDriver.setLoopEnabled(loopEnabled)
-                    if loopEnabled {
-                        playbackDriver.seek(to: 0)
-                        playbackDriver.play()
-                    }
-                }
 
                 Button { stepFrame(1) } label: {
                     Image(systemName: "forward.frame.fill")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(AstraTheme.primaryText)
-                        .frame(width: 34, height: 34)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Next frame")
             }
-            .frame(width: 136)
 
             Spacer(minLength: 0)
 
@@ -2653,7 +2637,7 @@ struct EditorWorkspaceView: View {
                     Image(systemName: hasMarkerAtPlayhead ? "bookmark.fill" : "bookmark")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(hasMarkerAtPlayhead ? AstraTheme.accent : AstraTheme.primaryText)
-                        .frame(width: 30, height: 36)
+                        .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(hasMarkerAtPlayhead ? "Remove marker at frame \(currentFrame)" : "Add marker at frame \(currentFrame)")
@@ -2668,13 +2652,13 @@ struct EditorWorkspaceView: View {
                 } label: {
                     Image(systemName: "square.stack.3d.up")
                         .font(.system(size: 13, weight: .medium))
-                        .frame(width: 30, height: 36)
+                        .frame(width: 44, height: 44)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Layer clipboard")
 
 
             }
-            .frame(width: 170, alignment: .trailing)
         }
         .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(AstraTheme.primaryText)
