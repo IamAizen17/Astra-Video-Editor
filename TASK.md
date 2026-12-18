@@ -165,7 +165,7 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [x] Group creation uses the shared nonnegative unique track-index allocator; regression coverage includes negative existing indices.
 - [x] Timeline rows use `TimelineLayerHierarchy.orderedMedia` with parent relationships and collapsed-group state.
 - [ ] Timeline clip, layer, project and composition duration/placement values are duplicated and synchronized through multiple manual code paths.
-- [ ] Keyframe evaluators are repeatedly built during compositor evaluation instead of being compiled and reused per revision.
+- [x] Compositor transform evaluation uses bounded `TimelineGraphEngine.compiledEvaluator` caching keyed by composition revision, layer, property and fallback; cache reuse/revision tests exist.
 - [x] Reverse audio is rendered through bounded PCM resampling; hold-frame audio remains intentionally silent and explicitly reported.
 - [x] Graph Editor navigation and playhead use the shared `TimelineViewportModel` binding and `TimelineViewportTransform` frame range.
 - [ ] Timeline interaction UI has insufficient touch targets and gesture arbitration.
