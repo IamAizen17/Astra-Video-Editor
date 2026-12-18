@@ -40,3 +40,24 @@ Alight Motion publicly lists camera control, vector illustration, H.264 and HEVC
 - Adobe, Speed graph handles and influence: https://helpx.adobe.com/africa/after-effects/desktop/animate-in-after-effects/speed-between-keyframes/speed.html
 - Alight Motion, official product features: https://alightmotion.com/
 - Alight Motion Help Center, Animation Easing Curves: https://support.alightmotion.com/hc/en-us/articles/10536934703889-Animation-Easing-Curves
+
+## Alight Motion: timeline touch interaction research
+
+The official Alight Motion easing guide describes positioning the playhead between keyframes by scrolling the timeline, then editing the interpolation curve for that interval. Its performance guide explicitly discusses scrolling through a project and recommends reducing unnecessary preview work when the timeline becomes expensive. Public mobile workflow guides describe pinch-to-zoom timeline navigation and edge-based clip trimming. A community layer-reordering tutorial demonstrates a press-and-hold drag from the layer's reorder affordance. The public documentation does not specify Alight Motion's internal gesture recognizer, frame scheduling or exact playhead interpolation algorithm, so Astra should reproduce the mobile interaction principles rather than claim an implementation-level clone.
+
+Design implications for Astra:
+- Treat the playhead as a direct-manipulation control: its time must be derived from the current finger coordinate on the ruler, not accumulated from delayed drag deltas.
+- Keep ruler scrubbing and timeline viewport panning independent. A ruler drag changes the playhead; a lane pan changes the visible time range without moving the playhead.
+- During continuous scrubbing, update the playhead immediately and request the newest preview frame. Do not cancel and recreate the entire render pipeline for every pointer event.
+- Keep pinch zoom anchored to the time beneath the fingers, and keep viewport navigation independent from programmatic seeks and playback-follow.
+- Use a clear, generous layer reorder affordance with a press-and-drag interaction. Vertical movement changes track order; horizontal movement changes the layer's timeline placement while preserving the relative offsets of its clips.
+- Keep clip edge trimming separate from clip-body movement and layer movement. Each gesture must have one owner and one commit boundary.
+- Marker creation and editing must update the visible timeline immediately; persistence must not block the gesture or button response.
+- Resize the timeline through an isolated split-view state owner so high-frequency height updates do not invalidate project-wide editor state.
+
+Sources:
+- Alight Motion Help Center, Animation Easing Curves: https://support.alightmotion.com/hc/en-us/articles/10536934703889-Animation-Easing-Curves
+- Alight Motion Help Center, Performance Guide: https://support.alightmotion.com/hc/en-us/articles/10537513451793-Performance-Guide
+- Alight Motion Help Center, Preview Pan and Zoom: https://support.alightmotion.com/hc/en-us/articles/10536990235409-Preview-Pan-and-Zoom
+- Alight Motion official blog, Getting Started with Motion Design: https://alightmotion.com/blog/getting-started-with-motion-design/
+- Community layer-reordering walkthrough: https://www.youtube.com/watch?v=X_27-BYN0Pg
