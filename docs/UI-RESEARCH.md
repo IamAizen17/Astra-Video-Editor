@@ -46,9 +46,10 @@ Alight Motion publicly lists camera control, vector illustration, H.264 and HEVC
 The official Alight Motion easing guide describes positioning the playhead between keyframes by scrolling the timeline, then editing the interpolation curve for that interval. Its performance guide explicitly discusses scrolling through a project and recommends reducing unnecessary preview work when the timeline becomes expensive. Public mobile workflow guides describe pinch-to-zoom timeline navigation and edge-based clip trimming. A community layer-reordering tutorial demonstrates a press-and-hold drag from the layer's reorder affordance. The public documentation does not specify Alight Motion's internal gesture recognizer, frame scheduling or exact playhead interpolation algorithm, so Astra should reproduce the mobile interaction principles rather than claim an implementation-level clone.
 
 Design implications for Astra:
-- Treat the playhead as a direct-manipulation control: its time must be derived from the current finger coordinate on the ruler, not accumulated from delayed drag deltas.
-- Keep ruler scrubbing and timeline viewport panning independent. A ruler drag changes the playhead; a lane pan changes the visible time range without moving the playhead.
-- During continuous scrubbing, update the playhead immediately and request the newest preview frame. Do not cancel and recreate the entire render pipeline for every pointer event.
+- Keep the playhead anchored at the center of the timeline lane during ordinary editing. Horizontal ruler or empty-lane drags move the timeline content beneath that fixed playhead; the time at the center becomes the current frame.
+- Make ruler taps seek by moving the tapped time to the center playhead. Keep clip-body movement, clip-edge trimming, keyframe movement and layer reordering as separate gestures.
+- During continuous timeline scrolling, update the current frame from the viewport center immediately and request the newest preview frame. Do not cancel and recreate the entire render pipeline for every pointer event.
+- Preserve an explicit edge-follow mode as an alternative; in that mode the playhead may move within the viewport while the timeline follows playback.
 - Keep pinch zoom anchored to the time beneath the fingers, and keep viewport navigation independent from programmatic seeks and playback-follow.
 - Use a clear, generous layer reorder affordance with a press-and-drag interaction. Vertical movement changes track order; horizontal movement changes the layer's timeline placement while preserving the relative offsets of its clips.
 - Keep clip edge trimming separate from clip-body movement and layer movement. Each gesture must have one owner and one commit boundary.
