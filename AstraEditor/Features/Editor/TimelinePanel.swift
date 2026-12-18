@@ -73,10 +73,8 @@ struct TimelinePanel: View {
     @State private var timecodeInput = "00:00:00:00"
     @State private var interactionController = TimelineInteractionController()
     @State private var viewportPanTransaction = TimelineGestureTransaction<TimelineViewportModel>()
-    @State private var rulerViewportTransaction = TimelineGestureTransaction<TimelineViewportModel>()
     @State private var editViewportTransaction = TimelineGestureTransaction<TimelineViewportModel>()
     @State private var rulerStartPlayheadTime: Double?
-    @State private var rulerLastTranslation: CGFloat = 0
     @State private var rangeSelectionBasePrimaryID: UUID?
     @State private var rangeSelectionBaseMode = false
     @GestureState private var isViewportPanActive = false
@@ -211,12 +209,10 @@ struct TimelinePanel: View {
                                 viewport.pan(horizontalPoints: Double(delta))
                                 viewportPanTransaction.updatePreview(viewport)
                                 panLastTranslation = value.translation.width
-                                onScrub(viewport.centerTime)
                             }
                             .onEnded { _ in
                                 if interactionController.commit(.viewportPan) {
                                     _ = viewportPanTransaction.commit()
-                                    onSeek(viewport.centerTime)
                                 } else {
                                     _ = interactionController.commit(.verticalScroll)
                                 }
@@ -269,7 +265,6 @@ struct TimelinePanel: View {
                 guard !active else { return }
                 if let original = viewportPanTransaction.cancel() {
                     viewport = original
-                    onSeek(original.centerTime)
                     _ = interactionController.cancel(.viewportPan)
                 } else if interactionController.owner == .verticalScroll {
                     _ = interactionController.cancel(.verticalScroll)
@@ -278,12 +273,10 @@ struct TimelinePanel: View {
             }
             .onChange(of: isRulerScrubActive) { active in
                 guard !active, rulerStartPlayheadTime != nil else { return }
-                if let original = rulerViewportTransaction.cancel() {
-                    viewport = original
-                    onSeek(original.centerTime)
+                if let originalTime = rulerStartPlayheadTime {
+                    onSeek(originalTime)
                 }
                 rulerStartPlayheadTime = nil
-                rulerLastTranslation = 0
                 lastFrameBoundaryHaptic = nil
                 _ = interactionController.cancel(.rulerScrub)
             }
@@ -474,36 +467,28 @@ struct TimelinePanel: View {
                         if rulerStartPlayheadTime == nil {
                             guard interactionController.begin(.rulerScrub) else { return }
                             rulerStartPlayheadTime = playheadTime
-                            rulerLastTranslation = 0
                             lastFrameBoundaryHaptic = nil
-                            _ = rulerViewportTransaction.begin(with: viewport)
                         }
                         guard interactionController.owner == .rulerScrub else { return }
-                        let delta = value.translation.width - rulerLastTranslation
-                        viewport.pan(horizontalPoints: Double(delta))
-                        rulerViewportTransaction.updatePreview(viewport)
-                        rulerLastTranslation = value.translation.width
-                        let targetFrame = TimelineTimebase.frame(for: viewport.centerTime, frameRate: frameRate)
+                        let targetTime = frameAlignedTime(layout.seconds(forLaneX: Double(value.location.x)))
+                        let targetFrame = TimelineTimebase.frame(for: targetTime, frameRate: frameRate)
                         emitFrameBoundaryHaptic(targetFrame, frameRate: frameRate)
-                        onScrub(viewport.centerTime)
+                        onScrub(targetTime)
                     }
-                    .onEnded { _ in
+                    .onEnded { value in
                         guard interactionController.commit(.rulerScrub) else { return }
-                        _ = rulerViewportTransaction.commit()
-                        rulerLastTranslation = 0
+                        let targetTime = frameAlignedTime(layout.seconds(forLaneX: Double(value.location.x)))
                         rulerStartPlayheadTime = nil
                         lastFrameBoundaryHaptic = nil
-                        onSeek(viewport.centerTime)
+                        onSeek(targetTime)
                     }
             )
             .simultaneousGesture(
                 SpatialTapGesture(coordinateSpace: .local)
                     .onEnded { value in
                         let targetTime = frameAlignedTime(layout.seconds(forLaneX: value.location.x))
-                        let delta = (layout.viewportCenterTime - targetTime) * Double(layout.pointsPerSecond)
-                        viewport.pan(horizontalPoints: delta)
-                        onScrub(viewport.centerTime)
-                        onSeek(viewport.centerTime)
+                        onScrub(targetTime)
+                        onSeek(targetTime)
                     }
             )
             .frame(width: layout.laneWidth, height: 25)
