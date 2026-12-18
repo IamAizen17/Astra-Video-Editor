@@ -781,6 +781,14 @@ struct EditorWorkspaceView: View {
              )
          }
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
+        .onChange(of: timelineViewport.centerTime) { centerTime in
+            guard !isPlaying, !isScrubbingPreview else { return }
+            let frameRate = activeComposition?.frameRate ?? project.frameRate
+            currentTime = TimelineTimebase.seconds(
+                for: TimelineTimebase.frame(for: centerTime, frameRate: frameRate),
+                frameRate: frameRate
+            )
+        }
         .onChange(of: project) { updatedProject in
             projectAutosaveTask?.cancel()
             projectAutosaveTask = Task { @MainActor in
@@ -3248,6 +3256,15 @@ struct EditorWorkspaceView: View {
         let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
         let boundedFrame = min(frame, max(TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate) - 1, 0))
         let bounded = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
+        timelineViewport.seek(to: boundedFrame)
+        if timelineViewport.isConfigured {
+            if timelineViewport.followMode == .off {
+                let horizontalDelta = (timelineViewport.centerTime - bounded) * timelineViewport.pointsPerSecond
+                timelineViewport.pan(horizontalPoints: horizontalDelta)
+            } else {
+                timelineViewport.setFollowMode(timelineViewport.followMode, frameRate: frameRate)
+            }
+        }
         currentTime = bounded
         playbackDriver.seek(to: boundedFrame)
         audioMixPlayer?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
