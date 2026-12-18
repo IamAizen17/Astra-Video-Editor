@@ -2524,7 +2524,7 @@ struct EditorWorkspaceView: View {
                 .disabled(!timelineHistory.canRedo)
                 .accessibilityLabel("Redo")
             }
-            .frame(width: 82, alignment: .leading)
+            .frame(width: 170, alignment: .leading)
 
             Spacer(minLength: 0)
 
