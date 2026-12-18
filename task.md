@@ -199,7 +199,7 @@
 - [ ] Implement clip edge snapping to markers and playhead when confirmed.
 - [ ] Implement ripple behaviour only if it is exposed by the reference workflow.
 - [ ] Implement slip editing only if it is exposed by the reference workflow.
-- [ ] Keep clip movement, trim, split, duplicate and delete undoable.
+- [x] Keep clip movement, trim, split, duplicate and delete undoable.
 - [ ] Verify clip operations persist after closing and reopening the project.
 - [ ] Add regression tests for source-bounded trims across forward, reverse, hold and retimed media.
 - [ ] Add regression tests for multi-clip movement and split offset preservation.
@@ -683,3 +683,5 @@
 - Gesture-priority regression coverage now exercises pinch vs ruler/clip, clip move vs viewport pan in both directions, keyframe move vs clip/reorder, and track reorder vs trim. The shared controller enforces single-owner interaction; the timeline panel restores previews and blocks cancelled gesture reacquisition across selection/lifecycle interruptions.
 
 - Track reorder engine audit found that the root composition's legacy `project.clips` mirror retained stale track indices after composition-layer reorder. Reorder now synchronizes root clip records by clip ID while preserving every clip's start frame; a regression test asserts both layer order and root mirror consistency.
+
+- Delete operations audit: single-layer and multi-layer deletion previously relied only on the delayed project-change observer. Both now close an explicit history transaction around the storage mutation, so delete is a distinct undo step and failed/no-op deletions do not create history entries.

@@ -2752,7 +2752,19 @@ struct EditorWorkspaceView: View {
             .filter { TimelineFrameScheduler.canEditLayer($0.id, in: composition) }
             .map(\.id))
         guard !editableIDs.isEmpty else { return }
-        project = store.removeTimelineLayers(editableIDs, from: project, compositionID: compositionID)
+
+        let historySnapshot = beginExplicitTimelineTransaction()
+        let updatedProject = store.removeTimelineLayers(
+            editableIDs,
+            from: project,
+            compositionID: compositionID
+        )
+        guard updatedProject != project else {
+            commitExplicitTimelineTransaction(from: historySnapshot)
+            return
+        }
+        project = updatedProject
+        commitExplicitTimelineTransaction(from: historySnapshot)
         clearLayerSelection()
     }
 
@@ -4278,12 +4290,14 @@ struct EditorWorkspaceView: View {
 
     private func deleteSelectedLayer() {
         guard let asset = selectedAsset, !layerLocked else { return }
+        let historySnapshot = beginExplicitTimelineTransaction()
         if [.precomposition, .shape, .text].contains(asset.kind) {
             removeGraphLayer(asset.id)
         } else if let source = project.media.first(where: { $0.id == asset.id }) {
             if copiedAsset?.relativePath == source.relativePath { copiedAsset = nil }
             project = store.removeMedia(source, from: project)
         }
+        commitExplicitTimelineTransaction(from: historySnapshot)
         selectedAssetID = nil
         layerHidden = false
     }
