@@ -102,6 +102,8 @@ Tasks:
 
 The editor is a unified preview + timeline + contextual editing workspace. It must not become a generic desktop-style inspector UI squeezed into a phone.
 
+Implementation progress on `feature/alight-motion-parity`: the primary add-tool dock now follows the supplied reference order (Shape, Media, Audio, Text, Element, Captions, Presets), uses reference-aligned iconography and no selected-item pill. Captions remains disabled because Astra has no caption/transcription engine; unsupported 3D and drawing entries are not inserted into the primary dock.
+
 Tasks:
 - [ ] Measure the reference editor's top bar, preview region, contextual controls, timeline header, ruler, layer rows and bottom controls.
 - [ ] Match the exact relative order and grouping of editor controls.
