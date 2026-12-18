@@ -57,6 +57,11 @@ enum TimelineAudioEffectGraph {
             return equalizer
 
         case .reverb:
+            #if targetEnvironment(simulator)
+            // The iOS Simulator does not consistently provide Apple's Reverb AU factory.
+            // Leave the layer connected dry rather than failing offline preview/export.
+            return nil
+            #else
             let reverb = AVAudioUnitReverb()
             let rawPreset = package.parameters["preset"] ?? 1
             let boundedPreset = min(max(rawPreset.isFinite ? rawPreset : 1, 0), 6)
@@ -72,8 +77,13 @@ enum TimelineAudioEffectGraph {
             }
             reverb.wetDryMix = clampedFloat(package.parameters["wetDryMix"] ?? 25, lower: 0, upper: 100)
             return reverb
+            #endif
 
         case .delay:
+            #if targetEnvironment(simulator)
+            // Delay's Audio Unit factory is unavailable in some simulator runtimes as well.
+            return nil
+            #else
             let delay = AVAudioUnitDelay()
             delay.delayTime = Double(clampedFloat(package.parameters["delayTime"] ?? 0.35, lower: 0, upper: 2))
             delay.wetDryMix = clampedFloat(package.parameters["wetDryMix"] ?? 25, lower: 0, upper: 100)
@@ -97,6 +107,7 @@ enum TimelineAudioEffectGraph {
                 }
             }
             return delay
+            #endif
         }
     }
 
