@@ -1662,28 +1662,33 @@ struct EditorWorkspaceView: View {
     }
 
     private var compositionHeader: some View {
-        HStack(spacing: 7) {
-            AstraCompactIconButton(symbol: "chevron.left", accessibilityLabel: "Back") {
+        HStack(spacing: 8) {
+            Button {
                 dismiss()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(AstraTheme.primaryText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back")
+
             Button {
                 renameValue = project.name
                 showingRename = true
             } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(project.name)
-                        .font(.system(size: 12, weight: .semibold))
-                        .lineLimit(1)
-                    Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
-                        .font(.system(size: 8, weight: .medium, design: .monospaced))
-                        .foregroundStyle(AstraTheme.secondaryText)
-                }
-                .foregroundStyle(AstraTheme.primaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                Text(project.name)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(AstraTheme.primaryText)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Rename composition")
+
             Menu {
                 Button {
                     renameValue = project.name
@@ -1699,22 +1704,40 @@ struct EditorWorkspaceView: View {
                 .disabled(project.previewSettings.lockCompositionScale)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(AstraTheme.primaryText)
-                    .frame(width: 36, height: 40)
-                    .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Project actions")
-            AstraCompactIconButton(symbol: "gearshape", accessibilityLabel: "Project settings") {
+
+            Button {
                 showingSettings = true
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 19, weight: .regular))
+                    .foregroundStyle(AstraTheme.primaryText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            AstraCompactIconButton(symbol: "square.and.arrow.up", accessibilityLabel: "Render", isEmphasized: true) {
+            .buttonStyle(.plain)
+            .accessibilityLabel("Project settings")
+
+            Button {
                 showingExportSheet = true
+            } label: {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 19, weight: .regular))
+                    .foregroundStyle(AstraTheme.accent)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Export")
         }
-        .foregroundStyle(AstraTheme.primaryText)
         .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .padding(.vertical, 3)
         .background(AstraTheme.background)
         .overlay(alignment: .bottom) {
             Rectangle().fill(AstraTheme.separator).frame(height: 0.8)
