@@ -1577,3 +1577,25 @@ Crash mitigation commits: 879c1962, 0b2b93fe, 2aa1199e, c7f3cf7, 65525e1. User-r
 - [ ] Verify every enabled control against its engine API and add UI/model regression coverage for the changed interactions.
 - [ ] Complete iOS Simulator build and full tests for the latest reference-parity commits; current Actions runs have been cancelled/requeued and are not yet a passing verification.
 - [ ] Perform physical iPhone/iPad layout and interaction qualification.
+
+## Editor interaction and workspace follow-up (2026-12-18)
+
+- [x] Merge the Editing and Preferences settings sections without removing their existing controls.
+- [x] Move preview quality out of the transport row into a compact floating rectangle over the preview.
+- [x] Balance transport side regions so the playback controls remain centered.
+- [x] Keep the preview and timeline workspace geometry stable while Transform and Effects inspectors are presented; present the inspector as an overlay rather than reducing the workspace's available height.
+- [x] Increase Transform and Effects inspector presentation height so their controls have usable vertical space.
+- [x] Isolate timeline resize state in a dedicated split-view component; update local layout state during the gesture and commit the saved height only when the gesture ends.
+- [x] Disable implicit layout animation during active timeline resizing.
+- [x] Change ruler scrubbing to map the current finger position directly to timeline time instead of deriving it from a delayed translation accumulator.
+- [x] Avoid cancelling the compositor and preview request pipeline on every scrub event; cancel once at gesture start and let frame changes request the latest preview.
+- [x] Remove synchronous marker persistence from add, edit and paste paths so marker UI updates immediately and the existing debounced project autosave persists the change.
+- [x] Widen the layer reorder handle and increase track-row touch height.
+- [x] Support horizontal timing movement and vertical reordering from the layer drag handle; preserve clip-level edit commands and commit the layer movement as one timeline transaction.
+- [x] Centralize lane-X-to-time conversion and add unit coverage for finger-anchored ruler scrubbing.
+- [ ] Fix the Home navigation/header bar so its foreground and surface colours follow White Theme.
+- [ ] Run the complete Simulator test suite on the latest commit and resolve any failures.
+- [ ] Produce a fresh unsigned IPA archive from the latest rebranding commit.
+- [ ] Measure timeline resize and scrubbing responsiveness on physical iPhone hardware; Simulator timing is not a substitute for device profiling.
+- [ ] Verify Transform and Effects panels remain fully usable without shifting the preview or timeline when opened, switched and dismissed.
+- [ ] Verify horizontal layer movement across multiple adjacent clips, vertical reorder across groups, and locked-layer rejection.
