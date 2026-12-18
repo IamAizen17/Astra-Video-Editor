@@ -54,6 +54,7 @@ struct TimelinePanel: View {
     @State private var draggingLayerID: UUID?
     @State private var reorderTargetLayerID: UUID?
     @State private var layerDragTranslation: CGFloat = 0
+    @State private var layerDragHorizontalTranslation: CGFloat = 0
     @State private var draggingTrimClipID: UUID?
     @State private var draggingTrimEdge: TimelineTrimEdge?
     @State private var trimTranslation: CGFloat = 0
@@ -89,8 +90,8 @@ struct TimelinePanel: View {
     private let trackNameWidth: CGFloat = 50
     private let hierarchyControlWidth: CGFloat = 12
     private let trackControlWidth: CGFloat = 64
-    private let reorderControlWidth: CGFloat = 28
-    private let rowHeight: CGFloat = 36
+    private let reorderControlWidth: CGFloat = 40
+    private let rowHeight: CGFloat = 40
     private let basePointsPerSecond: CGFloat = 34.0
     private var pointsPerSecond: CGFloat { basePointsPerSecond * CGFloat(viewport.zoomScale) }
     private var playheadTime: Double {
@@ -1004,7 +1005,8 @@ struct TimelinePanel: View {
             .frame(width: layout.laneWidth, height: rowHeight, alignment: .topLeading)
             .background(isPrimary ? AstraTheme.surface.opacity(0.75) : AstraTheme.background.opacity(0.8))
             .clipped()
-            reorderHandle(for: asset, selected: selected, isPrimary: isPrimary)
+            .offset(x: draggingLayerID == asset.id ? layerDragHorizontalTranslation : 0)
+            reorderHandle(for: asset, clips: clips, selected: selected, isPrimary: isPrimary, layout: layout)
         }
         .overlay(alignment: .bottom) { Rectangle().fill(AstraTheme.separator).frame(height: 1) }
         .overlay(alignment: .top) {
@@ -1026,9 +1028,15 @@ struct TimelinePanel: View {
         return group[targetIndex].id
     }
     
-    private func reorderHandle(for asset: MediaAsset, selected: Bool, isPrimary: Bool) -> some View {
+    private func reorderHandle(
+        for asset: MediaAsset,
+        clips: [TimelineClip],
+        selected: Bool,
+        isPrimary: Bool,
+        layout: TimelineCoordinateSpace
+    ) -> some View {
         Image(systemName: "line.3.horizontal")
-            .font(.system(size: 9, weight: .bold))
+            .font(.system(size: 10, weight: .bold))
             .foregroundStyle(selected ? AstraTheme.accent : AstraTheme.secondaryText)
             .frame(width: reorderControlWidth, height: rowHeight)
             .background(isPrimary ? AstraTheme.elevated.opacity(0.95) : (selected ? AstraTheme.elevated : AstraTheme.surface))
@@ -1044,26 +1052,58 @@ struct TimelinePanel: View {
                         }
                         guard interactionController.owner == .trackReorder else { return }
                         draggingLayerID = asset.id
+                        layerDragHorizontalTranslation = value.translation.width
                         layerDragTranslation = value.translation.height
-                        reorderTargetLayerID = reorderTargetID(for: asset, translationY: value.translation.height)
+                        if abs(value.translation.height) > abs(value.translation.width) {
+                            reorderTargetLayerID = reorderTargetID(for: asset, translationY: value.translation.height)
+                        } else {
+                            reorderTargetLayerID = nil
+                        }
                     }
                     .onEnded { value in
-                        if interactionController.owner == .trackReorder,
-                           !lockedAssetIDs.contains(asset.id),
-                           let targetID = reorderTargetID(for: asset, translationY: value.translation.height) {
+                        guard interactionController.owner == .trackReorder,
+                              !lockedAssetIDs.contains(asset.id) else {
+                            draggingLayerID = nil
+                            reorderTargetLayerID = nil
+                            layerDragTranslation = 0
+                            layerDragHorizontalTranslation = 0
+                            return
+                        }
+
+                        if abs(value.translation.width) > abs(value.translation.height), !clips.isEmpty {
+                            let proposedDelta = layout.frameDelta(
+                                forTranslation: value.translation.width,
+                                frameRate: frameRate
+                            )
+                            let minimumStart = clips.map(\.startFrame).min() ?? 0
+                            let delta = max(proposedDelta, -minimumStart)
+                            if delta != 0 {
+                                let orderedClips = delta > 0
+                                    ? clips.sorted { $0.startFrame > $1.startFrame }
+                                    : clips.sorted { $0.startFrame < $1.startFrame }
+                                for (index, clip) in orderedClips.enumerated() {
+                                    let target = max(clip.startFrame + delta, 0)
+                                    onMoveClip(clip.id, target, index == orderedClips.count - 1)
+                                }
+                                emitTimelineHaptic(.medium)
+                            }
+                        } else if let targetID = reorderTargetID(for: asset, translationY: value.translation.height),
+                                  abs(value.translation.height) > rowHeight * 0.35 {
                             onReorderLayer(asset.id, targetID)
                             emitTimelineHaptic(.medium)
                         }
+
                         if draggingLayerID == asset.id { onCommitEditTransaction() }
                         _ = interactionController.commit(.trackReorder)
                         draggingLayerID = nil
                         reorderTargetLayerID = nil
                         layerDragTranslation = 0
+                        layerDragHorizontalTranslation = 0
                     }
             )
-            .accessibilityLabel("Reorder \(asset.originalName)")
+            .accessibilityLabel("Move \(asset.originalName)")
             .accessibilityValue("Track position \((orderedMedia.firstIndex(where: { $0.id == asset.id }) ?? 0) + 1)")
-            .accessibilityHint("Drag vertically or adjust to change this layer position")
+            .accessibilityHint("Drag left or right to move the layer in time, or up and down to reorder it")
             .accessibilityAdjustableAction { direction in
                 let translation = direction == .increment ? rowHeight : -rowHeight
                 guard let targetID = reorderTargetID(for: asset, translationY: translation) else { return }
