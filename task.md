@@ -614,3 +614,17 @@
 - [ ] Existing project compatibility is preserved.
 - [ ] Simulator build, full test suite and IPA workflow pass on the target branch.
 - [ ] Physical-device validation is recorded without substituting simulator results for hardware measurements.
+
+
+## Execution log
+
+### 2026-12-18 — Set A implementation start
+
+- Confirmed active branch head: `325fb8d9e0cd2cf7a8ca2b0680d3a567b14d7055`.
+- Audited the existing timeline viewport model, shared coordinate transform, interaction controller, timeline panel gesture lifecycle, playback clock/display-link driver, and viewport/panel regression tests.
+- Found a paused-seek synchronization defect: `TimelinePanel` updated the viewport playhead frame when `currentTime` changed but did not apply the active centered/edge follow policy. The playhead overlay could therefore remain visually centered while timeline content stayed at the previous time origin.
+- Implemented a frame-rate-aware seek path that reconciles follow mode and retained the existing follow-off behavior. Routed paused external seeks and Go-to-Timecode through it.
+- Added regression tests for centered paused seeking, follow-off seeking, and same-frame follow reconciliation.
+- Reference capture tasks remain blocked pending access to the current Alight Motion iOS app/device session; do not infer gesture thresholds or mark reference-capture tasks complete.
+- CI baseline at the starting commit: Test Run `50377295087` failed; both jobs reported failure with no step records exposed by the available GitHub response. IPA workflow was skipped by its existing commit-message/manual-dispatch condition. Root cause is not yet established; do not attribute it to source code without job logs.
+- Local Xcode/iOS Simulator execution is not available in this repository session. The new regression tests require the branch's macOS Xcode workflow for execution.

@@ -215,4 +215,38 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertNil(arbiter.owner)
         XCTAssertEqual(arbiter.phase, .cancelled)
     }
+    func testPausedSeekKeepsCenteredFollowPlayheadAndViewportAligned() {
+        var viewport = TimelineViewportModel(centerTime: 4, followMode: .centered)
+        viewport.updateGeometry(laneWidth: 300, frameRate: 30, duration: 120)
+
+        viewport.seek(to: 1_800, frameRate: 30)
+
+        XCTAssertEqual(viewport.playheadFrame, 1_800)
+        XCTAssertEqual(viewport.centerTime, 60, accuracy: 0.000001)
+        XCTAssertEqual(viewport.x(forFrame: 1_800, frameRate: 30), 150, accuracy: 0.0001)
+    }
+
+    func testSeekDoesNotMoveViewportWhenFollowIsDisabled() {
+        var viewport = TimelineViewportModel(centerTime: 12)
+        viewport.updateGeometry(laneWidth: 300, frameRate: 30, duration: 120)
+        let originalOffset = viewport.offset
+
+        viewport.seek(to: 1_800, frameRate: 30)
+
+        XCTAssertEqual(viewport.playheadFrame, 1_800)
+        XCTAssertEqual(viewport.offset, originalOffset, accuracy: 0.000001)
+    }
+
+    func testSameFrameSeekStillReconcilesCenteredViewport() {
+        var viewport = TimelineViewportModel(centerTime: 4, playheadFrame: 1_800, followMode: .centered)
+        viewport.updateGeometry(laneWidth: 300, frameRate: 30, duration: 120)
+        viewport.pan(horizontalPoints: 34)
+        viewport.setFollowMode(.centered, frameRate: 30)
+
+        viewport.seek(to: 1_800, frameRate: 30)
+
+        XCTAssertEqual(viewport.centerTime, 60, accuracy: 0.000001)
+        XCTAssertEqual(viewport.x(forFrame: 1_800, frameRate: 30), 150, accuracy: 0.0001)
+    }
+
 }

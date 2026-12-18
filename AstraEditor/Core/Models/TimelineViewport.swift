@@ -87,6 +87,13 @@ struct TimelineViewportModel: Equatable {
         AstraTimelineDiagnostics.event("TimelineSeek", detail: "frame=\(playheadFrame)")
     }
 
+    /// Seeks the playhead and reconciles the viewport when a follow mode is active.
+    /// Manual navigation remains independent while follow mode is disabled.
+    mutating func seek(to frame: Int, frameRate: Int) {
+        seek(to: frame)
+        applyPlaybackFollow(frame: playheadFrame, frameRate: frameRate)
+    }
+
     mutating func updatePlayback(frame: Int, frameRate: Int) {
         playheadFrame = max(frame, 0)
         applyPlaybackFollow(frame: playheadFrame, frameRate: frameRate)

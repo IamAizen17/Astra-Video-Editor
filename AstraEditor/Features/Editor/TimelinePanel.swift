@@ -259,7 +259,10 @@ struct TimelinePanel: View {
                 viewport.updatePlayback(frame: frame, frameRate: frameRate)
             }
             .onChange(of: currentTime) { time in
-                viewport.seek(to: TimelineTimebase.frame(for: time, frameRate: frameRate))
+                viewport.seek(
+                    to: TimelineTimebase.frame(for: time, frameRate: frameRate),
+                    frameRate: frameRate
+                )
             }
             .onChange(of: isViewportPanActive) { active in
                 guard !active else { return }
@@ -329,7 +332,7 @@ struct TimelinePanel: View {
             TextField("HH:MM:SS:FF", text: $timecodeInput)
             Button("Go") {
                 if let frame = TimelineViewportModel.frame(fromTimecode: timecodeInput, frameRate: frameRate) {
-                    viewport.seek(to: frame)
+                    viewport.seek(to: frame, frameRate: frameRate)
                     onSeek(TimelineTimebase.seconds(for: frame, frameRate: frameRate))
                 }
             }
