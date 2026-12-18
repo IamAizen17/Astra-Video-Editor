@@ -68,6 +68,70 @@ struct LayerActionPanel: View {
         Array(repeating: GridItem(.flexible(), spacing: 0), count: 5)
     }
 
+    @ViewBuilder
+    private var actionGrid: some View {
+        if asset.kind == .precomposition {
+            VStack(spacing: 0) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 4), spacing: 0) {
+                    ForEach(Array(actions.prefix(4))) { action in
+                        actionCell(action)
+                    }
+                }
+                LazyVGrid(columns: gridColumns, spacing: 0) {
+                    ForEach(Array(actions.dropFirst(4))) { action in
+                        actionCell(action)
+                    }
+                }
+            }
+        } else {
+            LazyVGrid(columns: gridColumns, spacing: 0) {
+                ForEach(visibleActions) { action in
+                    actionCell(action)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func actionCell(_ action: LayerPanelAction) -> some View {
+        if action.isAvailable {
+            Button { onAction(action.identifier) } label: {
+                VStack(spacing: 5) {
+                    Image(systemName: action.symbol)
+                        .font(.system(size: 15, weight: .semibold))
+                    Text(action.title)
+                        .font(.system(size: 7, weight: .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                }
+                .foregroundStyle(isLocked ? AstraTheme.subtleText : (action.isActive ? AstraTheme.accent : AstraTheme.primaryText))
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(action.isActive ? AstraTheme.accent.opacity(0.09) : AstraTheme.surface)
+                .overlay(Rectangle().stroke(AstraTheme.separator.opacity(0.85), lineWidth: 0.5))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isLocked)
+        } else {
+            VStack(spacing: 4) {
+                Image(systemName: action.symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(action.title)
+                    .font(.system(size: 7, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                Text(action.unavailableLabel)
+                    .font(.system(size: 5, weight: .bold, design: .monospaced))
+            }
+            .foregroundStyle(AstraTheme.subtleText)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(AstraTheme.surface.opacity(0.65))
+            .overlay(Rectangle().stroke(AstraTheme.separator, style: StrokeStyle(lineWidth: 0.5, dash: [2, 2])))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(action.title), unavailable. \(action.unavailableReason ?? "Engine not implemented.")")
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Capsule()
@@ -108,47 +172,8 @@ struct LayerActionPanel: View {
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
 
-            LazyVGrid(columns: gridColumns, spacing: 0) {
-                ForEach(visibleActions) { action in
-                    if action.isAvailable {
-                        Button { onAction(action.identifier) } label: {
-                            VStack(spacing: 5) {
-                                Image(systemName: action.symbol)
-                                    .font(.system(size: 15, weight: .semibold))
-                                Text(action.title)
-                                    .font(.system(size: 7, weight: .medium))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.65)
-                            }
-                            .foregroundStyle(isLocked ? AstraTheme.subtleText : (action.isActive ? AstraTheme.accent : AstraTheme.primaryText))
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(action.isActive ? AstraTheme.accent.opacity(0.09) : AstraTheme.surface)
-                            .overlay(Rectangle().stroke(AstraTheme.separator.opacity(0.85), lineWidth: 0.5))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(isLocked)
-                    } else {
-                        VStack(spacing: 4) {
-                            Image(systemName: action.symbol)
-                                .font(.system(size: 14, weight: .semibold))
-                            Text(action.title)
-                                .font(.system(size: 7, weight: .medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.65)
-                            Text(action.unavailableLabel)
-                                .font(.system(size: 5, weight: .bold, design: .monospaced))
-                        }
-                        .foregroundStyle(AstraTheme.subtleText)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(AstraTheme.surface.opacity(0.65))
-                        .overlay(Rectangle().stroke(AstraTheme.separator, style: StrokeStyle(lineWidth: 0.5, dash: [2, 2])))
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("\(action.title), unavailable. \(action.unavailableReason ?? "Engine not implemented.")")
-                    }
-                }
-            }
-            .padding(.bottom, 6)
+            actionGrid
+                .padding(.bottom, 6)
         }
         .background(AstraTheme.surface)
         .overlay(alignment: .top) { Rectangle().fill(AstraTheme.separator).frame(height: 1) }
