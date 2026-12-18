@@ -101,7 +101,7 @@ struct TimelinePanel: View {
             : currentTime
     }
 
-    private func playheadX(in layout: TimelineCoordinateSpace) -> CGFloat {
+    private func playheadPositionX(in layout: TimelineCoordinateSpace) -> CGFloat {
         let frameTolerance = 0.5 / Double(max(frameRate, 1))
         let isCentered = viewport.followMode == .centered
             || (viewport.followMode == .off && abs(playheadTime - layout.viewportCenterTime) <= frameTolerance)
@@ -230,7 +230,7 @@ struct TimelinePanel: View {
                     .fill(AstraTheme.accent)
                     .frame(width: 1.5, height: max(geometry.size.height - 47, 1))
                     .shadow(color: AstraTheme.accent.opacity(0.35), radius: 3)
-                    .offset(x: labelWidth + playheadX(in: layout), y: 47)
+                    .offset(x: labelWidth + playheadPositionX(in: layout), y: 47)
                     .allowsHitTesting(false)
             }
             .overlay(alignment: .topLeading) {
@@ -571,7 +571,7 @@ struct TimelinePanel: View {
                     context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(color))
                 }
 
-                let playheadX = playheadX(in: layout)
+                let playheadX = playheadPositionX(in: layout)
                 if playheadX >= 0 && playheadX <= width {
                     var marker = Path()
                     marker.move(to: CGPoint(x: playheadX, y: 1))
