@@ -645,3 +645,5 @@
 - Viewport geometry fix in progress: preserve `centerTime` when lane width changes, including first geometry configuration, while centered-follow remains playhead-anchored and edge-follow re-evaluates its threshold after resizing. Regression tests replace the previous time-origin-preservation assumption with center-anchor assertions.
 
 - Centered playback-follow now has an explicit regression assertion that the playhead maps to the lane midpoint before and after a lane-width change. Frame stepping, follow-aware seek behavior, and ruler-seek offset preservation are covered by the existing viewport tests.
+
+- Viewport center-anchor regression coverage: centered playback keeps the playhead at the lane midpoint at 60 fps, including after lane-width changes. Geometry reconfiguration now preserves the requested center time when follow is off, and centered/edge follow policies are reapplied after geometry updates.
