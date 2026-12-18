@@ -675,3 +675,5 @@
 - Gesture lifecycle hardening: timeline interactions now cancel and restore preview state when the selected layer changes, the app leaves the active scene phase, or the timeline panel disappears. This includes viewport pan, ruler scrub, clip move, trim, layer reorder, range selection, keyframe move and pinch zoom; cancelled edit transactions are closed without creating a project history entry when no mutation was committed.
 
 - Gesture-cancellation follow-up: a cancelled touch sequence is now blocked from reacquiring its gesture owner before the corresponding SwiftUI GestureState returns to inactive. Pinch zoom has the same cancelled-until-end guard, preventing a selected-layer change or lifecycle cancellation from resuming a partially applied pinch.
+
+- Timecode parser validation is already implemented for minute/second fields in the 0–59 range and frame fields within the normalized composition frame rate. Added explicit regression coverage for invalid minute, second and frame values.

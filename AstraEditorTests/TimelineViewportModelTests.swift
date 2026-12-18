@@ -337,4 +337,11 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertTrue(viewport.visibleTimeRange.upperBound.isFinite)
     }
 
+    func testTimecodeRejectsOutOfRangeMinuteAndSecondFields() {
+        XCTAssertNil(TimelineViewportModel.frame(fromTimecode: "00:60:00:00", frameRate: 30))
+        XCTAssertNil(TimelineViewportModel.frame(fromTimecode: "00:00:60:00", frameRate: 30))
+        XCTAssertNil(TimelineViewportModel.frame(fromTimecode: "00:-1:00:00", frameRate: 30))
+        XCTAssertNil(TimelineViewportModel.frame(fromTimecode: "00:00:00:30", frameRate: 30))
+    }
+
 }
