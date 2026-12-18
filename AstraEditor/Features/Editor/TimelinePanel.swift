@@ -223,7 +223,7 @@ struct TimelinePanel: View {
                     .fill(AstraTheme.accent)
                     .frame(width: 1.5, height: max(geometry.size.height - 47, 1))
                     .shadow(color: AstraTheme.accent.opacity(0.35), radius: 3)
-                    .offset(x: labelWidth + (viewport.followMode == .edge ? layout.x(forSeconds: playheadTime) : layout.laneWidth / 2), y: 47)
+                    .offset(x: labelWidth + (viewport.followMode == .edge || (playbackState.isPlaying && viewport.followMode == .off) ? layout.x(forSeconds: playheadTime) : layout.laneWidth / 2), y: 47)
                     .allowsHitTesting(false)
             }
             .overlay(alignment: .topLeading) {
@@ -564,7 +564,9 @@ struct TimelinePanel: View {
                     context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(color))
                 }
 
-                let playheadX = viewport.followMode == .edge ? layout.x(forSeconds: playheadTime) : layout.laneWidth / 2
+                let playheadX = viewport.followMode == .edge || (playbackState.isPlaying && viewport.followMode == .off)
+            ? layout.x(forSeconds: playheadTime)
+            : layout.laneWidth / 2
                 if playheadX >= 0 && playheadX <= width {
                     var marker = Path()
                     marker.move(to: CGPoint(x: playheadX, y: 1))
