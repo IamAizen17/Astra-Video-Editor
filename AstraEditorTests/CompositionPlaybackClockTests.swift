@@ -66,4 +66,15 @@ final class CompositionPlaybackClockTests: XCTestCase {
         XCTAssertEqual(clock.frame(at: 10), 119)
         XCTAssertEqual(clock.frame(at: 100), 119)
     }
+    func testInitializationClampsNonPositiveDurationWithoutIntegerOverflow() {
+        let clock = CompositionPlaybackClock(
+            frameRate: 30,
+            durationFrames: Int.min,
+            initialFrame: Int.max
+        )
+
+        XCTAssertEqual(clock.durationFrames, 1)
+        XCTAssertEqual(clock.anchorFrame, 0)
+    }
+
 }

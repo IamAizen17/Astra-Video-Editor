@@ -653,3 +653,5 @@
 - Playback-clock audit: frame position is derived from the absolute monotonic host-time anchor, avoiding accumulated per-tick drift. Added dedicated tests for long-duration timing, pause/resume, seek re-anchoring, looping and end clamping. Also fixed invalid-host-time seeks while playing so they cannot change the frame while leaving the old host-time anchor in place.
 
 - Editor/viewport synchronization audit: added explicit synchronization when composition frame rate or duration changes. A frame-rate change rebases the playhead frame from the unchanged time value and reapplies follow; a duration change immediately clamps the viewport to the new composition bounds. Added regression tests for frame-rate rebasing and duration shrink.
+
+- Playback clock initialization audit found an integer-underflow edge case: the initial frame clamp subtracted one from the unvalidated input duration before applying the minimum duration. It now clamps against the normalized stored duration, with an `Int.min` regression test.

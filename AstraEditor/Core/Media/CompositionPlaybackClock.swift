@@ -10,7 +10,7 @@ struct CompositionPlaybackClock: Equatable {
     init(frameRate: Int, durationFrames: Int, initialFrame: Int = 0, loopEnabled: Bool = false) {
         self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
         self.durationFrames = max(durationFrames, 1)
-        self.anchorFrame = min(max(initialFrame, 0), max(durationFrames - 1, 0))
+        self.anchorFrame = min(max(initialFrame, 0), self.durationFrames - 1)
         self.anchorHostTime = nil
         self.loopEnabled = loopEnabled
     }
