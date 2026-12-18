@@ -52,10 +52,18 @@ struct TimelineViewportModel: Equatable {
         if geometryChanged {
             AstraTimelineDiagnostics.event("ViewportGeometry", detail: "width=\(Int(width)) fps=\(TimelineTimebase.normalizedFrameRate(frameRate))")
         }
-        if followMode != .off {
+        if followMode == .centered {
             applyPlaybackFollow(frame: playheadFrame, frameRate: frameRate)
         } else {
-            refreshVisibleRange()
+            if geometryChanged {
+                let halfVisibleSpan = width / (2 * max(pointsPerSecond, 0.001))
+                setOffset(centerTime - halfVisibleSpan)
+            } else {
+                refreshVisibleRange()
+            }
+            if followMode == .edge {
+                applyPlaybackFollow(frame: playheadFrame, frameRate: frameRate)
+            }
         }
         clampToDuration(duration)
     }

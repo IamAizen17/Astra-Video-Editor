@@ -87,9 +87,9 @@ final class TimelineViewportModelTests: XCTestCase {
         viewport.autoScroll(pointerX: 395)
         XCTAssertGreaterThan(viewport.offset, initialOffset)
 
-        let offset = viewport.offset
+        let center = viewport.centerTime
         viewport.updateGeometry(laneWidth: 220, frameRate: 30, duration: 120)
-        XCTAssertEqual(viewport.offset, offset, accuracy: 0.000001)
+        XCTAssertEqual(viewport.centerTime, center, accuracy: 0.000001)
         XCTAssertGreaterThan(viewport.visibleTimeRange.upperBound, viewport.visibleTimeRange.lowerBound)
     }
 
@@ -125,19 +125,30 @@ final class TimelineViewportModelTests: XCTestCase {
         }
     }
 
-    func testGeometryChangesPreserveViewportTimeOrigin() {
+    func testGeometryChangesPreserveViewportCenterTime() {
         var viewport = TimelineViewportModel(centerTime: 32, zoomScale: 1.5)
         viewport.updateGeometry(laneWidth: 420, frameRate: 30, duration: 240)
-        let originalOffset = viewport.offset
-        let originalVisibleStart = viewport.visibleTimeRange.lowerBound
+        let initialCenter = viewport.centerTime
+        let initialOffset = viewport.offset
+
+        XCTAssertEqual(initialCenter, 32, accuracy: 0.000001)
 
         viewport.updateGeometry(laneWidth: 220, frameRate: 30, duration: 240)
-        XCTAssertEqual(viewport.offset, originalOffset, accuracy: 0.000001)
-        XCTAssertEqual(viewport.visibleTimeRange.lowerBound, originalVisibleStart, accuracy: 0.000001)
+        XCTAssertEqual(viewport.centerTime, initialCenter, accuracy: 0.000001)
+        XCTAssertNotEqual(viewport.offset, initialOffset)
 
         viewport.updateGeometry(laneWidth: 720, frameRate: 30, duration: 240)
-        XCTAssertEqual(viewport.offset, originalOffset, accuracy: 0.000001)
-        XCTAssertGreaterThan(viewport.visibleTimeRange.upperBound, originalVisibleStart)
+        XCTAssertEqual(viewport.centerTime, initialCenter, accuracy: 0.000001)
+        XCTAssertGreaterThan(viewport.visibleTimeRange.upperBound, viewport.visibleTimeRange.lowerBound)
+    }
+
+    func testInitialGeometryTreatsInitializerTimeAsViewportCenter() {
+        var viewport = TimelineViewportModel(centerTime: 18, zoomScale: 2)
+        viewport.updateGeometry(laneWidth: 360, frameRate: 30, duration: 120)
+
+        XCTAssertEqual(viewport.centerTime, 18, accuracy: 0.000001)
+        XCTAssertEqual(viewport.visibleTimeRange.lowerBound, 18 - 360 / (2 * viewport.pointsPerSecond), accuracy: 0.000001)
+        XCTAssertEqual(viewport.visibleTimeRange.upperBound, 18 + 360 / (2 * viewport.pointsPerSecond), accuracy: 0.000001)
     }
 
     func testGestureArbiterRejectsConcurrentMutationsAndTracksCancellation() {
