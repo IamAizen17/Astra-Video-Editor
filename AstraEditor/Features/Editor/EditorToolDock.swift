@@ -123,7 +123,7 @@ struct EditorToolDock: View {
                 .minimumScaleFactor(0.7)
         }
         .foregroundStyle(selection == tool ? AstraTheme.accent : AstraTheme.secondaryText)
-        .frame(width: 58, height: 54)
+        .frame(width: 52, height: 54)
         .contentShape(Rectangle())
     }
 }
