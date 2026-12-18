@@ -24,6 +24,27 @@ final class TimelinePanelInteractionTests: XCTestCase {
         XCTAssertEqual(layout.seconds(forLaneX: 0), 0, accuracy: 0.0001)
     }
 
+    func testHorizontalTimelinePanMovesTimeUnderTheCenterPlayhead() {
+        var viewport = TimelineViewportModel()
+        viewport.updateGeometry(laneWidth: 200, frameRate: 30, duration: 120)
+        let initialCenter = viewport.centerTime
+
+        viewport.pan(horizontalPoints: -34)
+
+        XCTAssertEqual(viewport.centerTime, initialCenter + 1, accuracy: 0.0001)
+        XCTAssertEqual(viewport.followMode, .off)
+    }
+
+    func testReverseTimelinePanMovesTimeBackwardUnderTheCenterPlayhead() {
+        var viewport = TimelineViewportModel()
+        viewport.updateGeometry(laneWidth: 200, frameRate: 30, duration: 120)
+        let initialCenter = viewport.centerTime
+
+        viewport.pan(horizontalPoints: 34)
+
+        XCTAssertEqual(viewport.centerTime, initialCenter - 1, accuracy: 0.0001)
+    }
+
     func testPrimarySelectionPrefersExplicitSelectedPrimary() {
         let first = UUID()
         let second = UUID()
