@@ -14,6 +14,9 @@ Base commit: `d9b0e822ba579ff9c597910a64e02618a96a1473` on `rebranding`.
 - [x] Enable GitHub Actions test workflow for `feature/**` push and pull-request refs.
 - [x] Remove duplicate generic inspector header from Move & Transform presentation.
 - [x] Match the supplied Move & Transform hierarchy by placing mode tabs and numeric readouts first and moving the back action into the left utility rail.
+- [x] Separate track-area horizontal pan from playhead scrubbing; remove viewport-centre seeks from pan commit and cancellation.
+- [x] Make ruler drag/tap map the finger's timeline coordinate directly to a frame-aligned playhead time without mutating viewport offset.
+- [x] Extend timeline interaction regression coverage to assert that pan preserves playhead frame while changing its viewport coordinate.
 - [ ] Run simulator build and regression suite on this branch and resolve all failures.
 - [ ] Compare the updated panel against both Move & Transform reference images at matching device dimensions.
 - [ ] Complete the remaining parity work in P0-P6 order; do not mark visual parity complete without reference capture and side-by-side validation.
@@ -139,8 +142,8 @@ Base commit: `d9b0e822ba579ff9c597910a64e02618a96a1473` on `rebranding`.
 
 The editor has substantial existing functionality, but the workspace and timeline do not yet provide a coherent professional multi-track editing workflow. The highest-risk findings are:
 
-- [ ] Timeline horizontal navigation is coupled to playhead time. Horizontal drag currently scrubs rather than maintaining an independent viewport.
-- [ ] Timeline coordinate state is not independently modeled for pan, zoom anchor and playhead position.
+- [x] Timeline horizontal navigation is coupled to playhead time. Fixed by separating viewport pan from playhead scrubbing in TimelinePanel.
+- [x] Timeline coordinate state is independently modeled for pan, zoom anchor and playhead position by TimelineViewportModel and TimelineViewportTransform.
 - [ ] Clip trim operations cannot reliably extend a previously trimmed clip back into available source media.
 - [ ] `TimelineEngine.ensureClips` rewrites existing track indices from media enumeration order, which can destroy persisted ordering.
 - [ ] Lock UI state is transient workspace state instead of persisted `TimelineLayer.isLocked`.
@@ -196,10 +199,10 @@ The editor has substantial existing functionality, but the workspace and timelin
 ## P1: Timeline viewport and interaction rebuild
 
 ### Viewport and navigation
-- [ ] Introduce a dedicated timeline viewport model with independent `centerTime/offset`, `zoomScale`, `visibleTimeRange` and playhead frame.
-- [ ] Keep one shared coordinate transform per render/update and pass it to ruler, clips, keyframe lanes, cache strip, playhead and graph editor.
-- [ ] Horizontal pan must move the viewport, not the playhead.
-- [ ] Ruler scrubbing must move the playhead without changing viewport offset.
+- [x] Introduce a dedicated timeline viewport model with independent `centerTime/offset`, `zoomScale`, `visibleTimeRange` and playhead frame.
+- [x] Keep one shared coordinate transform per render/update and pass it to ruler, clips, keyframe lanes, cache strip, playhead and graph editor.
+- [x] Horizontal pan moves the viewport without seeking or scrubbing the playhead.
+- [x] Ruler drag and tap scrubbing move the playhead without changing viewport offset.
 - [ ] Support programmatic seek and playback-follow without resetting a manually navigated viewport.
 - [ ] Implement pinch zoom around the gesture anchor so the time under the fingers remains stable.
 - [ ] Add fit-composition and fit-selection navigation.
