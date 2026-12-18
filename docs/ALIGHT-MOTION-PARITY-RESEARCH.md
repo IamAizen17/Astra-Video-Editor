@@ -2,13 +2,13 @@
 
 > Research date: 2026-12-18  
 > Target application: Astra Video Editor, iOS/iPadOS 16+  
-> Implementation branch: `feature/alight-motion-parity` (branched from `rebranding`)
+> Implementation branch: `feature/alight-motion-parity` (owner-authorized parity execution branch)
 > Reference product: Alight Motion for iPhone/iPad  
 > Goal: reproduce the reference editor's information architecture, screen composition, control placement, editing workflows, gestures, state transitions and interaction feedback as closely as the available evidence permits. Astra retains its own rendering, media, audio, effects and project engines.
 
 ## 1. Product decision and non-negotiable implementation contract
 
-Astra's editor is to follow Alight Motion's mobile editor as the reference product, not merely borrow generic motion-editor conventions. The existing statement in TASK.md that this is not a pixel-level reference implementation is superseded for the editor UI scope.
+Astra's editor is to follow Alight Motion's mobile editor as the reference product, not merely borrow generic motion-editor conventions. The existing statement in task.md that this is not a pixel-level reference implementation is superseded for the editor UI scope.
 
 - Treat the supplied images in \`docs/References\` as binding visual requirements for the screens they depict.
 - Treat the current Alight Motion iOS app as the behavioural reference for all editor screens and interactions.
@@ -486,3 +486,12 @@ Official/current product sources consulted on 2026-12-18:
 - Export troubleshooting and project-list export path: https://support.alightmotion.com/hc/en-us/articles/10537514944785-I-can-t-export-my-project-What-should-I-do
 
 Community tutorials are useful only as secondary workflow evidence. They are not authoritative when they conflict with the current iOS app or official help material. The current installed iOS app plus the user's supplied references take precedence.
+
+
+## Set A implementation status
+
+The active execution ledger is the repository root `task.md`. The former root `TASK.md` was moved to `docs/TASK-LEGACY-REFERENCE.md` and is archival only.
+
+The current Alight Motion iOS app/device capture remains a hard evidence dependency for exact app-version-specific gestures, gesture thresholds, menu ordering, geometry and state persistence. Public documentation can establish documented capabilities, but it cannot substitute for current-device observation. Do not infer undocumented thresholds or mark reference-only tasks complete without the corresponding capture.
+
+Automated coverage gaps discovered during the implementation audit are tracked in `docs/SET-A-TEST-GAPS.md`.
