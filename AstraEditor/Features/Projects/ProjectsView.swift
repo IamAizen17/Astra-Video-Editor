@@ -48,8 +48,8 @@ struct ProjectsView: View {
         case .favorites: return filtered.sorted { $0.isFavorite == $1.isFavorite ? $0.modifiedAt > $1.modifiedAt : $0.isFavorite }
         case .tags:
             return filtered.sorted {
-                let left = $0.tags.first ?? "\\u{10FFFF}"
-                let right = $1.tags.first ?? "\\u{10FFFF}"
+                let left = $0.tags.first ?? String(UnicodeScalar(0x10FFFF)!)
+                let right = $1.tags.first ?? String(UnicodeScalar(0x10FFFF)!)
                 let order = left.localizedCaseInsensitiveCompare(right)
                 return order == .orderedSame
                     ? $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending

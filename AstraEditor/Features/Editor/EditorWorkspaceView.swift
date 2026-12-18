@@ -4051,7 +4051,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func addMarker() {
-        if let existingIndex = project.markers.firstIndex(where: { $0.frame == currentFrame }) {
+        if project.markers.contains(where: { $0.frame == currentFrame }) {
             project.markers.removeAll { $0.frame == currentFrame }
         } else {
             let marker = TimelineMarker(

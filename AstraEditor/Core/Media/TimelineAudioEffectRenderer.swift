@@ -497,16 +497,6 @@ enum TimelineAudioEffectRenderer {
         }
         var renderedFrames = 0
         let expectedFrameCount = outputFrameCount
-        let automation = TimelineGraphEngine.makeEvaluator(
-            keyframes: segment.volumeKeyframes,
-            property: "audioVolume",
-            fallback: [segment.volume]
-        )
-        let startTimelineFrame = Double(segment.destinationStartFrame)
-        let endTimelineFrame = startTimelineFrame + Double(max(segment.durationFrames, 1))
-        let fadeInFrames = Double(max(segment.fadeInFrames, 0))
-        let fadeOutFrames = Double(max(segment.fadeOutFrames, 0))
-
         engine.prepare()
         do {
             try engine.start()

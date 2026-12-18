@@ -33,6 +33,7 @@
 - [x] Shorten the timeline ruler and root-composition range presentation without changing timeline time geometry.
 - [x] Normalize mono and non-48 kHz source audio to the stereo 48 kHz offline-render format before building the Audio Unit graph.
 - [ ] Verify the full iOS Simulator test suite after the audio format normalization fix.
+- [ ] Verify the IPA archive again after the audio format normalization fix.
 - [ ] Verify the unsigned IPA archive and package artifact on the latest rebranding commit.
 - [ ] Validate visual spacing and preview behavior on physical iPhone and iPad hardware.
 
