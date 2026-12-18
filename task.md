@@ -665,3 +665,5 @@
 - Extended explicit one-shot history transactions to timeline track visibility, solo, audio mute and lock toggles. These were project mutations routed through the workspace but previously relied only on the delayed project-change observer.
 
 - Gesture cancellation audit found clip-move, trim and track-reorder cancellation paths that restored interaction state but left the pending project-history transaction open. Those paths now close the transaction on cancellation (without creating an undo entry when no project mutation occurred), and the track-reorder early-exit path also closes its transaction.
+
+- Created `docs/ALIGHT-MOTION-TRACEABILITY.md` as the behavior-to-view/model/engine/test/evidence matrix. It records the current evidence classification and explicitly leaves current-iOS reference artifacts pending; P0 reference-capture and matrix-completion checkboxes remain open until those captures exist.
