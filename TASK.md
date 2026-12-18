@@ -1586,6 +1586,7 @@ Crash mitigation commits: 879c1962, 0b2b93fe, 2aa1199e, c7f3cf7, 65525e1. User-r
 - [x] Keep the preview and timeline workspace geometry stable while Transform and Effects inspectors are presented; present the inspector as an overlay rather than reducing the workspace's available height.
 - [x] Increase Transform and Effects inspector presentation height so their controls have usable vertical space.
 - [x] Isolate timeline resize state in a dedicated split-view component; update local layout state during the gesture and commit the saved height only when the gesture ends.
+- [x] Move layer ordering, clip grouping and row-index preparation outside the timeline GeometryReader closure so height-only layout updates do not rebuild those data structures.
 - [x] Disable implicit layout animation during active timeline resizing.
 - [x] Adopt a fixed-center mobile playhead: horizontal ruler and empty-lane drags scroll the timeline beneath it, while ruler taps bring the tapped time to the center.
 - [x] Avoid cancelling the compositor and preview request pipeline on every scrub event; cancel once at gesture start and let frame changes request the latest preview.
