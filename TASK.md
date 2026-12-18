@@ -1,6 +1,6 @@
 # Astra Editor: Editor and Timeline Rebuild Plan
 
-> Updated: 2026-12-16  
+> Updated: 2026-12-18  
 > Target branch: `rebranding`  
 > Scope: native SwiftUI editor workspace, timeline interaction, timeline domain engine, playback, preview, audio, rendering, persistence and regression coverage.  
 > Product direction: an original professional mobile editor using the interaction principles of Alight Motion and established compositing-editor conventions. This is not a pixel-for-pixel clone.
@@ -15,6 +15,25 @@
 - [ ] Rebuild the editor shell and contextual tool dock against the supplied workspace references.
 - [x] Rebuild the Graph Editor surface against the Value Graph, Speed Graph and Easing Curve references; centralize graph sampling in TimelineGraphEngine and add sampling regression tests.
 - [ ] Complete reference-by-reference editor panel implementation and engine coverage audit.
+
+## 2026-12-18 Home, Projects, Setup and Editor UI pass
+
+- [x] Fix malformed Swift statement in TimelineGraphEditorPanel that blocked compilation.
+- [x] Add a shared Astra brand header and Avenir Next display typography to Home, Projects, AI and Settings.
+- [x] Move the AI entry point into the five-item navigation dock.
+- [x] Add an animated Home welcome banner and aspect-ratio-aware recent-project thumbnails.
+- [x] Persist project favorite, pinned and tag metadata with legacy-project decoding defaults.
+- [x] Add Favorites and Pinned First sorting, visible active-sort text, tag editing and tag search.
+- [x] Add an animated selected-aspect preview to New Project setup.
+- [x] Redesign Project Settings format selection with a ratio preview, menu selection and unified resolution/frame-rate controls.
+- [x] Set the default Effects comparison source to Astra Default and rename 1/16 preview quality to Sixteenth.
+- [x] Fix export project-dimension and frame-rate interpolation.
+- [x] Remove floating preview controls, center the composition canvas and expose current preview quality in the transport.
+- [x] Restyle transport controls, animate the play/pause accent while playing and make the marker button add/remove at the playhead.
+- [x] Shorten the timeline ruler and root-composition range presentation without changing timeline time geometry.
+- [ ] Verify the full iOS Simulator test suite after the audio-unit simulator compatibility fix.
+- [ ] Verify the unsigned IPA archive and package artifact on the latest rebranding commit.
+- [ ] Validate visual spacing and preview behavior on physical iPhone and iPad hardware.
 
 ## Engineering rules
 

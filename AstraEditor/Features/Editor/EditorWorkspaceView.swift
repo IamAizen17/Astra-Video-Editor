@@ -2515,7 +2515,7 @@ struct EditorWorkspaceView: View {
                 .disabled(!timelineHistory.canRedo)
                 .accessibilityLabel("Redo")
             }
-            .frame(width: 78, alignment: .leading)
+            .frame(width: 82, alignment: .leading)
 
             Spacer(minLength: 0)
 
@@ -2535,9 +2535,9 @@ struct EditorWorkspaceView: View {
                 } label: {
                     TimelineView(.animation(minimumInterval: 0.2, paused: !isPlaying)) { context in
                         let colors: [Color] = [AstraTheme.accent, .cyan, .mint, .orange, .pink, .yellow]
-                        let phase = Int(context.date.timeIntervalSinceReferenceDate * 4)
-                        let index = ((phase % colors.count) + colors.count) % colors.count
-                        let tint = isPlaying ? colors[index] : AstraTheme.accent
+                        let phase = UInt64(max(Int(context.date.timeIntervalSinceReferenceDate * 5), 0))
+                        let mixed = (phase &* 2_862_933_555_777_941_757 &+ 3_037_000_493) % UInt64(colors.count)
+                        let tint = isPlaying ? colors[Int(mixed)] : AstraTheme.accent
                         Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                             .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(tint)
@@ -2643,7 +2643,7 @@ struct EditorWorkspaceView: View {
                 }
                 .accessibilityLabel("Composition view")
             }
-            .frame(width: 160, alignment: .trailing)
+            .frame(width: 170, alignment: .trailing)
         }
         .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(AstraTheme.primaryText)
