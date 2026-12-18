@@ -15,6 +15,7 @@ Base commit: `d9b0e822ba579ff9c597910a64e02618a96a1473` on `rebranding`.
 - [x] Enable manual IPA builds on `feature/**` and set unsigned IPA artifact retention to seven days.
 - [x] Remove duplicate generic inspector header from Move & Transform presentation.
 - [x] Match the supplied Move & Transform hierarchy by placing mode tabs and numeric readouts first and moving the back action into the left utility rail.
+- [x] Align the utility rail beside the numeric readout row and constrain the readout group to the right-hand control column.
 - [x] Separate track-area horizontal pan from playhead scrubbing; remove viewport-centre seeks from pan commit and cancellation.
 - [x] Make ruler drag/tap map the finger's timeline coordinate directly to a frame-aligned playhead time without mutating viewport offset.
 - [x] Extend timeline interaction regression coverage to assert that pan preserves playhead frame while changing its viewport coordinate.
@@ -141,8 +142,8 @@ Base commit: `d9b0e822ba579ff9c597910a64e02618a96a1473` on `rebranding`.
 
 ## Current verification status
 
-- Ruby YAML parsing passed for the updated test workflow.
-- Swift frontend syntax parsing passed for the edited timeline-ruler and Move & Transform interaction snippets.
+- Ruby YAML parsing passed for `project.yml`, `.github/workflows/test-run.yml` and `.github/workflows/manual-ipa.yml`, including XcodeGen target/scheme assertions.
+- Swift frontend syntax parsing passed for the edited timeline-ruler, Move & Transform layout and timeline regression-test snippets; this is syntax-only, not a full project typecheck.
 - GitHub Actions run 1590 failed before either job acquired a runner: both jobs report `runner_id: 0`, no runner name and no executed steps. The log endpoint returns `BlobNotFound`, so there is no compiler/test output to diagnose yet.
 - A retry of run 1590 reproduced the same pre-runner failure. This is an infrastructure blocker, not evidence that the Swift changes passed or failed compilation.
 - Full XcodeGen generation, simulator build, unit tests and IPA archive remain unverified because no GitHub runner started and this environment has no `xcodebuild`.
