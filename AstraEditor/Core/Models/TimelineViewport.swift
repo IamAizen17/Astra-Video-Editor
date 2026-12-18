@@ -50,7 +50,8 @@ struct TimelineViewportModel: Equatable {
         self.laneWidth = width
         self.isConfigured = true
         if geometryChanged {
-            AstraTimelineDiagnostics.event("ViewportGeometry", detail: "width=\(Int(width)) fps=\(TimelineTimebase.normalizedFrameRate(frameRate))")
+            let diagnosticWidth = width >= Double(Int.max) ? Int.max : Int(width)
+            AstraTimelineDiagnostics.event("ViewportGeometry", detail: "width=\(diagnosticWidth) fps=\(TimelineTimebase.normalizedFrameRate(frameRate))")
         }
         if followMode == .centered {
             applyPlaybackFollow(frame: playheadFrame, frameRate: frameRate)
@@ -276,7 +277,9 @@ struct TimelineViewportTransform: Equatable {
     }
 
     func x(forTime seconds: Double) -> Double {
-        let safeTime = seconds.isFinite ? max(seconds, 0) : 0
+        let safeTime = seconds.isFinite
+            ? min(max(seconds, 0), TimelineViewportModel.maximumTimeSeconds)
+            : 0
         return (safeTime - offset) * pointsPerSecond
     }
 

@@ -659,3 +659,5 @@
 - Playback frame-rate transition audit: the workspace previously reconfigured the clock from the old frame index when composition FPS changed during playback, changing the represented time. The driver now exposes its active FPS; the workspace preserves the same composition-time position and resumes only when the same composition's frame rate changes. Timeline viewport synchronization now uses the driver's rebased frame while playing and the seconds-based playhead while paused.
 
 - Added a frame-rate conversion regression proving that changing from 30 fps to 60 fps preserves the same composition time while the playback clock remains authoritative.
+
+- Transform-boundary audit: clamped extreme finite time values before converting them to horizontal points, and saturated the diagnostic width conversion before converting Double to Int. Added regression tests for both overflow boundaries.

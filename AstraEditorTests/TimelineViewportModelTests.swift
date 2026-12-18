@@ -315,4 +315,26 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertEqual(viewport.visibleTimeRange.lowerBound, 20, accuracy: 0.000001)
     }
 
+    func testTransformClampsExtremeTimeBeforeConvertingToHorizontalPoints() {
+        var viewport = TimelineViewportModel(centerTime: 10)
+        viewport.updateGeometry(laneWidth: 400, frameRate: 30, duration: 120)
+        let transform = viewport.makeTransform(frameRate: 30)
+
+        XCTAssertTrue(transform.x(forTime: Double.greatestFiniteMagnitude).isFinite)
+        XCTAssertTrue(transform.x(forTime: -Double.greatestFiniteMagnitude).isFinite)
+    }
+
+    func testGeometryDiagnosticsDoNotOverflowForVeryLargeFiniteWidth() {
+        var viewport = TimelineViewportModel(centerTime: 10)
+
+        viewport.updateGeometry(
+            laneWidth: Double.greatestFiniteMagnitude,
+            frameRate: 30,
+            duration: 120
+        )
+
+        XCTAssertTrue(viewport.visibleTimeRange.lowerBound.isFinite)
+        XCTAssertTrue(viewport.visibleTimeRange.upperBound.isFinite)
+    }
+
 }
