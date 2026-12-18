@@ -145,32 +145,34 @@ struct LayerActionPanel: View {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isExpanded.toggle() }
                 }
 
-            HStack(spacing: 8) {
-                Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isExpanded.toggle() }
-                } label: {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.up")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(AstraTheme.secondaryText)
-                        .frame(width: 26, height: 26)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(asset.kind == .precomposition ? "PRE-COMPOSITION" : "SELECTED LAYER")
+            if asset.kind != .precomposition {
+                HStack(spacing: 8) {
+                    Button {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isExpanded.toggle() }
+                    } label: {
+                        Image(systemName: isExpanded ? "chevron.down" : "chevron.up")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                            .frame(width: 26, height: 26)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SELECTED LAYER")
+                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                            .tracking(1)
+                            .foregroundStyle(AstraTheme.secondaryText)
+                        Text(asset.originalName)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Text(isExpanded ? "TOOLS" : "LAYER")
                         .font(.system(size: 8, weight: .bold, design: .monospaced))
-                        .tracking(1)
-                        .foregroundStyle(AstraTheme.secondaryText)
-                    Text(asset.originalName)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(AstraTheme.primaryText)
-                        .lineLimit(1)
+                        .foregroundStyle(AstraTheme.accent)
                 }
-                Spacer(minLength: 4)
-                Text(asset.kind == .precomposition ? "ACTIONS" : (isExpanded ? "TOOLS" : "LAYER"))
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .foregroundStyle(AstraTheme.accent)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 6)
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 6)
 
             actionGrid
                 .padding(.bottom, 6)
