@@ -2,6 +2,28 @@ import XCTest
 @testable import AstraEditor
 
 final class TimelinePanelInteractionTests: XCTestCase {
+    func testRulerScrubMapsFingerPositionToTimelineTime() {
+        let layout = TimelineCoordinateSpace(
+            laneWidth: 200,
+            pointsPerSecond: 20,
+            viewportCenterTime: 10
+        )
+
+        XCTAssertEqual(layout.seconds(forLaneX: 100), 10, accuracy: 0.0001)
+        XCTAssertEqual(layout.seconds(forLaneX: 120), 11, accuracy: 0.0001)
+        XCTAssertEqual(layout.seconds(forLaneX: 80), 9, accuracy: 0.0001)
+    }
+
+    func testRulerScrubClampsBeforeTimelineStart() {
+        let layout = TimelineCoordinateSpace(
+            laneWidth: 200,
+            pointsPerSecond: 20,
+            viewportCenterTime: 1
+        )
+
+        XCTAssertEqual(layout.seconds(forLaneX: 0), 0, accuracy: 0.0001)
+    }
+
     func testPrimarySelectionPrefersExplicitSelectedPrimary() {
         let first = UUID()
         let second = UUID()
