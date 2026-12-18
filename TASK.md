@@ -144,12 +144,12 @@ The editor has substantial existing functionality, but the workspace and timelin
 
 - [x] Timeline horizontal navigation is coupled to playhead time. Fixed by separating viewport pan from playhead scrubbing in TimelinePanel.
 - [x] Timeline coordinate state is independently modeled for pan, zoom anchor and playhead position by TimelineViewportModel and TimelineViewportTransform.
-- [ ] Clip trim operations cannot reliably extend a previously trimmed clip back into available source media.
-- [ ] `TimelineEngine.ensureClips` rewrites existing track indices from media enumeration order, which can destroy persisted ordering.
-- [ ] Lock UI state is transient workspace state instead of persisted `TimelineLayer.isLocked`.
-- [ ] Solo scheduling filters only the selected layer ID and does not resolve group descendants.
-- [ ] Group track-index allocation can collide with the zero-clamped model index.
-- [ ] The timeline renders a flat asset list even though the project model supports parent-child relationships.
+- [x] Clip trims extend only within provable source bounds; forward, reverse, hold-frame, retimed and unknown-duration cases have regression coverage.
+- [x] `TimelineEngine.ensureClips` preserves existing track indices and allocates new tracks after reserved indices; regression coverage exists.
+- [x] Lock UI writes `TimelineLayer.isLocked` through the project update path; the workspace derives locked IDs from the active composition.
+- [x] Persistent solo resolves group and nested descendants; regression tests cover groups, null descendants and nested audio.
+- [x] Group creation uses the shared nonnegative unique track-index allocator; regression coverage includes negative existing indices.
+- [x] Timeline rows use `TimelineLayerHierarchy.orderedMedia` with parent relationships and collapsed-group state.
 - [ ] Timeline clip, layer, project and composition duration/placement values are duplicated and synchronized through multiple manual code paths.
 - [ ] Keyframe evaluators are repeatedly built during compositor evaluation instead of being compiled and reused per revision.
 - [x] Reverse audio is rendered through bounded PCM resampling; hold-frame audio remains intentionally silent and explicitly reported.
