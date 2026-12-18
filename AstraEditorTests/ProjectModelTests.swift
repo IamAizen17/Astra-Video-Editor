@@ -21,6 +21,28 @@ final class ProjectModelTests: XCTestCase {
         XCTAssertTrue(decoded.mediaFiles.isEmpty)
     }
 
+    func testProjectMetadataPersistsAndLegacyProjectsDefaultMetadata() throws {
+        var project = EditorProject.make(name: "Tagged Project")
+        project.isFavorite = true
+        project.isPinned = true
+        project.tags = ["client", "social"]
+        let encoded = try JSONEncoder().encode(project)
+        let decoded = try JSONDecoder().decode(EditorProject.self, from: encoded)
+        XCTAssertTrue(decoded.isFavorite)
+        XCTAssertTrue(decoded.isPinned)
+        XCTAssertEqual(decoded.tags, ["client", "social"])
+
+        var legacyObject = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        legacyObject.removeValue(forKey: "isFavorite")
+        legacyObject.removeValue(forKey: "isPinned")
+        legacyObject.removeValue(forKey: "tags")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyObject)
+        let legacy = try JSONDecoder().decode(EditorProject.self, from: legacyData)
+        XCTAssertFalse(legacy.isFavorite)
+        XCTAssertFalse(legacy.isPinned)
+        XCTAssertTrue(legacy.tags.isEmpty)
+    }
+
     func testProjectPackageWithoutMediaPreservesReplaceableMediaLayers() throws {
         var project = EditorProject.make(name: "Missing Footage")
         let asset = MediaAsset(originalName: "Footage.mov", relativePath: "Media/Footage.mov", kind: .video)
@@ -117,7 +139,7 @@ final class ProjectModelTests: XCTestCase {
         {"quality":"Auto","motionBlurEnabled":false}
         """
         let legacySettings = try JSONDecoder().decode(EditorPreviewSettings.self, from: Data(legacy.utf8))
-        XCTAssertEqual(legacySettings.effectPreviewSource, "Project Thumbnail")
+        XCTAssertEqual(legacySettings.effectPreviewSource, "Astra Default")
     }
 
     func testPreviewContentModeNeverUsesRawSourceForNormalCompositionPlayback() {

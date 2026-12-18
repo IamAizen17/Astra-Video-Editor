@@ -476,7 +476,7 @@ struct CompositionExportPanel: View {
             case .success:
                 AppFeedbackCenter.shared.presentSuccess("Project exported", "The Astra project package was saved successfully.")
             case .failure(let error):
-                errorMessage = "Project export failed: \\(error.localizedDescription)"
+                errorMessage = "Project export failed: \(error.localizedDescription)"
                 AppFeedbackCenter.shared.presentError("Project export failed", error.localizedDescription)
             }
         }
@@ -495,7 +495,7 @@ struct CompositionExportPanel: View {
                         Text(project.name)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(AstraTheme.primaryText)
-                        Text("\\(project.width) × \\(project.height) · \\(project.frameRate) FPS")
+                        Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
                             .font(.system(size: 9, weight: .medium, design: .monospaced))
                             .foregroundStyle(AstraTheme.secondaryText)
                     }

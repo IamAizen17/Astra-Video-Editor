@@ -515,6 +515,13 @@ struct EditorWorkspaceView: View {
     private var soloLayerID: UUID? { nil }
     private var hiddenLayerID: UUID? { layerHidden ? selectedAssetID : nil }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
+    private var previewQualityDisplayName: String {
+        if previewQuality == "Auto", let frame = previewFrameStore.frame {
+            let longestEdge = max(CVPixelBufferGetWidth(frame.pixelBuffer), CVPixelBufferGetHeight(frame.pixelBuffer))
+            return "AUTO · \(longestEdge)P"
+        }
+        return previewQuality == "1/16" ? "SIXTEENTH" : previewQuality.uppercased()
+    }
     private var timelineDuration: Double {
         let minimumFrames = activeComposition?.id == project.rootCompositionID
             ? TimelineTimebase.frame(for: project.duration, frameRate: activeComposition?.frameRate ?? project.frameRate)
@@ -1372,7 +1379,7 @@ struct EditorWorkspaceView: View {
                     }
                     Spacer()
                     Menu {
-                        ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "1/16"], id: \.self) { quality in
+                        ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "Sixteenth"], id: \.self) { quality in
                             Button(quality) {
                                 previewQuality = quality
                                 project.previewSettings.quality = quality
@@ -1380,7 +1387,7 @@ struct EditorWorkspaceView: View {
                             }
                         }
                     } label: {
-                        Text(previewQuality.uppercased())
+                        Text(previewQualityDisplayName)
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundStyle(AstraTheme.accent)
                             .padding(.horizontal, 12).padding(.vertical, 9)
@@ -2464,78 +2471,8 @@ struct EditorWorkspaceView: View {
                 anchorPointCrosshair: anchorPointCrosshair
             )
             .frame(maxWidth: 560, maxHeight: .infinity)
-            .padding(.leading, 8)
+            .padding(.horizontal, 8)
 
-            VStack(spacing: 8) {
-                Button {
-                    guard selectedTimelineLayer != nil else { return }
-                    setSelectedLayerVisible(!(selectedTimelineLayer?.isVisible ?? true))
-                } label: {
-                    Image(systemName: selectedTimelineLayer?.isVisible == false ? "eye.slash" : "eye")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(selectedTimelineLayer == nil ? AstraTheme.subtleText : AstraTheme.primaryText)
-                        .frame(width: 40, height: 40)
-                        .background(AstraTheme.elevated, in: Circle())
-                        .overlay(Circle().stroke(AstraTheme.separator, lineWidth: 0.8))
-                }
-                .buttonStyle(.plain)
-                .disabled(selectedTimelineLayer == nil)
-                .accessibilityLabel(selectedTimelineLayer?.isVisible == false ? "Show selected layer" : "Hide selected layer")
-
-                Menu {
-                    Picker("Composition Scale", selection: $compositionScale) {
-                        Text("25%").tag(0.25)
-                        Text("50%").tag(0.50)
-                        Text("75%").tag(0.75)
-                        Text("100%").tag(1.0)
-                        Text("200%").tag(2.0)
-                    }
-                    .disabled(project.previewSettings.lockCompositionScale)
-                    Button("Reset to 100%") { compositionScale = 1.0 }
-                        .disabled(project.previewSettings.lockCompositionScale)
-                    Divider()
-                    Toggle("Grid", isOn: $showGrid)
-                    Toggle("Loop Preview", isOn: $loopEnabled)
-                    Button("Full Screen: Off") { setPreviewFullscreenMode(.off) }
-                    Button("Full Screen: Landscape") { setPreviewFullscreenMode(.landscape) }
-                    Button("Full Screen: Portrait") { setPreviewFullscreenMode(.portrait) }
-                } label: {
-                    Text("\(Int(compositionScale * 100))%")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(AstraTheme.primaryText)
-                        .frame(width: 40, height: 34)
-                        .background(AstraTheme.elevated, in: Capsule())
-                        .overlay(Capsule().stroke(AstraTheme.separator, lineWidth: 0.8))
-                }
-                .accessibilityLabel("Composition zoom")
-
-                Menu {
-                    ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "1/16"], id: \.self) { quality in
-                        Button {
-                            previewQuality = quality
-                            project.previewSettings.quality = quality
-                            store.save(project)
-                        } label: {
-                            if previewQuality == quality {
-                                Label(quality, systemImage: "checkmark")
-                            } else {
-                                Text(quality)
-                            }
-                        }
-                    }
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(AstraTheme.accent)
-                        .frame(width: 40, height: 34)
-                        .background(AstraTheme.accent.opacity(0.10), in: Capsule())
-                }
-                .accessibilityLabel("Preview quality: \(previewQuality)")
-                Spacer(minLength: 0)
-            }
-            .frame(width: 48)
-            .padding(.top, 10)
-            .padding(.trailing, 8)
             Spacer(minLength: 0)
         }
         .overlay(alignment: .bottomLeading) {
@@ -2559,13 +2496,21 @@ struct EditorWorkspaceView: View {
             HStack(spacing: 11) {
                 Button(action: undoTimelineEdit) {
                     Image(systemName: "arrow.uturn.backward")
-                        .frame(width: 28, height: 36)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(timelineHistory.canUndo ? AstraTheme.primaryText : AstraTheme.subtleText)
+                        .frame(width: 34, height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
                 }
                 .disabled(!timelineHistory.canUndo)
                 .accessibilityLabel("Undo")
                 Button(action: redoTimelineEdit) {
                     Image(systemName: "arrow.uturn.forward")
-                        .frame(width: 28, height: 36)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(timelineHistory.canRedo ? AstraTheme.primaryText : AstraTheme.subtleText)
+                        .frame(width: 34, height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
                 }
                 .disabled(!timelineHistory.canRedo)
                 .accessibilityLabel("Redo")
@@ -2578,18 +2523,28 @@ struct EditorWorkspaceView: View {
                 Button { stepFrame(-1) } label: {
                     Image(systemName: "backward.frame.fill")
                         .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 27, height: 36)
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .frame(width: 34, height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
                 }
                 .accessibilityLabel("Previous frame")
 
                 Button {
                     togglePlayback()
                 } label: {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(AstraTheme.accent)
-                        .frame(width: 36, height: 36)
-                        .contentShape(Rectangle())
+                    TimelineView(.animation(minimumInterval: 0.2, paused: !isPlaying)) { context in
+                        let colors: [Color] = [AstraTheme.accent, .cyan, .mint, .orange, .pink, .yellow]
+                        let phase = Int(context.date.timeIntervalSinceReferenceDate * 4)
+                        let index = ((phase % colors.count) + colors.count) % colors.count
+                        let tint = isPlaying ? colors[index] : AstraTheme.accent
+                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(tint)
+                            .frame(width: 42, height: 38)
+                            .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(tint.opacity(0.7), lineWidth: 1))
+                    }
                 }
                 .disabled(activeComposition == nil)
                 .accessibilityLabel(isPlaying ? "Pause" : "Play")
@@ -2605,11 +2560,14 @@ struct EditorWorkspaceView: View {
                 Button { stepFrame(1) } label: {
                     Image(systemName: "forward.frame.fill")
                         .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 27, height: 36)
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .frame(width: 34, height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
                 }
                 .accessibilityLabel("Next frame")
             }
-            .frame(width: 124)
+            .frame(width: 136)
 
             Spacer(minLength: 0)
 
@@ -2621,7 +2579,30 @@ struct EditorWorkspaceView: View {
                         .frame(width: 30, height: 36)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(hasMarkerAtPlayhead ? "Edit marker at frame \(currentFrame)" : "Add marker at frame \(currentFrame)")
+                .accessibilityLabel(hasMarkerAtPlayhead ? "Remove marker at frame \(currentFrame)" : "Add marker at frame \(currentFrame)")
+
+                Menu {
+                    ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "Sixteenth"], id: \.self) { quality in
+                        Button {
+                            previewQuality = quality
+                            project.previewSettings.quality = quality
+                            store.save(project)
+                        } label: {
+                            if previewQuality == quality || (quality == "Sixteenth" && previewQuality == "1/16") {
+                                Label(quality, systemImage: "checkmark")
+                            } else { Text(quality) }
+                        }
+                    }
+                } label: {
+                    Text(previewQualityDisplayName)
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .lineLimit(1)
+                        .foregroundStyle(AstraTheme.accent)
+                        .padding(.horizontal, 7)
+                        .frame(height: 30)
+                        .background(AstraTheme.accent.opacity(0.10), in: Capsule())
+                }
+                .accessibilityLabel("Preview quality currently \(previewQualityDisplayName)")
 
                 Menu {
                     Button { selectedAssetID = project.media.first?.id; selectedAssetIDs = Set(project.media.first.map { [$0.id] } ?? []) } label: { Label("Select First Layer", systemImage: "square.stack") }
@@ -2662,7 +2643,7 @@ struct EditorWorkspaceView: View {
                 }
                 .accessibilityLabel("Composition view")
             }
-            .frame(width: 104, alignment: .trailing)
+            .frame(width: 160, alignment: .trailing)
         }
         .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(AstraTheme.primaryText)
@@ -4070,19 +4051,18 @@ struct EditorWorkspaceView: View {
     }
 
     private func addMarker() {
-        if let existing = project.markers.first(where: { $0.frame == currentFrame }) {
-            editingMarker = existing
-            return
+        if let existingIndex = project.markers.firstIndex(where: { $0.frame == currentFrame }) {
+            project.markers.remove(at: existingIndex)
+        } else {
+            let marker = TimelineMarker(
+                frame: currentFrame,
+                title: "Marker \(project.markers.count + 1)",
+                color: "Orange"
+            )
+            project.markers.append(marker)
+            project.markers.sort { $0.frame < $1.frame }
         }
-        let marker = TimelineMarker(
-            frame: currentFrame,
-            title: "Marker \(project.markers.count + 1)",
-            color: "Orange"
-        )
-        project.markers.append(marker)
-        project.markers.sort { $0.frame < $1.frame }
         store.save(project)
-        editingMarker = marker
     }
 
     private func saveMarker(_ marker: TimelineMarker) {

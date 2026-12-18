@@ -302,7 +302,7 @@ struct ProjectSettingsPanel: View {
     }
 
     private func previewQualityOption(_ quality: String, subtitle: String, symbol: String) -> some View {
-        let selected = project.previewSettings.quality == quality
+        let selected = project.previewSettings.quality == quality || (quality == "Sixteenth" && project.previewSettings.quality == "1/16")
         return Button {
             project.previewSettings.quality = quality
         } label: {

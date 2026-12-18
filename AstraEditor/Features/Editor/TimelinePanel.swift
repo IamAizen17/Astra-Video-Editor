@@ -405,24 +405,24 @@ struct TimelinePanel: View {
                         let label = Text(rulerLabel(tickTime))
                             .font(.system(size: 8, weight: .medium, design: .monospaced))
                             .foregroundColor(AstraTheme.secondaryText)
-                        context.draw(label, at: CGPoint(x: x, y: 8), anchor: .center)
+                        context.draw(label, at: CGPoint(x: x, y: 6), anchor: .center)
                         var majorTick = Path()
-                        majorTick.move(to: CGPoint(x: x, y: 20))
-                        majorTick.addLine(to: CGPoint(x: x, y: 29))
+                        majorTick.move(to: CGPoint(x: x, y: 15))
+                        majorTick.addLine(to: CGPoint(x: x, y: 22))
                         context.stroke(majorTick, with: .color(AstraTheme.separator), lineWidth: 1)
 
                         if layout.pointsPerSecond >= 12 && tickInterval <= 5 {
                             for subdivision in 1..<6 {
                                 let subX = layout.x(forSeconds: tickTime + tickInterval * Double(subdivision) / 6)
                                 var minorTick = Path()
-                                minorTick.move(to: CGPoint(x: subX, y: 25))
-                                minorTick.addLine(to: CGPoint(x: subX, y: 29))
+                                minorTick.move(to: CGPoint(x: subX, y: 18))
+                                minorTick.addLine(to: CGPoint(x: subX, y: 22))
                                 context.stroke(minorTick, with: .color(AstraTheme.separator.opacity(0.65)), lineWidth: 1)
                             }
                         }
                     }
                 }
-                .frame(width: layout.laneWidth, height: 35)
+                .frame(width: layout.laneWidth, height: 25)
 
                 ForEach(markers) { marker in
                     let markerColor = markerTint(marker.color)
@@ -434,9 +434,9 @@ struct TimelinePanel: View {
                             Image(systemName: "diamond.fill")
                                 .font(.system(size: 9, weight: .bold))
                                 .foregroundStyle(markerColor)
-                            Rectangle().fill(markerColor.opacity(0.85)).frame(width: 1, height: 17)
+                            Rectangle().fill(markerColor.opacity(0.85)).frame(width: 1, height: 11)
                         }
-                        .frame(width: 16, height: 28)
+                        .frame(width: 16, height: 22)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -449,7 +449,7 @@ struct TimelinePanel: View {
                     .offset(x: layout.centeredX(forFrame: marker.frame, frameRate: frameRate, itemWidth: 16))
                 }
             }
-            .frame(width: layout.laneWidth, height: 35, alignment: .topLeading)
+            .frame(width: layout.laneWidth, height: 25, alignment: .topLeading)
             .clipped()
             .contentShape(Rectangle())
             .simultaneousGesture(
@@ -476,11 +476,11 @@ struct TimelinePanel: View {
                         onSeek(playheadTime)
                     }
             )
-            .frame(width: layout.laneWidth, height: 35)
+            .frame(width: layout.laneWidth, height: 25)
             .overlay(alignment: .bottom) { Rectangle().fill(AstraTheme.separator).frame(height: 1) }
-            Color.clear.frame(width: reorderControlWidth, height: 35)
+            Color.clear.frame(width: reorderControlWidth, height: 25)
         }
-        .frame(height: 35)
+        .frame(height: 25)
         .background(AstraTheme.surface)
     }
 
@@ -639,7 +639,7 @@ struct TimelinePanel: View {
                     .foregroundStyle(AstraTheme.accent)
                     .padding(.horizontal, 6)
             }
-            .frame(width: max(endX - startX, 1), height: 26)
+            .frame(width: max(endX - startX, 1), height: 16)
             .offset(x: startX, y: 0)
             .frame(width: layout.laneWidth, height: rowHeight, alignment: .leading)
             .clipped()
