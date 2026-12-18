@@ -84,13 +84,13 @@
 - [ ] Record a gesture trace for marker creation and marker editing.
 - [ ] Record a gesture trace for long-press context-menu activation.
 - [ ] Record a gesture trace for simultaneous touch gestures and rejected gesture combinations.
-- [ ] Audit `TimelineViewportModel` follow modes, initialization, persisted state and manual-navigation transitions.
-- [ ] Audit `TimelineViewportTransform` for every conversion between time, frame and horizontal points.
-- [ ] Audit `TimelineInteractionController` for gesture ownership, cancellation and interaction priority.
-- [ ] Audit `TimelinePanel` for playback-frame propagation and playhead rendering cadence.
-- [ ] Audit ruler, clip, keyframe, waveform, cache-coverage and playhead views for shared coordinate-space usage.
-- [ ] Audit `TimelineGraphEngine` and Graph Editor for shared frame/time conversion.
-- [ ] Audit playback clock updates and determine whether UI updates are frame-driven, display-link-driven or timer-driven.
+- [x] Audit `TimelineViewportModel` follow modes, initialization, persisted state and manual-navigation transitions.
+- [x] Audit `TimelineViewportTransform` for every conversion between time, frame and horizontal points.
+- [x] Audit `TimelineInteractionController` for gesture ownership, cancellation and interaction priority.
+- [x] Audit `TimelinePanel` for playback-frame propagation and playhead rendering cadence.
+- [x] Audit ruler, clip, keyframe, waveform, cache-coverage and playhead views for shared coordinate-space usage.
+- [x] Audit `TimelineGraphEngine` and Graph Editor for shared frame/time conversion.
+- [x] Audit playback clock updates and determine whether UI updates are frame-driven, display-link-driven or timer-driven.
 - [ ] Audit timeline mutations for transaction boundaries, undo registration and save scheduling.
 - [ ] Audit existing timeline tests and list every required but currently untested interaction.
 - [ ] Create a traceability matrix linking each captured reference to the Astra view, model, engine API, test and evidence file.
@@ -628,3 +628,9 @@
 - Reference capture tasks remain blocked pending access to the current Alight Motion iOS app/device session; do not infer gesture thresholds or mark reference-capture tasks complete.
 - CI baseline at the starting commit: Test Run `50377295087` failed; both jobs reported failure with no step records exposed by the available GitHub response. IPA workflow was skipped by its existing commit-message/manual-dispatch condition. Root cause is not yet established; do not attribute it to source code without job logs.
 - Local Xcode/iOS Simulator execution is not available in this repository session. The new regression tests require the branch's macOS Xcode workflow for execution.
+
+- Follow-up architecture finding: `TimelineViewportModel` is transient editor UI state held by `EditorWorkspaceView` as `@State`; it is not serialized into `EditorProject`. Whether viewport state should persist across project reopen remains a reference-verification question, not an assumed behaviour.
+- Shared mapping audit: timeline clips, ruler ticks, keyframe lane positions, audio waveform clip bounds, cache coverage and Graph Editor visible ranges derive from `TimelineViewportTransform` / `TimelineCoordinateSpace`. The playhead uses a center anchor in centered-follow mode; this exposed the paused-seek defect fixed in this branch.
+- Playback cadence audit: `CompositionPlaybackDriver` uses `CADisplayLink` and samples `CompositionPlaybackClock` at `targetTimestamp`; playback frame state is published only when the frame changes.
+- Graph audit: the Graph Editor derives visible composition-frame ranges from the shared viewport transform, converts to layer-local frame ranges for keyframe evaluation, and applies frame-rate scaling for speed graph units.
+- Undo/save audit remains in progress; the history snapshot model, workspace transaction hooks and debounced ProjectStore persistence have been located but their complete mutation coverage has not yet been verified.

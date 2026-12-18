@@ -3,8 +3,8 @@
 Read this file before every implementation task.
 
 ## Repository workflow
-- The long-lived development branch is `rebranding`; continue using the existing Astra redesign PR targeting `main`.
-- Keep all work on the existing branch and update the existing PR. Do not create branches or PRs unless the owner explicitly requests a restart.
+- For the Alight Motion parity execution, the owner-authorized active branch is `feature/alight-motion-parity`. Keep all Set A implementation and validation changes on this branch; do not redirect work to `rebranding` or `main`.
+- The root `task.md` is the active P0–P7 execution ledger. `docs/TASK-LEGACY-REFERENCE.md` is reference-only.
 - Never reset, force-push, or rewrite `main`.
 - Do not merge the PR without explicit owner approval.
 - Update TASK.md after meaningful work and keep documentation aligned with implementation.

@@ -55,3 +55,12 @@
 ## Regression coverage
 
 `AstraEditorTests/ProjectModelTests.swift` covers stable track allocation, authoritative root clip reconciliation, duplicate-index ordering, group track allocation, content/minimum/user duration, visual/audio reorder save-reopen, nested ordering and parent-child persistence, legacy migration, nested duration propagation, and atomic media/layer deletion.
+
+
+## Timeline viewport state and seek synchronization
+
+- `TimelineViewportModel` is currently transient editor UI state owned by `EditorWorkspaceView`; it is not part of the serialized `EditorProject` schema.
+- Persisting viewport zoom, offset or follow mode is intentionally undecided until the current Alight Motion iOS reference confirms whether those values survive project close/reopen.
+- A paused seek must update the viewport's playhead frame and apply the active follow policy. When follow is off, seeking must not move the viewport.
+- `TimelineViewportModel.seek(to:frameRate:)` is the frame-rate-aware operation for this behavior. The one-argument seek remains available for callers that intentionally update only the playhead frame.
+- Timeline ruler, clips, keyframes, waveforms, cache coverage and Graph Editor ranges must derive positions from the shared viewport transform. A centered playhead overlay is valid only when the viewport offset is also reconciled to the sought frame.

@@ -241,7 +241,7 @@ final class TimelineViewportModelTests: XCTestCase {
         var viewport = TimelineViewportModel(centerTime: 4, playheadFrame: 1_800, followMode: .centered)
         viewport.updateGeometry(laneWidth: 300, frameRate: 30, duration: 120)
         viewport.pan(horizontalPoints: 34)
-        viewport.followMode = .centered
+        viewport.setFollowMode(.centered, frameRate: 30)
 
         viewport.seek(to: 1_800, frameRate: 30)
 
