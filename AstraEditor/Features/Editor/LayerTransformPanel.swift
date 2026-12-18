@@ -139,7 +139,6 @@ struct LayerTransformPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
             modeTabs
             valueDisplay
             Rectangle().fill(AstraTheme.separator).frame(height: 1)
@@ -216,42 +215,6 @@ struct LayerTransformPanel: View {
         .preferredColorScheme(.dark)
     }
 
-    private var header: some View {
-        ZStack {
-            VStack(spacing: 1) {
-                Text(layerName.uppercased())
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .tracking(0.7)
-                    .foregroundStyle(AstraTheme.accent)
-                    .lineLimit(1)
-                Text("MOVE & TRANSFORM")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .tracking(0.9)
-                    .foregroundStyle(AstraTheme.primaryText)
-            }
-            HStack {
-                Button(action: closePanel) {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(AstraTheme.secondaryText)
-                        .frame(width: 36, height: 34)
-                }
-                .accessibilityLabel("Close transform panel")
-                Spacer()
-                Button(action: closePanel) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(AstraTheme.accent)
-                        .frame(width: 36, height: 34)
-                }
-                .accessibilityLabel("Finish transform editing")
-            }
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 40)
-        .background(AstraTheme.background)
-    }
-
     private var valueDisplay: some View {
         HStack(spacing: 0) {
             ForEach(readouts) { item in
@@ -326,6 +289,15 @@ struct LayerTransformPanel: View {
 
     private var utilityRail: some View {
         VStack(spacing: 13) {
+            Button(action: closePanel) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .frame(width: 40, height: 42)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back to editor")
             railAction("Keyframe", symbol: keyframeIsActive ? "diamond.fill" : "diamond", active: keyframeIsActive) { toggleCurrentAnimation() }
             railAction("Graph", symbol: "chart.xyaxis.line", active: false) { openGraphEditor() }
             Spacer(minLength: 0)
