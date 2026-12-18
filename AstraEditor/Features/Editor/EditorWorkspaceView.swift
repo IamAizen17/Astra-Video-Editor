@@ -1876,7 +1876,7 @@ struct EditorWorkspaceView: View {
 
     private var propertyPanelOverlay: some View {
         VStack(spacing: 0) {
-            if !showingGraphEditor {
+            if !showingGraphEditor && !showingTransformSettings {
                 HStack(spacing: 8) {
                     Text(propertyInspectorTitle.uppercased())
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
