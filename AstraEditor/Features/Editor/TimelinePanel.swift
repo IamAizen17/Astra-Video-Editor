@@ -916,7 +916,9 @@ struct TimelinePanel: View {
                     .accessibilityAdjustableAction { direction in
                         let delta = direction == .increment ? 1 : -1
                         let target = max(TimelineEngine.destinationFrame(startFrame: clip.startFrame, offset: delta), 0)
-                        onMoveClip(clip.id, target, true)
+                        performEditTransaction {
+                            onMoveClip(clip.id, target, true)
+                        }
                         emitTimelineHaptic(.medium)
                     }
                 }
@@ -1114,7 +1116,9 @@ struct TimelinePanel: View {
             .accessibilityAdjustableAction { direction in
                 let translation = direction == .increment ? rowHeight : -rowHeight
                 guard let targetID = reorderTargetID(for: asset, translationY: translation) else { return }
-                onReorderLayer(asset.id, targetID)
+                performEditTransaction {
+                    onReorderLayer(asset.id, targetID)
+                }
                 emitTimelineHaptic(.medium)
             }
     }
@@ -1245,7 +1249,9 @@ struct TimelinePanel: View {
                         clip.maximumEndFrame
                     )
                 }
-                onTrimClip(clip.id, edge, target)
+                performEditTransaction {
+                    onTrimClip(clip.id, edge, target)
+                }
                 emitTimelineHaptic(.medium)
             }
     }
@@ -1434,7 +1440,9 @@ struct TimelinePanel: View {
         let pastedFrames = Set(pasted.map { "\($0.property)|\($0.frame)" })
         let retained = rowKeyframes.filter { !pastedFrames.contains("\($0.property)|\($0.frame)") }
         let updated = TimelineKeyframeEditing.canonicalized(retained + pasted, preferring: pastedIDs)
-        onEditLayerKeyframes(layerID, updated)
+        performEditTransaction {
+            onEditLayerKeyframes(layerID, updated)
+        }
         selectedKeyframeProperty = pasted.first?.property ?? selectedKeyframeProperty
         selectedKeyframeIDs = pastedIDs
         isKeyframeMultiSelectEnabled = pasted.count > 1
@@ -1444,8 +1452,16 @@ struct TimelinePanel: View {
         guard !lockedAssetIDs.contains(layerID) else { return }
         let ids = selectedKeyframeIDs.isEmpty ? Set([fallbackID]) : selectedKeyframeIDs
         let updated = rowKeyframes.filter { !ids.contains($0.id) }
-        onEditLayerKeyframes(layerID, updated)
+        performEditTransaction {
+            onEditLayerKeyframes(layerID, updated)
+        }
         selectedKeyframeIDs.subtract(ids)
+    }
+
+    private func performEditTransaction(_ action: () -> Void) {
+        onBeginEditTransaction()
+        action()
+        onCommitEditTransaction()
     }
 
     private func snapCandidates(excluding clipID: UUID, frameRate: Int) -> [Int] {
