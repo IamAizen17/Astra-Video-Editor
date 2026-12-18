@@ -8,7 +8,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .select: return "Select"
-        case .shape: return "Shapes"
+        case .shape: return "Shape"
         case .media: return "Media"
         case .audio: return "Audio"
         case .text: return "Text"
@@ -24,13 +24,13 @@ enum EditorTool: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .select: return "cursorarrow"
-        case .shape: return "square.on.circle"
+        case .shape: return "viewfinder"
         case .media: return "photo"
-        case .audio: return "waveform"
+        case .audio: return "music.note"
         case .text: return "textformat"
-        case .elements: return "square.grid.2x2"
+        case .elements: return "gearshape"
         case .captions: return "text.bubble"
-        case .presets: return "square.grid.2x2.fill"
+        case .presets: return "wand.and.stars"
         case .threeD: return "cube"
         case .drawing: return "pencil.tip.crop.circle"
         case .vector: return "point.topleft.down.to.point.bottomright.curvepath"
@@ -55,7 +55,7 @@ struct EditorToolDock: View {
     let onSelectTool: (EditorTool) -> Void
 
     private let tools: [EditorTool] = [
-        .shape, .media, .audio, .text, .elements, .captions, .presets, .threeD, .drawing, .vector
+        .shape, .media, .audio, .text, .elements, .captions, .presets
     ]
 
     var body: some View {
@@ -124,7 +124,6 @@ struct EditorToolDock: View {
         }
         .foregroundStyle(selection == tool ? AstraTheme.accent : AstraTheme.secondaryText)
         .frame(width: 58, height: 54)
-        .background(selection == tool ? AstraTheme.accent.opacity(0.15) : Color.clear, in: Capsule())
         .contentShape(Rectangle())
     }
 }
