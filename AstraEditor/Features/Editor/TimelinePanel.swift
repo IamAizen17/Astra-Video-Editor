@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct TimelinePanel: View {
+    @Environment(\.scenePhase) private var scenePhase
     let media: [MediaAsset]
     let clips: [TimelineClip]
     @Binding var selectedAssetID: UUID?
@@ -72,6 +73,7 @@ struct TimelinePanel: View {
     @State private var showingTimecodePrompt = false
     @State private var timecodeInput = "00:00:00:00"
     @State private var interactionController = TimelineInteractionController()
+    @State private var gestureCancellationToken = 0
     @State private var viewportPanTransaction = TimelineGestureTransaction<TimelineViewportModel>()
     @State private var editViewportTransaction = TimelineGestureTransaction<TimelineViewportModel>()
     @State private var rulerStartPlayheadTime: Double?
@@ -288,6 +290,13 @@ struct TimelinePanel: View {
                     frameRate: frameRate
                 )
             }
+            .onChange(of: selectedAssetID) { _ in
+                cancelActiveGestures()
+            }
+            .onChange(of: scenePhase) { phase in
+                if phase != .active { cancelActiveGestures() }
+            }
+            .onDisappear(perform: cancelActiveGestures)
             .onChange(of: isViewportPanActive) { active in
                 guard !active else { return }
                 if let original = viewportPanTransaction.cancel() {
@@ -353,7 +362,15 @@ struct TimelinePanel: View {
             }
             )
         }
-        .modifier(TimelinePinchZoomModifier(viewport: $viewport, interactionController: $interactionController, leadingInset: Double(labelWidth), trailingInset: Double(reorderControlWidth)))
+        .modifier(
+            TimelinePinchZoomModifier(
+                viewport: $viewport,
+                interactionController: $interactionController,
+                leadingInset: Double(labelWidth),
+                trailingInset: Double(reorderControlWidth),
+                cancellationToken: gestureCancellationToken
+            )
+        )
         .background(AstraTheme.background)
         .alert("Go to Timecode", isPresented: $showingTimecodePrompt) {
             TextField("HH:MM:SS:FF", text: $timecodeInput)
@@ -1496,6 +1513,62 @@ struct TimelinePanel: View {
         selectedKeyframeIDs.subtract(ids)
     }
 
+    private func cancelActiveGestures() {
+        gestureCancellationToken += 1
+        guard let owner = interactionController.owner else { return }
+
+        switch owner {
+        case .viewportPan:
+            if let original = viewportPanTransaction.cancel() { viewport = original }
+            _ = interactionController.cancel(.viewportPan)
+        case .pinchZoom:
+            break
+        case .rulerScrub:
+            if let originalTime = rulerStartPlayheadTime { onSeek(originalTime) }
+            rulerStartPlayheadTime = nil
+            lastFrameBoundaryHaptic = nil
+            _ = interactionController.cancel(.rulerScrub)
+        case .clipMove:
+            if let original = editViewportTransaction.cancel() { viewport = original }
+            onCommitEditTransaction()
+            draggingClipID = nil
+            clipDragStartFrame = nil
+            clipDragTranslation = 0
+            activeSnapFrame = nil
+            lastFrameBoundaryHaptic = nil
+            _ = interactionController.cancel(.clipMove)
+        case .trim:
+            if let original = editViewportTransaction.cancel() { viewport = original }
+            onCommitEditTransaction()
+            draggingTrimClipID = nil
+            draggingTrimEdge = nil
+            trimTranslation = 0
+            activeSnapFrame = nil
+            lastFrameBoundaryHaptic = nil
+            _ = interactionController.cancel(.trim)
+        case .trackReorder:
+            onCommitEditTransaction()
+            draggingLayerID = nil
+            reorderTargetLayerID = nil
+            layerDragTranslation = 0
+            layerDragHorizontalTranslation = 0
+            _ = interactionController.cancel(.trackReorder)
+        case .rangeSelect:
+            selectedAssetIDs = rangeSelectionBaseIDs
+            selectedAssetID = rangeSelectionBasePrimaryID
+            isSelectionMode = rangeSelectionBaseMode
+            rangeSelectionAnchorIndex = nil
+            rangeSelectionBaseIDs.removeAll()
+            rangeSelectionBasePrimaryID = nil
+            _ = interactionController.cancel(.rangeSelect)
+        case .keyframeMove:
+            resetKeyframeDrag(cancel: true)
+        case .verticalScroll:
+            _ = interactionController.cancel(.verticalScroll)
+        }
+        panLastTranslation = 0
+    }
+
     private func performEditTransaction(_ action: () -> Void) {
         onBeginEditTransaction()
         action()
@@ -1678,6 +1751,7 @@ private struct TimelinePinchZoomModifier: ViewModifier {
     @Binding var interactionController: TimelineInteractionController
     let leadingInset: Double
     let trailingInset: Double
+    let cancellationToken: Int
     @State private var lastMagnification: CGFloat?
     @State private var pinchViewportSnapshot: TimelineViewportModel?
     @GestureState private var isMagnifying = false
@@ -1708,12 +1782,13 @@ private struct TimelinePinchZoomModifier: ViewModifier {
                         }
                 )
                 .onChange(of: isMagnifying) { active in
-                    guard !active, let snapshot = pinchViewportSnapshot else { return }
-                    viewport = snapshot
-                    pinchViewportSnapshot = nil
-                    lastMagnification = nil
-                    _ = interactionController.cancel(.pinchZoom)
+                    guard !active else { return }
+                    cancelActivePinch()
                 }
+                .onChange(of: cancellationToken) { _ in
+                    cancelActivePinch()
+                }
+                .onDisappear(perform: cancelActivePinch)
         } else {
             content.background {
                 TimelinePinchZoomRecognizer(
@@ -1721,9 +1796,18 @@ private struct TimelinePinchZoomModifier: ViewModifier {
                     interactionController: $interactionController,
                     leadingInset: leadingInset
                 )
+                .id(cancellationToken)
                 .allowsHitTesting(false)
             }
         }
+    }
+
+    private func cancelActivePinch() {
+        guard let snapshot = pinchViewportSnapshot else { return }
+        viewport = snapshot
+        pinchViewportSnapshot = nil
+        lastMagnification = nil
+        _ = interactionController.cancel(.pinchZoom)
     }
 }
 

@@ -671,3 +671,5 @@
 - Evidence labels are now attached to every behavior subsection in the parity research document. Officially documented capabilities are separated from current-iOS UI/gesture details that remain unknown; supplied Astra reference images are explicitly not treated as Alight Motion captures.
 
 - Timeline re-entry fix: the timeline now rebases its playhead frame and reapplies duration/geometry constraints whenever it appears, even when the viewport was already configured. This covers frame-rate or duration changes made while the timeline panel was hidden; the existing follow mode is preserved, and the default centered mode is applied only on first configuration.
+
+- Gesture lifecycle hardening: timeline interactions now cancel and restore preview state when the selected layer changes, the app leaves the active scene phase, or the timeline panel disappears. This includes viewport pan, ruler scrub, clip move, trim, layer reorder, range selection, keyframe move and pinch zoom; cancelled edit transactions are closed without creating a project history entry when no mutation was committed.
