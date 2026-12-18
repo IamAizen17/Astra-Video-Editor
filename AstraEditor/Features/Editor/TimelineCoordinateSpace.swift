@@ -7,9 +7,10 @@ struct TimelineCoordinateSpace: Equatable {
     let viewportCenterTime: Double
 
     init(viewport: TimelineViewportModel, laneWidth: CGFloat, frameRate: Int) {
-        let transform = viewport.makeTransform(laneWidth: Double(laneWidth), frameRate: frameRate)
+        let safeLaneWidth = laneWidth.isFinite ? max(laneWidth, 1) : 1
+        let transform = viewport.makeTransform(laneWidth: Double(safeLaneWidth), frameRate: frameRate)
         self.transform = transform
-        self.laneWidth = laneWidth
+        self.laneWidth = safeLaneWidth
         self.pointsPerSecond = CGFloat(transform.pointsPerSecond)
         self.viewportCenterTime = transform.centerTime
     }

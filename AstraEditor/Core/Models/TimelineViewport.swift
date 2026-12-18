@@ -144,7 +144,7 @@ struct TimelineViewportModel: Equatable {
 
     mutating func autoScroll(pointerX: Double, edgeMargin: Double = 28, maximumStep: Double = 18) {
         guard pointerX.isFinite, edgeMargin.isFinite, maximumStep.isFinite,
-              laneWidth > edgeMargin * 2, edgeMargin > 0 else { return }
+              laneWidth > edgeMargin * 2, edgeMargin > 0, maximumStep > 0 else { return }
         if pointerX < edgeMargin {
             let strength = min(max((edgeMargin - pointerX) / edgeMargin, 0), 1)
             pan(horizontalPoints: maximumStep * strength)
@@ -244,7 +244,9 @@ struct TimelineViewportModel: Equatable {
     }
 
     private static func clampedZoom(_ value: Double) -> Double {
-        guard value.isFinite else { return 1 }
+        guard !value.isNaN else { return 1 }
+        if value == .infinity { return maximumZoomScale }
+        if value == -.infinity { return minimumZoomScale }
         return min(max(value, minimumZoomScale), maximumZoomScale)
     }
 }

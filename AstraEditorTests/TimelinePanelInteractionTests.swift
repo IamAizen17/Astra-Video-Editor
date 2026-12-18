@@ -195,4 +195,19 @@ final class TimelinePanelInteractionTests: XCTestCase {
         XCTAssertEqual(collapsedRoot.map(\.id), [root.id, sibling.id])
     }
 
+    func testViewportCoordinateSpaceSanitizesNonFiniteLaneWidth() {
+        var viewport = TimelineViewportModel(centerTime: 10)
+        viewport.updateGeometry(laneWidth: 200, frameRate: 30, duration: 120)
+
+        let layout = TimelineCoordinateSpace(
+            viewport: viewport,
+            laneWidth: .nan,
+            frameRate: 30
+        )
+
+        XCTAssertEqual(layout.laneWidth, 1)
+        XCTAssertTrue(layout.seconds(forLaneX: 0).isFinite)
+        XCTAssertEqual(layout.pointsPerSecond, CGFloat(viewport.pointsPerSecond), accuracy: 0.0001)
+    }
+
 }

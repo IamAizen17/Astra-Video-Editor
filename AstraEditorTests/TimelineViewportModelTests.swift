@@ -273,4 +273,23 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertEqual(viewport.x(forFrame: viewport.playheadFrame, frameRate: 60), 110, accuracy: 0.0001)
     }
 
+    func testZoomOverflowSaturatesAtMaximumScale() {
+        var viewport = TimelineViewportModel(centerTime: 10, zoomScale: 2)
+        viewport.updateGeometry(laneWidth: 400, frameRate: 30, duration: 120)
+
+        viewport.zoom(by: Double.greatestFiniteMagnitude, anchorX: 200)
+
+        XCTAssertEqual(viewport.zoomScale, TimelineViewportModel.maximumZoomScale)
+    }
+
+    func testAutoScrollRejectsNegativeMaximumStep() {
+        var viewport = TimelineViewportModel(centerTime: 20)
+        viewport.updateGeometry(laneWidth: 400, frameRate: 30, duration: 120)
+        let originalOffset = viewport.offset
+
+        viewport.autoScroll(pointerX: 395, maximumStep: -18)
+
+        XCTAssertEqual(viewport.offset, originalOffset, accuracy: 0.000001)
+    }
+
 }

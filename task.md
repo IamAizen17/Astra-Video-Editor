@@ -647,3 +647,5 @@
 - Centered playback-follow now has an explicit regression assertion that the playhead maps to the lane midpoint before and after a lane-width change. Frame stepping, follow-aware seek behavior, and ruler-seek offset preservation are covered by the existing viewport tests.
 
 - Viewport center-anchor regression coverage: centered playback keeps the playhead at the lane midpoint at 60 fps, including after lane-width changes. Geometry reconfiguration now preserves the requested center time when follow is off, and centered/edge follow policies are reapplied after geometry updates.
+
+- Additional numeric/geometry audit fixes: viewport zoom now saturates to the maximum scale when multiplication overflows to positive infinity instead of resetting to 1; edge auto-scroll rejects non-positive step values; the viewport-backed coordinate-space initializer normalizes non-finite lane widths before storing them. Added regression tests for all three cases.
