@@ -91,8 +91,8 @@
 - [x] Audit ruler, clip, keyframe, waveform, cache-coverage and playhead views for shared coordinate-space usage.
 - [x] Audit `TimelineGraphEngine` and Graph Editor for shared frame/time conversion.
 - [x] Audit playback clock updates and determine whether UI updates are frame-driven, display-link-driven or timer-driven.
-- [ ] Audit timeline mutations for transaction boundaries, undo registration and save scheduling.
-- [ ] Audit existing timeline tests and list every required but currently untested interaction.
+- [x] Audit timeline mutations for transaction boundaries, undo registration and save scheduling.
+- [x] Audit existing timeline tests and list every required but currently untested interaction.
 - [ ] Create a traceability matrix linking each captured reference to the Astra view, model, engine API, test and evidence file.
 - [ ] Add a confirmed/inferred/unknown evidence label to every behaviour in `docs/ALIGHT-MOTION-PARITY-RESEARCH.md`.
 - [ ] Record the current Astra baseline with simulator screenshots and interaction recordings before changing behaviour.
@@ -637,3 +637,7 @@
 
 - Undo audit finding: several one-shot mutations bypassed the timeline transaction hooks: VoiceOver/accessibility clip move, layer reorder and trim, plus keyframe paste/delete context-menu actions. These now use a shared `performEditTransaction` wrapper so the existing workspace history service can register them as one undoable edit.
 - Broader transaction coverage remains open. This fix covers the concrete bypasses found in `TimelinePanel`; the remaining editor mutation entry points still require an end-to-end audit.
+
+- Mutation audit result: the workspace's `EditorProjectChangeObserver` captures project changes for debounced undo history, and `ProjectStore.save` coalesces writes with an explicit flush path. Timeline drag/trim/reorder/keyframe-drag operations use explicit transaction hooks. Accessibility clip move, trim and layer reorder, and keyframe paste/delete had bypassed those hooks; they now use `performEditTransaction`.
+- Test-gap audit is recorded in `docs/SET-A-TEST-GAPS.md`. Existing tests provide broad model/engine coverage, but real SwiftUI gesture arbitration, UI accessibility mutation undo, orientation/resize behavior, marker interactions and save/reopen integration remain unverified.
+- CI follow-up: reran failed jobs for run `50378635561`; the simulator job failed before steps were reported and the validation job remained queued. GitHub returned `steps: null` and `logs_url: null`; the log download endpoint reported no log blob. This is not evidence of a Swift compile or test assertion failure.
