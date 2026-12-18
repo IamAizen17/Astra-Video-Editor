@@ -24,14 +24,18 @@ final class TimelinePanelInteractionTests: XCTestCase {
         XCTAssertEqual(layout.seconds(forLaneX: 0), 0, accuracy: 0.0001)
     }
 
-    func testHorizontalTimelinePanMovesTimeUnderTheCenterPlayhead() {
-        var viewport = TimelineViewportModel()
+    func testHorizontalTimelinePanMovesViewportWithoutMovingPlayhead() {
+        var viewport = TimelineViewportModel(playheadFrame: 90)
         viewport.updateGeometry(laneWidth: 200, frameRate: 30, duration: 120)
         let initialCenter = viewport.centerTime
+        let initialPlayheadFrame = viewport.playheadFrame
+        let initialPlayheadX = viewport.x(forFrame: initialPlayheadFrame, frameRate: 30)
 
         viewport.pan(horizontalPoints: -34)
 
         XCTAssertEqual(viewport.centerTime, initialCenter + 1, accuracy: 0.0001)
+        XCTAssertEqual(viewport.playheadFrame, initialPlayheadFrame)
+        XCTAssertNotEqual(viewport.x(forFrame: initialPlayheadFrame, frameRate: 30), initialPlayheadX)
         XCTAssertEqual(viewport.followMode, .off)
     }
 
