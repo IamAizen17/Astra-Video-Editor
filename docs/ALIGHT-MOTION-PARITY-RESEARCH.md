@@ -122,6 +122,8 @@ Tasks:
 
 Confirmed behaviour: explicit Pan and Zoom mode, two-finger pan/pinch when no layer is selected, two-finger double-tap recenter to 100%, repeat to restore prior state, View Options zoom control, and Active Camera View state restoration.
 
+Implementation progress on `feature/alight-motion-parity`: the preview's top-right overlay now exposes the eye/selected-layer preview visibility control and a percentage zoom menu. Preview quality, grid, loop and full-screen options remain accessible from that menu; the eye action uses preview-only hidden-layer state and does not change persistent layer visibility.
+
 Tasks:
 - [ ] Match preview canvas background, composition bounds, checkerboard/transparent presentation and framing.
 - [ ] Match fit-to-screen behaviour and zoom percentages.
