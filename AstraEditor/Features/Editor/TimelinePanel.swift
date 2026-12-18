@@ -74,6 +74,7 @@ struct TimelinePanel: View {
     @State private var timecodeInput = "00:00:00:00"
     @State private var interactionController = TimelineInteractionController()
     @State private var gestureCancellationToken = 0
+    @State private var cancelledGestureOwners: Set<TimelineGestureOwner> = []
     @State private var viewportPanTransaction = TimelineGestureTransaction<TimelineViewportModel>()
     @State private var editViewportTransaction = TimelineGestureTransaction<TimelineViewportModel>()
     @State private var rulerStartPlayheadTime: Double?
@@ -181,6 +182,7 @@ struct TimelinePanel: View {
                         DragGesture(minimumDistance: 8)
                             .updating($isViewportPanActive) { _, state, _ in state = true }
                             .onChanged { value in
+                                guard !cancelledGestureOwners.contains(.viewportPan) else { return }
                                 let laneStartX = Double(value.startLocation.x - labelWidth)
                                 let beganOnClip = clips.contains { clip in
                                     let startX = layout.x(forFrame: clip.startFrame, frameRate: frameRate)
@@ -299,6 +301,7 @@ struct TimelinePanel: View {
             .onDisappear(perform: cancelActiveGestures)
             .onChange(of: isViewportPanActive) { active in
                 guard !active else { return }
+                if cancelledGestureOwners.remove(.viewportPan) != nil { panLastTranslation = 0; return }
                 if let original = viewportPanTransaction.cancel() {
                     viewport = original
                     _ = interactionController.cancel(.viewportPan)
@@ -308,7 +311,9 @@ struct TimelinePanel: View {
                 panLastTranslation = 0
             }
             .onChange(of: isRulerScrubActive) { active in
-                guard !active, rulerStartPlayheadTime != nil else { return }
+                guard !active else { return }
+                if cancelledGestureOwners.remove(.rulerScrub) != nil { return }
+                guard rulerStartPlayheadTime != nil else { return }
                 if let originalTime = rulerStartPlayheadTime {
                     onSeek(originalTime)
                 }
@@ -317,7 +322,9 @@ struct TimelinePanel: View {
                 _ = interactionController.cancel(.rulerScrub)
             }
             .onChange(of: isClipMoveGestureActive) { active in
-                guard !active, draggingClipID != nil else { return }
+                guard !active else { return }
+                if cancelledGestureOwners.remove(.clipMove) != nil { return }
+                guard draggingClipID != nil else { return }
                 if let original = editViewportTransaction.cancel() { viewport = original }
                 onCommitEditTransaction()
                 draggingClipID = nil
@@ -328,7 +335,9 @@ struct TimelinePanel: View {
                 _ = interactionController.cancel(.clipMove)
             }
             .onChange(of: isTrimGestureActive) { active in
-                guard !active, draggingTrimClipID != nil else { return }
+                guard !active else { return }
+                if cancelledGestureOwners.remove(.trim) != nil { return }
+                guard draggingTrimClipID != nil else { return }
                 if let original = editViewportTransaction.cancel() { viewport = original }
                 onCommitEditTransaction()
                 draggingTrimClipID = nil
@@ -339,7 +348,9 @@ struct TimelinePanel: View {
                 _ = interactionController.cancel(.trim)
             }
             .onChange(of: isTrackReorderGestureActive) { active in
-                guard !active, draggingLayerID != nil else { return }
+                guard !active else { return }
+                if cancelledGestureOwners.remove(.trackReorder) != nil { return }
+                guard draggingLayerID != nil else { return }
                 onCommitEditTransaction()
                 draggingLayerID = nil
                 reorderTargetLayerID = nil
@@ -347,7 +358,9 @@ struct TimelinePanel: View {
                 _ = interactionController.cancel(.trackReorder)
             }
             .onChange(of: isRangeSelectionGestureActive) { active in
-                guard !active, rangeSelectionAnchorIndex != nil else { return }
+                guard !active else { return }
+                if cancelledGestureOwners.remove(.rangeSelect) != nil { return }
+                guard rangeSelectionAnchorIndex != nil else { return }
                 selectedAssetIDs = rangeSelectionBaseIDs
                 selectedAssetID = rangeSelectionBasePrimaryID
                 isSelectionMode = rangeSelectionBaseMode
@@ -357,7 +370,9 @@ struct TimelinePanel: View {
                 _ = interactionController.cancel(.rangeSelect)
             }
             .onChange(of: isKeyframeMoveGestureActive) { active in
-                guard !active, draggingKeyframeID != nil else { return }
+                guard !active else { return }
+                if cancelledGestureOwners.remove(.keyframeMove) != nil { return }
+                guard draggingKeyframeID != nil else { return }
                 resetKeyframeDrag(cancel: true)
             }
             )
@@ -511,6 +526,7 @@ struct TimelinePanel: View {
                 DragGesture(minimumDistance: 4)
                     .updating($isRulerScrubActive) { _, state, _ in state = true }
                     .onChanged { value in
+                        guard !cancelledGestureOwners.contains(.rulerScrub) else { return }
                         if rulerStartPlayheadTime == nil {
                             guard interactionController.begin(.rulerScrub) else { return }
                             rulerStartPlayheadTime = playheadTime
@@ -779,7 +795,8 @@ struct TimelinePanel: View {
                 DragGesture(minimumDistance: 14)
                     .updating($isRangeSelectionGestureActive) { _, state, _ in state = true }
                     .onChanged { value in
-                        guard value.startLocation.x <= trackNameWidth,
+                        guard !cancelledGestureOwners.contains(.rangeSelect),
+                              value.startLocation.x <= trackNameWidth,
                               abs(value.translation.height) > abs(value.translation.width) * 1.2 else { return }
                         if rangeSelectionAnchorIndex == nil {
                             guard interactionController.begin(.rangeSelect) else { return }
@@ -916,7 +933,8 @@ struct TimelinePanel: View {
                         DragGesture(minimumDistance: 5)
                             .updating($isClipMoveGestureActive) { _, state, _ in state = true }
                             .onChanged { value in
-                                guard draggingTrimClipID == nil,
+                                guard !cancelledGestureOwners.contains(.clipMove),
+                                      draggingTrimClipID == nil,
                                       !lockedAssetIDs.contains(asset.id),
                                       abs(value.translation.width) > abs(value.translation.height) else { return }
                                 if draggingClipID != clip.id {
@@ -1011,6 +1029,7 @@ struct TimelinePanel: View {
                         DragGesture(minimumDistance: 3)
                             .updating($isKeyframeMoveGestureActive) { _, state, _ in state = true }
                             .onChanged { value in
+                                guard !cancelledGestureOwners.contains(.keyframeMove) else { return }
                                 updateKeyframeDrag(
                                     keyframe,
                                     layerID: asset.id,
@@ -1114,7 +1133,8 @@ struct TimelinePanel: View {
                 DragGesture(minimumDistance: 2)
                     .updating($isTrackReorderGestureActive) { _, state, _ in state = true }
                     .onChanged { value in
-                        guard !lockedAssetIDs.contains(asset.id) else { return }
+                        guard !cancelledGestureOwners.contains(.trackReorder),
+                              !lockedAssetIDs.contains(asset.id) else { return }
                         if draggingLayerID != asset.id {
                             guard interactionController.begin(.trackReorder) else { return }
                             onBeginEditTransaction()
@@ -1194,6 +1214,7 @@ struct TimelinePanel: View {
                 DragGesture(minimumDistance: 2)
                     .updating($isTrimGestureActive) { _, state, _ in state = true }
                     .onChanged { value in
+                        guard !cancelledGestureOwners.contains(.trim) else { return }
                         guard !lockedAssetIDs.contains(clip.mediaID) else {
                             if draggingTrimClipID == clip.id && draggingTrimEdge == edge {
                                 onCommitEditTransaction()
@@ -1516,6 +1537,7 @@ struct TimelinePanel: View {
     private func cancelActiveGestures() {
         gestureCancellationToken += 1
         guard let owner = interactionController.owner else { return }
+        cancelledGestureOwners.insert(owner)
 
         switch owner {
         case .viewportPan:
@@ -1754,6 +1776,7 @@ private struct TimelinePinchZoomModifier: ViewModifier {
     let cancellationToken: Int
     @State private var lastMagnification: CGFloat?
     @State private var pinchViewportSnapshot: TimelineViewportModel?
+    @State private var cancelledPinchUntilEnd = false
     @GestureState private var isMagnifying = false
 
     func body(content: Content) -> some View {
@@ -1763,6 +1786,7 @@ private struct TimelinePinchZoomModifier: ViewModifier {
                     MagnifyGesture()
                         .updating($isMagnifying) { _, state, _ in state = true }
                         .onChanged { value in
+                            guard !cancelledPinchUntilEnd else { return }
                             if interactionController.owner == nil {
                                 guard interactionController.begin(.pinchZoom) else { return }
                                 pinchViewportSnapshot = viewport
@@ -1776,19 +1800,27 @@ private struct TimelinePinchZoomModifier: ViewModifier {
                             lastMagnification = magnification
                         }
                         .onEnded { _ in
-                            _ = interactionController.commit(.pinchZoom)
+                            if !cancelledPinchUntilEnd {
+                                _ = interactionController.commit(.pinchZoom)
+                            }
                             pinchViewportSnapshot = nil
                             lastMagnification = nil
+                            cancelledPinchUntilEnd = false
                         }
                 )
                 .onChange(of: isMagnifying) { active in
                     guard !active else { return }
                     cancelActivePinch()
+                    cancelledPinchUntilEnd = false
                 }
                 .onChange(of: cancellationToken) { _ in
                     cancelActivePinch()
+                    cancelledPinchUntilEnd = true
                 }
-                .onDisappear(perform: cancelActivePinch)
+                .onDisappear {
+                    cancelActivePinch()
+                    cancelledPinchUntilEnd = true
+                }
         } else {
             content.background {
                 TimelinePinchZoomRecognizer(

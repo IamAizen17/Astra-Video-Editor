@@ -19,7 +19,7 @@ enum TimelineLayerSelection {
     }
 }
 
-enum TimelineGestureOwner: String, CaseIterable, Equatable {
+enum TimelineGestureOwner: String, CaseIterable, Equatable, Hashable {
     case viewportPan
     case pinchZoom
     case rulerScrub

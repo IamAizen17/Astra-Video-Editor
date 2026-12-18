@@ -673,3 +673,5 @@
 - Timeline re-entry fix: the timeline now rebases its playhead frame and reapplies duration/geometry constraints whenever it appears, even when the viewport was already configured. This covers frame-rate or duration changes made while the timeline panel was hidden; the existing follow mode is preserved, and the default centered mode is applied only on first configuration.
 
 - Gesture lifecycle hardening: timeline interactions now cancel and restore preview state when the selected layer changes, the app leaves the active scene phase, or the timeline panel disappears. This includes viewport pan, ruler scrub, clip move, trim, layer reorder, range selection, keyframe move and pinch zoom; cancelled edit transactions are closed without creating a project history entry when no mutation was committed.
+
+- Gesture-cancellation follow-up: a cancelled touch sequence is now blocked from reacquiring its gesture owner before the corresponding SwiftUI GestureState returns to inactive. Pinch zoom has the same cancelled-until-end guard, preventing a selected-layer change or lifecycle cancellation from resuming a partially applied pinch.
