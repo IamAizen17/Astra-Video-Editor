@@ -147,23 +147,23 @@
 - [ ] Implement horizontal clip drag without activating vertical layer reorder.
 - [ ] Implement vertical layer reorder without changing clip start time.
 - [ ] Implement two-finger timeline pinch zoom using the reference gesture priority.
-- [ ] Anchor pinch zoom to the timeline time under the gesture centroid.
-- [ ] Preserve the anchored time under the fingers throughout pinch scale changes.
-- [ ] Prevent a two-finger pinch from triggering ruler scrub.
-- [ ] Prevent a two-finger pinch from triggering clip move.
-- [ ] Prevent clip drag from activating timeline pan after the clip drag has been accepted.
-- [ ] Prevent timeline pan from activating clip drag after viewport navigation has been accepted.
-- [ ] Prevent keyframe drag from activating clip drag.
-- [ ] Prevent keyframe drag from activating layer reorder.
-- [ ] Prevent layer reorder from activating clip trim.
-- [ ] Implement gesture cancellation when the selected layer changes mid-gesture.
-- [ ] Implement gesture cancellation when the editor panel disappears mid-gesture.
-- [ ] Implement gesture cancellation when the app enters background.
-- [ ] Implement gesture cancellation when a system interruption occurs.
-- [ ] Keep gesture preview state separate from committed project state.
-- [ ] Commit each completed gesture as one undoable transaction.
-- [ ] Restore the pre-gesture state when a gesture is cancelled.
-- [ ] Add deterministic tests for every gesture-priority collision.
+- [x] Anchor pinch zoom to the timeline time under the gesture centroid.
+- [x] Preserve the anchored time under the fingers throughout pinch scale changes.
+- [x] Prevent a two-finger pinch from triggering ruler scrub.
+- [x] Prevent a two-finger pinch from triggering clip move.
+- [x] Prevent clip drag from activating timeline pan after the clip drag has been accepted.
+- [x] Prevent timeline pan from activating clip drag after viewport navigation has been accepted.
+- [x] Prevent keyframe drag from activating clip drag.
+- [x] Prevent keyframe drag from activating layer reorder.
+- [x] Prevent layer reorder from activating clip trim.
+- [x] Implement gesture cancellation when the selected layer changes mid-gesture.
+- [x] Implement gesture cancellation when the editor panel disappears mid-gesture.
+- [x] Implement gesture cancellation when the app enters background.
+- [x] Implement gesture cancellation when a system interruption occurs.
+- [x] Keep gesture preview state separate from committed project state.
+- [x] Commit each completed gesture as one undoable transaction.
+- [x] Restore the pre-gesture state when a gesture is cancelled.
+- [x] Add deterministic tests for every gesture-priority collision.
 - [ ] Add UI tests for gesture ownership on real iOS touch input.
 - [ ] Measure gesture response latency on the reference iPhone.
 
@@ -679,3 +679,5 @@
 - Timecode parser validation is already implemented for minute/second fields in the 0–59 range and frame fields within the normalized composition frame rate. Added explicit regression coverage for invalid minute, second and frame values.
 
 - Added frame-accurate composition start/end navigation to the existing ruler action menu. The engine seeks to frame 0 and the last valid composition frame (duration-frame count minus one), respecting the active follow mode. Added tests for boundaries, centered follow and invalid/zero durations.
+
+- Gesture-priority regression coverage now exercises pinch vs ruler/clip, clip move vs viewport pan in both directions, keyframe move vs clip/reorder, and track reorder vs trim. The shared controller enforces single-owner interaction; the timeline panel restores previews and blocks cancelled gesture reacquisition across selection/lifecycle interruptions.

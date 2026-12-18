@@ -374,4 +374,24 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertEqual(viewport.playheadFrame, 0)
     }
 
+    func testGesturePriorityRejectsEveryConflictingTimelineOwnerPair() {
+        let conflicts: [(TimelineGestureOwner, TimelineGestureOwner)] = [
+            (.pinchZoom, .rulerScrub),
+            (.pinchZoom, .clipMove),
+            (.clipMove, .viewportPan),
+            (.viewportPan, .clipMove),
+            (.keyframeMove, .clipMove),
+            (.keyframeMove, .trackReorder),
+            (.trackReorder, .trim),
+            (.trim, .trackReorder)
+        ]
+
+        for (activeOwner, competingOwner) in conflicts {
+            var controller = TimelineInteractionController()
+            XCTAssertTrue(controller.begin(activeOwner))
+            XCTAssertFalse(controller.begin(competingOwner))
+            XCTAssertEqual(controller.owner, activeOwner)
+        }
+    }
+
 }
