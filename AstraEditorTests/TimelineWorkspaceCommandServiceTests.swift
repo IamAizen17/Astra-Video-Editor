@@ -125,6 +125,71 @@ final class TimelineWorkspaceCommandServiceTests: XCTestCase {
             before: audio.id
         ))
     }
+    func testTrackReorderSynchronizesRootClipMirrorWithoutChangingClipTiming() throws {
+        var project = EditorProject.make(name: "Track reorder mirror")
+        let firstMedia = MediaAsset(originalName: "First", relativePath: "Media/first.mov", kind: .video)
+        let secondMedia = MediaAsset(originalName: "Second", relativePath: "Media/second.mov", kind: .video)
+        let firstClip = TimelineClip(
+            mediaID: firstMedia.id,
+            trackIndex: 0,
+            startFrame: 18,
+            durationFrames: 24,
+            sourceDurationFrames: 120
+        )
+        let secondClip = TimelineClip(
+            mediaID: secondMedia.id,
+            trackIndex: 1,
+            startFrame: 72,
+            durationFrames: 36,
+            sourceDurationFrames: 180
+        )
+        let firstLayer = TimelineLayer(
+            name: "First",
+            trackIndex: 0,
+            source: .media,
+            sourceMediaID: firstMedia.id,
+            clips: [firstClip],
+            startFrame: firstClip.startFrame,
+            durationFrames: firstClip.durationFrames
+        )
+        let secondLayer = TimelineLayer(
+            name: "Second",
+            trackIndex: 1,
+            source: .media,
+            sourceMediaID: secondMedia.id,
+            clips: [secondClip],
+            startFrame: secondClip.startFrame,
+            durationFrames: secondClip.durationFrames
+        )
+        project.media = [firstMedia, secondMedia]
+        project.clips = [firstClip, secondClip]
+        project.compositions[0].layers = [firstLayer, secondLayer]
+
+        XCTAssertTrue(TimelineWorkspaceCommandService.reorderLayer(
+            project: &project,
+            compositionID: project.rootCompositionID,
+            sourceID: firstMedia.id,
+            before: secondMedia.id
+        ))
+
+        let reorderedByMedia = Dictionary(
+            uniqueKeysWithValues: project.compositions[0].layers.compactMap { layer in
+                layer.sourceMediaID.map { ($0, layer) }
+            }
+        )
+        let rootClipsByID = Dictionary(uniqueKeysWithValues: project.clips.map { ($0.id, $0) })
+        let reorderedFirst = try XCTUnwrap(reorderedByMedia[firstMedia.id]?.clips.first)
+        let reorderedSecond = try XCTUnwrap(reorderedByMedia[secondMedia.id]?.clips.first)
+
+        XCTAssertGreaterThan(reorderedFirst.trackIndex, reorderedSecond.trackIndex)
+        XCTAssertEqual(reorderedFirst.startFrame, firstClip.startFrame)
+        XCTAssertEqual(reorderedSecond.startFrame, secondClip.startFrame)
+        XCTAssertEqual(rootClipsByID[firstClip.id]?.trackIndex, reorderedFirst.trackIndex)
+        XCTAssertEqual(rootClipsByID[secondClip.id]?.trackIndex, reorderedSecond.trackIndex)
+        XCTAssertEqual(rootClipsByID[firstClip.id]?.startFrame, firstClip.startFrame)
+        XCTAssertEqual(rootClipsByID[secondClip.id]?.startFrame, secondClip.startFrame)
+    }
+
     func testDuplicateLayerCreatesIndependentMediaAndTimelineClip() throws {
         var project = EditorProject.make(name: "Duplicate command")
         let media = MediaAsset(originalName: "Original", relativePath: "Media/original.mov", kind: .video)

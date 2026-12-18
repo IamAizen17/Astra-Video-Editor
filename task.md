@@ -145,7 +145,7 @@
 - [ ] Implement long-press cancellation when a higher-priority system gesture takes ownership.
 - [ ] Implement clip drag activation only after the observed movement threshold is crossed.
 - [ ] Implement horizontal clip drag without activating vertical layer reorder.
-- [ ] Implement vertical layer reorder without changing clip start time.
+- [x] Implement vertical layer reorder without changing clip start time.
 - [ ] Implement two-finger timeline pinch zoom using the reference gesture priority.
 - [x] Anchor pinch zoom to the timeline time under the gesture centroid.
 - [x] Preserve the anchored time under the fingers throughout pinch scale changes.
@@ -681,3 +681,5 @@
 - Added frame-accurate composition start/end navigation to the existing ruler action menu. The engine seeks to frame 0 and the last valid composition frame (duration-frame count minus one), respecting the active follow mode. Added tests for boundaries, centered follow and invalid/zero durations.
 
 - Gesture-priority regression coverage now exercises pinch vs ruler/clip, clip move vs viewport pan in both directions, keyframe move vs clip/reorder, and track reorder vs trim. The shared controller enforces single-owner interaction; the timeline panel restores previews and blocks cancelled gesture reacquisition across selection/lifecycle interruptions.
+
+- Track reorder engine audit found that the root composition's legacy `project.clips` mirror retained stale track indices after composition-layer reorder. Reorder now synchronizes root clip records by clip ID while preserving every clip's start frame; a regression test asserts both layer order and root mirror consistency.

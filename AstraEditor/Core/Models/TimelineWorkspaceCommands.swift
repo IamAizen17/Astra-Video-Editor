@@ -162,6 +162,12 @@ enum TimelineWorkspaceCommandService {
         )
         guard reordered != composition.layers else { return false }
         project.compositions[compositionIndex].layers = reordered
+        if compositionID == project.rootCompositionID {
+            let updatedClipsByID = Dictionary(
+                uniqueKeysWithValues: reordered.flatMap(\.clips).map { ($0.id, $0) }
+            )
+            project.clips = project.clips.map { updatedClipsByID[$0.id] ?? $0 }
+        }
         return true
     }
     @discardableResult
