@@ -463,8 +463,11 @@ struct TimelinePanel: View {
                             rulerStartTime = layout.viewportCenterTime + Double(value.startLocation.x - layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001))
                         }
                         guard interactionController.owner == .rulerScrub else { return }
-                        let delta = Double(value.translation.width) / Double(max(layout.pointsPerSecond, 0.001))
-                        let targetTime = frameAlignedTime(max((rulerStartTime ?? layout.viewportCenterTime) - delta, 0))
+                        let targetTime = frameAlignedTime(max(
+                            layout.viewportCenterTime
+                                + Double(value.location.x - layout.laneWidth / 2) / Double(max(layout.pointsPerSecond, 0.001)),
+                            0
+                        ))
                         emitFrameBoundaryHaptic(TimelineTimebase.frame(for: targetTime, frameRate: frameRate), frameRate: frameRate)
                         onScrub(targetTime)
                     }
