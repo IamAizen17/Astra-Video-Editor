@@ -304,6 +304,7 @@ struct TimelinePanel: View {
             .onChange(of: isClipMoveGestureActive) { active in
                 guard !active, draggingClipID != nil else { return }
                 if let original = editViewportTransaction.cancel() { viewport = original }
+                onCommitEditTransaction()
                 draggingClipID = nil
                 clipDragStartFrame = nil
                 clipDragTranslation = 0
@@ -314,6 +315,7 @@ struct TimelinePanel: View {
             .onChange(of: isTrimGestureActive) { active in
                 guard !active, draggingTrimClipID != nil else { return }
                 if let original = editViewportTransaction.cancel() { viewport = original }
+                onCommitEditTransaction()
                 draggingTrimClipID = nil
                 draggingTrimEdge = nil
                 trimTranslation = 0
@@ -323,6 +325,7 @@ struct TimelinePanel: View {
             }
             .onChange(of: isTrackReorderGestureActive) { active in
                 guard !active, draggingLayerID != nil else { return }
+                onCommitEditTransaction()
                 draggingLayerID = nil
                 reorderTargetLayerID = nil
                 layerDragTranslation = 0
@@ -1106,6 +1109,7 @@ struct TimelinePanel: View {
                     .onEnded { value in
                         guard interactionController.owner == .trackReorder,
                               !lockedAssetIDs.contains(asset.id) else {
+                            if draggingLayerID == asset.id { onCommitEditTransaction() }
                             draggingLayerID = nil
                             reorderTargetLayerID = nil
                             layerDragTranslation = 0

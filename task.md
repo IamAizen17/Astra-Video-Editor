@@ -663,3 +663,5 @@
 - Transform-boundary audit: clamped extreme finite time values before converting them to horizontal points, and saturated the diagnostic width conversion before converting Double to Int. Added regression tests for both overflow boundaries.
 
 - Extended explicit one-shot history transactions to timeline track visibility, solo, audio mute and lock toggles. These were project mutations routed through the workspace but previously relied only on the delayed project-change observer.
+
+- Gesture cancellation audit found clip-move, trim and track-reorder cancellation paths that restored interaction state but left the pending project-history transaction open. Those paths now close the transaction on cancellation (without creating an undo entry when no project mutation occurred), and the track-reorder early-exit path also closes its transaction.
