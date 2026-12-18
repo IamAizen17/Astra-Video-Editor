@@ -22,6 +22,7 @@ Base commit: `d9b0e822ba579ff9c597910a64e02618a96a1473` on `rebranding`.
 - [x] Match the editor add-tool dock's seven-item order, singular Shape label, reference iconography and unfilled selected state; remove unrelated 3D/Drawing/Vector entries from the primary dock.
 - [x] Reduce each dock item to the reference's compact width so all seven tools fit the iPhone dock without requiring horizontal scrolling.
 - [x] Match the project header's Back/title/overflow/Settings/Export order, remove the dimensions/FPS subtitle and use unboxed 44-point controls.
+- [x] Match the preview overlay's eye and percentage-zoom controls; preserve preview-quality, grid, loop and full-screen options in the zoom menu without changing persistent layer visibility.
 - [x] Record Captions as unavailable in `docs/UI-ENGINE-COVERAGE.md` because no caption track/transcription engine exists.
 - [ ] Capture and implement the precomposition upper quick-action strip and its exact close/gesture semantics.
 - [x] Separate track-area horizontal pan from playhead scrubbing; remove viewport-centre seeks from pan commit and cancellation.
