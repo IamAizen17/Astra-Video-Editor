@@ -1280,7 +1280,7 @@ struct TimelineGraphEditorPanel: View {
                 }
                 }
 
-remove axis labels                if graphMode == .curve {
+if graphMode == .curve {
                     curvePresetPanel
                         .frame(height: rect.height)
                         .position(x: curvePanelCenterX, y: rect.midY)
