@@ -3,9 +3,81 @@
 > Updated: 2026-12-18  
 > Target branch: `rebranding`  
 > Scope: native SwiftUI editor workspace, timeline interaction, timeline domain engine, playback, preview, audio, rendering, persistence and regression coverage.  
-> Product direction: an original professional mobile editor using the interaction principles of Alight Motion and established compositing-editor conventions. This is not a pixel-for-pixel clone.
+> Product direction: Alight Motion editor UI and interaction parity is the acceptance target. The editor must reproduce the reference product's observable layout, hierarchy, control placement, gestures, panels, menus, states and workflows. No independent redesign is permitted in the editor scope. See [ALIGHT-MOTION-PARITY-RESEARCH.md](docs/ALIGHT-MOTION-PARITY-RESEARCH.md).
 
-## UI redesign progress
+
+## Alight Motion 1:1 editor parity program
+
+**This program supersedes earlier editor UI direction wherever the two conflict.** Existing progress checkboxes below are historical implementation status, not proof of Alight Motion parity. The detailed research, evidence register, screen capture plan, full implementation checklist and acceptance criteria live in [docs/ALIGHT-MOTION-PARITY-RESEARCH.md](docs/ALIGHT-MOTION-PARITY-RESEARCH.md).
+
+### Non-negotiable parity rules
+- [ ] Use the current Alight Motion iOS app as the behavioural reference and the supplied `docs/References` images as binding visual requirements.
+- [ ] Do not invent Astra-specific editor layouts, controls, docks, panel taxonomy, banners, cards, gradients or interaction patterns.
+- [ ] Match screen hierarchy, geometry, spacing, typography, icon placement, timeline density, gestures, menus, panel transitions and state feedback from captured references.
+- [ ] Do not implement unknown behaviours from assumptions. Capture the behaviour first and mark evidence as confirmed, inferred or unknown.
+- [ ] Preserve Astra's existing rendering, Metal preview, compositor, effects, audio, timeline, project and export engines. All visible controls must invoke real engine APIs.
+- [ ] Every edit must be transactional, frame-accurate, undoable, saveable and reproducible after reopening.
+- [ ] Require side-by-side screenshot comparison and interaction recordings. Code review alone cannot establish UI parity.
+- [ ] Platform adaptation is allowed only for unavoidable iOS safe-area, accessibility, keyboard and device constraints; document every deviation.
+- [ ] Do not copy Alight Motion source code or proprietary assets. Reproduce observable behaviour and screen structure with Astra-owned implementation assets.
+
+### P0 — Capture and specification
+- [ ] Record current Alight Motion iOS version, device, iOS version, orientation and display settings.
+- [ ] Capture the full reference matrix: home/projects, project setup, editor, preview, timeline, add menu, all layer panels, graph editor, effects, audio, text/shape/vector, groups/masks/parenting/camera, elements and export.
+- [ ] Capture gesture recordings for selection, long-press, multi-select, reorder, pan, pinch, scrub, trim, split, keyframe edit, graph edit and panel navigation.
+- [ ] Annotate reference geometry, typography, icons, spacing, touch targets, transitions and UI states.
+- [ ] Map each reference to its Astra SwiftUI view, state owner, engine API and test.
+- [ ] Resolve every unknown before implementation; do not fill evidence gaps with a design invention.
+
+### P1 — Editor shell and timeline parity
+- [ ] Rebuild editor chrome to match the captured iPhone Alight Motion screen.
+- [ ] Match preview/timeline allocation, transport, time display, ruler, layer headers, tracks, clips, waveforms, keyframe glyphs and playhead.
+- [ ] Match layer/clip selection, multi-selection, context menus, long-press actions and overflow actions.
+- [ ] Match clip movement, both-edge trim, split, duplicate, delete, reorder, markers and snapping.
+- [ ] Match viewport pan, pinch zoom, ruler scrub and playback-follow semantics.
+- [ ] Make compact/expanded/full timeline states match the reference and always fit the actual safe-area viewport.
+- [ ] Validate portrait, landscape, iPhone 11 and iPad without hiding essential controls.
+
+### P2 — Contextual property panels
+- [ ] Match Move & Transform to the supplied panel and annotated requirements.
+- [ ] Match Color & Fill, Border & Shadow and Blending & Opacity.
+- [ ] Match Effects browser, effect stack and effect parameter editor.
+- [ ] Match Text, Shape, Vector Drawing and Audio panels.
+- [ ] Match panel navigation, scrolling, keyboard, numeric entry, reset and keyframe states.
+- [ ] Bind all property controls to real Astra model/engine operations.
+
+### P3 — Keyframes and Graph Editor
+- [ ] Match keyframe glyphs, property lanes, selection, movement, snapping and copy/paste.
+- [ ] Match Curve Editor entry, selected-segment behaviour, Bezier handles, presets and advanced easing.
+- [ ] Match overshoot, curve copy/paste and paste-to-all behaviour.
+- [ ] Match Value Graph and Speed Graph layouts and synchronise graph, timeline, playhead and preview.
+- [ ] Add deterministic interpolation and interaction regression tests.
+
+### P4 — Composition objects and advanced editing
+- [ ] Match groups, ungrouping, masks, parenting and null objects.
+- [ ] Match cameras, Active Camera View, focus blur and fog controls.
+- [ ] Match reusable Elements, linked editing, conversion to groups and retiming modes.
+- [ ] Match text/vector workflows and audio extraction/automation.
+- [ ] Complete effects stack and package-runtime integration.
+
+### P5 — Project library, setup and export
+- [ ] Match project navigation/list, selection, project actions and Elements library.
+- [ ] Match New Project sheet, aspect ratios, resolution, frame rate and background controls.
+- [ ] Match existing Project Settings entry and panel behaviour.
+- [ ] Match export format selection, video encoding settings, GIF, PNG sequence, stills and project packages.
+- [ ] Match export progress, completion, error, retry and share states.
+- [ ] Verify media/project import-export round trips and backwards compatibility.
+
+### P6 — Parity verification and release gate
+- [ ] Create fixed project fixtures for screenshot and interaction regression.
+- [ ] Compare reference and Astra at matching device resolution, orientation and UI state.
+- [ ] Verify geometry, alignment, text baselines, spacing, icons, hit targets and transition states.
+- [ ] Run the full simulator suite and IPA archive workflow after the final UI changes.
+- [ ] Test on physical iPhone 11, a newer iPhone and iPad.
+- [ ] Measure interaction latency, playback frame pacing, memory and export stability.
+- [ ] Do not mark parity complete while any required reference screen or workflow remains unmatched.
+
+## Legacy UI implementation history (not parity acceptance)
 
 - [x] Establish Astra technical-mobile design direction: near-black/charcoal surfaces, electric-blue accent, compact contextual controls and adaptive iPhone/iPad layouts.
 - [x] Add a direct Home-to-Projects library action and tighten Home/New Project spacing and control density.
@@ -177,7 +249,7 @@ The editor has substantial existing functionality, but the workspace and timelin
 
 ## P2: Editor workspace and property panels
 
-- [ ] Rebuild the workspace around a docked preview and an independently resizable timeline.
+- [ ] Superseded: rebuild workspace around a custom docked-preview layout. Follow the captured Alight Motion editor composition instead.
 - [ ] Support compact, expanded and full-screen timeline modes.
 - [ ] Preserve useful timeline context while property panels are open.
 - [ ] Use a consistent contextual inspector/dock for transform, effects, appearance, text, shape, audio, speed and remapping.
