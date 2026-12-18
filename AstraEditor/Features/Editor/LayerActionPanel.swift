@@ -142,6 +142,7 @@ struct LayerActionPanel: View {
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture {
+                    guard asset.kind != .precomposition else { return }
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isExpanded.toggle() }
                 }
 
@@ -183,6 +184,7 @@ struct LayerActionPanel: View {
         .gesture(
             DragGesture(minimumDistance: 12)
                 .onEnded { value in
+                    guard asset.kind != .precomposition else { return }
                     if value.translation.height < -24 {
                         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { isExpanded = true }
                     } else if value.translation.height > 24 {
