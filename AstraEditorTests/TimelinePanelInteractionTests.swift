@@ -39,14 +39,16 @@ final class TimelinePanelInteractionTests: XCTestCase {
         XCTAssertEqual(viewport.followMode, .off)
     }
 
-    func testReverseTimelinePanMovesTimeBackwardUnderTheCenterPlayhead() {
-        var viewport = TimelineViewportModel()
+    func testReverseTimelinePanMovesViewportBackwardWithoutMovingPlayhead() {
+        var viewport = TimelineViewportModel(playheadFrame: 150)
         viewport.updateGeometry(laneWidth: 200, frameRate: 30, duration: 120)
         let initialCenter = viewport.centerTime
+        let initialPlayheadFrame = viewport.playheadFrame
 
         viewport.pan(horizontalPoints: 34)
 
         XCTAssertEqual(viewport.centerTime, initialCenter - 1, accuracy: 0.0001)
+        XCTAssertEqual(viewport.playheadFrame, initialPlayheadFrame)
     }
 
     func testPrimarySelectionPrefersExplicitSelectedPrimary() {
