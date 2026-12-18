@@ -162,7 +162,7 @@ The editor has substantial existing functionality, but the workspace and timelin
 - [ ] Timeline clip, layer, project and composition duration/placement values are duplicated and synchronized through multiple manual code paths.
 - [ ] Keyframe evaluators are repeatedly built during compositor evaluation instead of being compiled and reused per revision.
 - [x] Reverse audio is rendered through bounded PCM resampling; hold-frame audio remains intentionally silent and explicitly reported.
-- [ ] Graph Editor time navigation is independent from the timeline viewport.
+- [x] Graph Editor navigation and playhead use the shared `TimelineViewportModel` binding and `TimelineViewportTransform` frame range.
 - [ ] Timeline interaction UI has insufficient touch targets and gesture arbitration.
 - [ ] Editor workspace, timeline view, model/engine and compositor files are oversized and mix unrelated responsibilities.
 - [ ] Physical-device performance, complex nested timelines and high-layer-count editing still require qualification.
