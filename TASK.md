@@ -139,6 +139,14 @@ Base commit: `d9b0e822ba579ff9c597910a64e02618a96a1473` on `rebranding`.
 - [ ] Validate every model change with unit tests and every interaction change with UI/integration coverage where feasible.
 - [ ] Do not claim physical-device performance or correctness without measurements on actual hardware.
 
+## Current verification status
+
+- Ruby YAML parsing passed for the updated test workflow.
+- Swift frontend syntax parsing passed for the edited timeline-ruler and Move & Transform interaction snippets.
+- GitHub Actions run 1590 failed before either job acquired a runner: both jobs report `runner_id: 0`, no runner name and no executed steps. The log endpoint returns `BlobNotFound`, so there is no compiler/test output to diagnose yet.
+- A retry of run 1590 reproduced the same pre-runner failure. This is an infrastructure blocker, not evidence that the Swift changes passed or failed compilation.
+- Full XcodeGen generation, simulator build, unit tests and IPA archive remain unverified because no GitHub runner started and this environment has no `xcodebuild`.
+
 ## Current audit findings
 
 The editor has substantial existing functionality, but the workspace and timeline do not yet provide a coherent professional multi-track editing workflow. The highest-risk findings are:
