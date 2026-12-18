@@ -883,7 +883,11 @@ struct EditorWorkspaceView: View {
         return TimelineResizableWorkspace(
             initialHeight: timelineHeight(for: geometry),
             minimumHeight: minimumHeight,
-            maximumHeight: max(geometry.size.height - 170, minimumHeight),
+            maximumHeight: max(
+                max(geometry.size.height - 44, isCompactViewport ? 220 : 320)
+                    - (isCompactViewport ? 156 : 252),
+                minimumHeight
+            ),
             previewMinimumHeight: isCompactViewport ? 88 : 150,
             onHeightCommit: { compactTimelineHeight = $0 }
         ) {
