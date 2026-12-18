@@ -1587,12 +1587,12 @@ Crash mitigation commits: 879c1962, 0b2b93fe, 2aa1199e, c7f3cf7, 65525e1. User-r
 - [x] Increase Transform and Effects inspector presentation height so their controls have usable vertical space.
 - [x] Isolate timeline resize state in a dedicated split-view component; update local layout state during the gesture and commit the saved height only when the gesture ends.
 - [x] Disable implicit layout animation during active timeline resizing.
-- [x] Change ruler scrubbing to map the current finger position directly to timeline time instead of deriving it from a delayed translation accumulator.
+- [x] Adopt a fixed-center mobile playhead: horizontal ruler and empty-lane drags scroll the timeline beneath it, while ruler taps bring the tapped time to the center.
 - [x] Avoid cancelling the compositor and preview request pipeline on every scrub event; cancel once at gesture start and let frame changes request the latest preview.
 - [x] Remove synchronous marker persistence from add, edit and paste paths so marker UI updates immediately and the existing debounced project autosave persists the change.
 - [x] Widen the layer reorder handle and increase track-row touch height.
 - [x] Support horizontal timing movement and vertical reordering from the layer drag handle; preserve clip-level edit commands and commit the layer movement as one timeline transaction.
-- [x] Centralize lane-X-to-time conversion and add unit coverage for finger-anchored ruler scrubbing.
+- [x] Centralize lane-X-to-time conversion for ruler taps and add unit coverage for centered timeline navigation and pan direction.
 - [ ] Fix the Home navigation/header bar so its foreground and surface colours follow White Theme.
 - [ ] Run the complete Simulator test suite on the latest commit and resolve any failures.
 - [ ] Produce a fresh unsigned IPA archive from the latest rebranding commit.
