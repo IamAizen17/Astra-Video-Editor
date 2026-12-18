@@ -859,36 +859,38 @@ struct EditorWorkspaceView: View {
     }
 
     private func timelineHeight(for geometry: GeometryProxy) -> CGFloat {
-        let isCompactViewport = geometry.size.height < 500
-        let headerHeight: CGFloat = timelineWorkspaceMode == .fullScreen ? 0 : 44
-        let availableHeight = max(geometry.size.height - headerHeight, isCompactViewport ? 220 : 320)
-        let minimumTimelineHeight: CGFloat = isCompactViewport ? 112 : 190
+        let viewportHeight = max(geometry.size.height, 0)
+        let isCompactViewport = viewportHeight < 500
+        let previewMinimumHeight: CGFloat = isCompactViewport ? 88 : 150
+        let fixedChromeHeight: CGFloat = 44 + 16 + 44 + previewMinimumHeight + 8
+        let availableMaximum = max(viewportHeight - 44 - fixedChromeHeight, 96)
+        let minimumTimelineHeight: CGFloat = isCompactViewport ? 104 : 128
         let preferred: CGFloat
+
         switch timelineWorkspaceMode {
         case .compact:
-            preferred = min(max(availableHeight * 0.30, minimumTimelineHeight), isCompactViewport ? 180 : 260)
+            preferred = min(max(viewportHeight * 0.20, minimumTimelineHeight), isCompactViewport ? 144 : 220)
         case .expanded:
-            preferred = min(max(availableHeight * 0.46, isCompactViewport ? 180 : 260), isCompactViewport ? 260 : 400)
+            preferred = min(max(viewportHeight * 0.34, isCompactViewport ? 128 : 180), isCompactViewport ? 220 : 320)
         case .fullScreen:
-            preferred = availableHeight
+            return viewportHeight
         }
-        let reservedPreviewAndControls: CGFloat = isCompactViewport ? 156 : 252
-        let availableMaximum = max(availableHeight - reservedPreviewAndControls, minimumTimelineHeight)
-        return min(compactTimelineHeight ?? preferred, availableMaximum)
+
+        return min(max(compactTimelineHeight ?? preferred, minimumTimelineHeight), availableMaximum)
     }
 
     private func compactWorkspace(geometry: GeometryProxy) -> some View {
         let isCompactViewport = geometry.size.height < 500
-        let minimumHeight: CGFloat = isCompactViewport ? 112 : 190
+        let minimumHeight: CGFloat = isCompactViewport ? 104 : 128
+        let previewMinimumHeight: CGFloat = isCompactViewport ? 88 : 150
+        let fixedChromeHeight: CGFloat = 44 + 16 + 44 + previewMinimumHeight + 8
+        let maximumTimelineHeight = max(geometry.size.height - 44 - fixedChromeHeight, minimumHeight)
+
         return TimelineResizableWorkspace(
             initialHeight: timelineHeight(for: geometry),
             minimumHeight: minimumHeight,
-            maximumHeight: max(
-                max(geometry.size.height - 44, isCompactViewport ? 220 : 320)
-                    - (isCompactViewport ? 156 : 252),
-                minimumHeight
-            ),
-            previewMinimumHeight: isCompactViewport ? 88 : 150,
+            maximumHeight: maximumTimelineHeight,
+            previewMinimumHeight: previewMinimumHeight,
             onHeightCommit: { compactTimelineHeight = $0 }
         ) {
             preview
@@ -5050,6 +5052,10 @@ private struct TimelineResizableWorkspace<Preview: View, Transport: View, Header
         .onChange(of: initialHeight) { updatedHeight in
             guard dragStartHeight == nil else { return }
             height = min(max(updatedHeight, minimumHeight), maximumHeight)
+        }
+        .onChange(of: maximumHeight) { updatedMaximum in
+            guard dragStartHeight == nil else { return }
+            height = min(max(height, minimumHeight), updatedMaximum)
         }
     }
 
