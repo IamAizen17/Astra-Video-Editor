@@ -1,10 +1,22 @@
 # Astra Editor: Editor and Timeline Rebuild Plan
 
 > Updated: 2026-12-18  
-> Target branch: `rebranding`  
+> Target branch: `feature/alight-motion-parity` (branched from `rebranding`; keep `rebranding` unchanged)  
 > Scope: native SwiftUI editor workspace, timeline interaction, timeline domain engine, playback, preview, audio, rendering, persistence and regression coverage.  
 > Product direction: Alight Motion editor UI and interaction parity is the acceptance target. The editor must reproduce the reference product's observable layout, hierarchy, control placement, gestures, panels, menus, states and workflows. No independent redesign is permitted in the editor scope. See [ALIGHT-MOTION-PARITY-RESEARCH.md](docs/ALIGHT-MOTION-PARITY-RESEARCH.md).
 
+
+## Active implementation branch: feature/alight-motion-parity
+
+Base commit: `d9b0e822ba579ff9c597910a64e02618a96a1473` on `rebranding`.
+
+- [x] Create isolated `feature/alight-motion-parity` branch without modifying `rebranding`.
+- [x] Enable GitHub Actions test workflow for `feature/**` push and pull-request refs.
+- [x] Remove duplicate generic inspector header from Move & Transform presentation.
+- [x] Match the supplied Move & Transform hierarchy by placing mode tabs and numeric readouts first and moving the back action into the left utility rail.
+- [ ] Run simulator build and regression suite on this branch and resolve all failures.
+- [ ] Compare the updated panel against both Move & Transform reference images at matching device dimensions.
+- [ ] Complete the remaining parity work in P0-P6 order; do not mark visual parity complete without reference capture and side-by-side validation.
 
 ## Alight Motion 1:1 editor parity program
 
@@ -113,7 +125,7 @@
 ## Engineering rules
 
 - [ ] Preserve the existing project format and backwards compatibility unless a migration is explicitly designed and tested.
-- [ ] Keep all work on `rebranding` and the existing PR. Do not create branches or PRs.
+- [ ] Keep parity implementation on `feature/alight-motion-parity`; keep `rebranding` unchanged. Do not merge or create a PR without explicit owner approval.
 - [ ] Keep the app native Swift/SwiftUI and iOS/iPadOS 16 compatible.
 - [ ] Preserve the existing composition renderer, Metal preview surface, effects runtime, keyframe data, audio engine and import pipeline where they are sound.
 - [ ] Do not replace working subsystems with placeholders or simplify away existing editing features.
