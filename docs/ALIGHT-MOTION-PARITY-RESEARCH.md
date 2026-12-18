@@ -289,6 +289,10 @@ Confirmed behaviours:
 - Elements are reusable linked components and can be converted to groups. Element retiming supports Freeze, Stretch, Loop, Loop & Stretch, Blank and Off, with intro/outro marks.
 
 Tasks:
+- [ ] Match the precomposition selected-layer action dock shown in `Precomposition-LayerActions.png`.
+- [ ] Preserve the reference's four-action first row and five-action second row, including order and labels.
+- [ ] Capture and implement the upper quick-action strip (close, speed/other controls, trim/split and audio actions) only after each icon's semantics and enabled states are confirmed.
+- [ ] Capture the exact panel handle drag/tap behaviour; do not invent expansion or dismissal semantics.
 - [ ] Match group and ungroup selection gestures and action placement.
 - [ ] Match group hierarchy, expand/collapse and nested editing navigation.
 - [ ] Match mask creation, mask source selection, mask mode and edit workflow.
