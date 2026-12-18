@@ -782,7 +782,7 @@ struct EditorWorkspaceView: View {
          }
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
         .onChange(of: timelineViewport.centerTime) { centerTime in
-            guard !isPlaying, !isScrubbingPreview else { return }
+            guard !isPlaying, !isScrubbingPreview, timelineViewport.followMode == .off else { return }
             let frameRate = activeComposition?.frameRate ?? project.frameRate
             currentTime = TimelineTimebase.seconds(
                 for: TimelineTimebase.frame(for: centerTime, frameRate: frameRate),
