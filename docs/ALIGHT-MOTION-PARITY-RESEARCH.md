@@ -2,7 +2,7 @@
 
 > Research date: 2026-12-18  
 > Target application: Astra Video Editor, iOS/iPadOS 16+  
-> Implementation branch: \`rebranding\`  
+> Implementation branch: `feature/alight-motion-parity` (branched from `rebranding`)
 > Reference product: Alight Motion for iPhone/iPad  
 > Goal: reproduce the reference editor's information architecture, screen composition, control placement, editing workflows, gestures, state transitions and interaction feedback as closely as the available evidence permits. Astra retains its own rendering, media, audio, effects and project engines.
 
