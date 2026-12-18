@@ -31,7 +31,8 @@
 - [x] Remove floating preview controls, center the composition canvas and expose current preview quality in the transport.
 - [x] Restyle transport controls, animate the play/pause accent while playing and make the marker button add/remove at the playhead.
 - [x] Shorten the timeline ruler and root-composition range presentation without changing timeline time geometry.
-- [ ] Verify the full iOS Simulator test suite after the audio-unit simulator compatibility fix.
+- [x] Normalize mono and non-48 kHz source audio to the stereo 48 kHz offline-render format before building the Audio Unit graph.
+- [ ] Verify the full iOS Simulator test suite after the audio format normalization fix.
 - [ ] Verify the unsigned IPA archive and package artifact on the latest rebranding commit.
 - [ ] Validate visual spacing and preview behavior on physical iPhone and iPad hardware.
 

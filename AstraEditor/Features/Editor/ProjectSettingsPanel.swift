@@ -368,6 +368,7 @@ struct ProjectSettingsPanel: View {
         case "9:16": return 9.0 / 16.0
         case "4:5": return 4.0 / 5.0
         case "4:3": return 4.0 / 3.0
+        case "Custom": return Double(project.width) / Double(max(project.height, 1))
         default: return 1
         }
     }

@@ -439,21 +439,6 @@ enum TimelineAudioEffectRenderer {
             throw TimelineAudioEffectRenderError.sourceRangeUnavailable
         }
 
-        let engine = AVAudioEngine()
-        let player = AVAudioPlayerNode()
-        engine.attach(player)
-
-        let effects = segment.effects.filter(\.isEnabled)
-        let attachedEffects = TimelineAudioEffectGraph.connectLayer(
-            source: player,
-            effects: effects,
-            engine: engine,
-            format: inputFormat
-        )
-        // Establish the player's negotiated output format from the connected
-        // graph before scheduling PCM data onto the node.
-        player.scheduleBuffer(inputBuffer, at: nil, options: [])
-
         let outputFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: 48_000,
@@ -466,6 +451,27 @@ enum TimelineAudioEffectRenderer {
             outputSampleRate: outputFormat.sampleRate,
             playbackRate: segment.playbackRate
         )
+        let engineInputBuffer = try Self.makeEngineInputBuffer(
+            inputBuffer,
+            sourceSampleRate: sampleRate,
+            outputFormat: outputFormat,
+            outputFrameCount: outputFrameCount,
+            playbackRate: segment.playbackRate
+        )
+
+        let engine = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        engine.attach(player)
+
+        let effects = segment.effects.filter(\.isEnabled)
+        let attachedEffects = TimelineAudioEffectGraph.connectLayer(
+            source: player,
+            effects: effects,
+            engine: engine,
+            format: outputFormat
+        )
+        player.scheduleBuffer(engineInputBuffer, at: nil, options: [])
+
         let outputURL = outputURL
         try? FileManager.default.removeItem(at: outputURL)
         let outputFile = try AVAudioFile(
@@ -479,14 +485,16 @@ enum TimelineAudioEffectRenderer {
         do {
             try engine.enableManualRenderingMode(
                 .offline,
-                format: inputFormat,
+                format: outputFormat,
                 maximumFrameCount: AVAudioFrameCount(maximumFramesPerBuffer)
             )
         } catch {
             throw TimelineAudioEffectRenderError.engineStartFailed(error.localizedDescription)
         }
 
-        let converter = AVAudioConverter(from: engine.mainMixerNode.outputFormat(forBus: 0), to: outputFormat)!
+        guard let converter = AVAudioConverter(from: engine.mainMixerNode.outputFormat(forBus: 0), to: outputFormat) else {
+            throw TimelineAudioEffectRenderError.renderFailed
+        }
         var renderedFrames = 0
         let expectedFrameCount = outputFrameCount
         let automation = TimelineGraphEngine.makeEvaluator(
@@ -628,6 +636,49 @@ enum TimelineAudioEffectRenderer {
             try? FileManager.default.removeItem(at: outputURL)
             throw TimelineAudioEffectRenderError.renderFailed
         }
+    }
+
+    private static func makeEngineInputBuffer(
+        _ source: AVAudioPCMBuffer,
+        sourceSampleRate: Double,
+        outputFormat: AVAudioFormat,
+        outputFrameCount: Int,
+        playbackRate: Double
+    ) throws -> AVAudioPCMBuffer {
+        guard sourceSampleRate.isFinite, sourceSampleRate > 0,
+              playbackRate.isFinite, playbackRate > 0,
+              outputFrameCount > 0,
+              source.frameLength > 0,
+              source.format.channelCount > 0,
+              let sourceChannels = source.floatChannelData else {
+            throw TimelineAudioEffectRenderError.sourceRangeUnavailable
+        }
+        guard let output = AVAudioPCMBuffer(
+            pcmFormat: outputFormat,
+            frameCapacity: AVAudioFrameCount(outputFrameCount)
+        ), let outputChannels = output.floatChannelData else {
+            throw TimelineAudioEffectRenderError.renderProducedNoAudio
+        }
+        let sourceChannelCount = Int(source.format.channelCount)
+        let sourceFrameCount = Int(source.frameLength)
+        output.frameLength = AVAudioFrameCount(outputFrameCount)
+
+        for frame in 0..<outputFrameCount {
+            let position = min(
+                max(Double(frame) * sourceSampleRate * playbackRate / outputFormat.sampleRate, 0),
+                Double(sourceFrameCount - 1)
+            )
+            let first = Int(floor(position))
+            let second = min(first + 1, sourceFrameCount - 1)
+            let fraction = Float(position - Double(first))
+            for channel in 0..<Int(outputFormat.channelCount) {
+                let sourceChannel = min(channel, sourceChannelCount - 1)
+                let firstSample = sourceChannels[sourceChannel][first]
+                let secondSample = sourceChannels[sourceChannel][second]
+                outputChannels[channel][frame] = firstSample + (secondSample - firstSample) * fraction
+            }
+        }
+        return output
     }
 
     private static func applyAutomation(

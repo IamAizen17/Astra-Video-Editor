@@ -6,7 +6,8 @@ private enum ProjectSort: String, CaseIterable {
     case oldest = "Date Created"
     case alphabetical = "Name"
     case pinned = "Pinned First"
-    case favorites = "Favorites"
+    case favorites = "Favorites First"
+    case tags = "Tags"
 }
 
 struct ProjectsView: View {
@@ -44,7 +45,16 @@ struct ProjectsView: View {
         case .oldest: return filtered.sorted { $0.createdAt < $1.createdAt }
         case .alphabetical: return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         case .pinned: return filtered.sorted { $0.isPinned == $1.isPinned ? $0.modifiedAt > $1.modifiedAt : $0.isPinned }
-        case .favorites: return filtered.filter(\.isFavorite).sorted { $0.modifiedAt > $1.modifiedAt }
+        case .favorites: return filtered.sorted { $0.isFavorite == $1.isFavorite ? $0.modifiedAt > $1.modifiedAt : $0.isFavorite }
+        case .tags:
+            return filtered.sorted {
+                let left = $0.tags.first ?? "\\u{10FFFF}"
+                let right = $1.tags.first ?? "\\u{10FFFF}"
+                let order = left.localizedCaseInsensitiveCompare(right)
+                return order == .orderedSame
+                    ? $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+                    : order == .orderedAscending
+            }
         }
     }
 
