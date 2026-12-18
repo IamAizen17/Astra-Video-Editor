@@ -12,6 +12,7 @@ final class CompositionPlaybackState: ObservableObject {
 final class CompositionPlaybackDriver: NSObject {
     let state = CompositionPlaybackState()
     var frame: Int { state.frame }
+    var frameRate: Int { clock.frameRate }
     var isPlaying: Bool { state.isPlaying }
 
     private var clock = CompositionPlaybackClock(frameRate: 30, durationFrames: 1)

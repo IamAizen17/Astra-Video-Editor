@@ -99,6 +99,7 @@ struct EditorWorkspaceView: View {
     @State private var isPreviewingGraphKeyframeEdit = false
     @State private var graphKeyframeEditSnapshot: EditorProject?
     @State private var activeCompositionID: UUID?
+    @State private var configuredPlaybackCompositionID: UUID?
     @State private var player: AVPlayer?
     @State private var videoOutput: AVPlayerItemVideoOutput?
     @State private var playerGeneration = UUID()
@@ -3177,9 +3178,33 @@ struct EditorWorkspaceView: View {
     }
 
     private func configurePlaybackClock() {
-        guard let composition = activeComposition else { playbackDriver.stop(); return }
+        guard let composition = activeComposition else {
+            playbackDriver.stop()
+            configuredPlaybackCompositionID = nil
+            return
+        }
+
+        let wasPlaying = playbackDriver.isPlaying
+        let previousFrameRate = playbackDriver.frameRate
+        let preservePlaybackPosition = wasPlaying
+            && configuredPlaybackCompositionID == composition.id
+            && previousFrameRate != composition.frameRate
+        let preservedTime = preservePlaybackPosition
+            ? TimelineTimebase.seconds(for: playbackDriver.frame, frameRate: previousFrameRate)
+            : currentTime
+        let initialFrame = TimelineTimebase.frame(for: preservedTime, frameRate: composition.frameRate)
         let durationFrames = TimelineEngine.timelineDurationFrames(for: composition)
-        playbackDriver.configure(frameRate: composition.frameRate, durationFrames: durationFrames, initialFrame: currentFrame, loopEnabled: loopEnabled)
+
+        playbackDriver.configure(
+            frameRate: composition.frameRate,
+            durationFrames: durationFrames,
+            initialFrame: initialFrame,
+            loopEnabled: loopEnabled
+        )
+        configuredPlaybackCompositionID = composition.id
+        if preservePlaybackPosition {
+            playbackDriver.play()
+        }
     }
 
     private func togglePlayback() {

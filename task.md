@@ -655,3 +655,5 @@
 - Editor/viewport synchronization audit: added explicit synchronization when composition frame rate or duration changes. A frame-rate change rebases the playhead frame from the unchanged time value and reapplies follow; a duration change immediately clamps the viewport to the new composition bounds. Added regression tests for frame-rate rebasing and duration shrink.
 
 - Playback clock initialization audit found an integer-underflow edge case: the initial frame clamp subtracted one from the unvalidated input duration before applying the minimum duration. It now clamps against the normalized stored duration, with an `Int.min` regression test.
+
+- Playback frame-rate transition audit: the workspace previously reconfigured the clock from the old frame index when composition FPS changed during playback, changing the represented time. The driver now exposes its active FPS; the workspace preserves the same composition-time position and resumes only when the same composition's frame rate changes. Timeline viewport synchronization now uses the driver's rebased frame while playing and the seconds-based playhead while paused.

@@ -256,10 +256,10 @@ struct TimelinePanel: View {
                 viewport.updateGeometry(laneWidth: Double(laneWidth), frameRate: frameRate, duration: duration)
             }
             .onChange(of: frameRate) { rate in
-                viewport.seek(
-                    to: TimelineTimebase.frame(for: currentTime, frameRate: rate),
-                    frameRate: rate
-                )
+                let frame = playbackState.isPlaying
+                    ? playbackState.frame
+                    : TimelineTimebase.frame(for: currentTime, frameRate: rate)
+                viewport.seek(to: frame, frameRate: rate)
                 viewport.updateGeometry(
                     laneWidth: Double(laneWidth),
                     frameRate: rate,
