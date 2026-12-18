@@ -10,7 +10,7 @@ This file is the implementation contract for every control represented in docs/R
 | Editor add-tool dock | EditorToolDock, EditorTool | Primary dock follows the supplied seven-item order: Shape, Media, Audio, Text, Element, Captions, Presets. Captions remains disabled because no caption track/transcription engine exists; do not enable it until that engine is implemented. |
 | Empty composition | EditorProject, root TimelineComposition, NewProjectPanel | Implemented. Creating a project opens an editable empty composition. |
 | Project format settings | EditorProject, TimelineComposition, ProjectSettingsPanel | Implemented for aspect, dimensions, frame rate, duration and background. |
-| Preview settings | EditorPreviewSettings, PreviewQualityController, proxy/cache services | Implemented for preview quality, cache and preview-only proxies. |
+| Preview settings and overlay controls | EditorPreviewSettings, PreviewQualityController, preview-only hidden-layer state, compositionScale, proxy/cache services | Implemented for preview quality, selected-layer preview visibility, zoom, grid, loop and full-screen controls. Preview visibility is separate from persistent layer visibility. |
 | Editing settings | TimelineEditingSettings, timeline command and viewport services | Implemented for current snapping and timeline preferences. |
 | Shape picker | TimelineShapeKind, TimelineEditingOperations.addShape, shape compositor | Implemented for the 23 model-backed shapes. The reference's Capsule, Slice, Flower, Star 4, Star 6 and Gear entries are shown disabled because those shape generators do not exist. |
 | Null | TimelineLayerSource.null, hierarchy/parenting engine | Implemented as a non-rendering control/parent layer. |
