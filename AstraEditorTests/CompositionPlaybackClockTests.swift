@@ -3,7 +3,7 @@ import XCTest
 
 final class CompositionPlaybackClockTests: XCTestCase {
     func testFrameIsDerivedFromAbsoluteHostTimeWithoutAccumulatedTickDrift() {
-        var clock = CompositionPlaybackClock(frameRate: 60, durationFrames: 60 * 3_600)
+        var clock = CompositionPlaybackClock(frameRate: 60, durationFrames: 60 * 7_200)
         clock.play(at: 1_000)
 
         XCTAssertEqual(clock.frame(at: 1_001), 60)
