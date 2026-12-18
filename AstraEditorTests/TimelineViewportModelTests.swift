@@ -30,14 +30,17 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertEqual(viewport.playheadFrame, 900)
     }
 
-    func testZoomKeepsGestureAnchorTimeStable() {
+    func testZoomKeepsGestureAnchorTimeStableAcrossIncrementalScaleChanges() {
         var viewport = TimelineViewportModel(centerTime: 30)
         viewport.updateGeometry(laneWidth: 400, frameRate: 30, duration: 120)
         let anchorX = 85.0
         let anchorTime = viewport.offset + anchorX / viewport.pointsPerSecond
-        viewport.zoom(by: 2.5, anchorX: anchorX)
-        let updatedAnchorTime = viewport.offset + anchorX / viewport.pointsPerSecond
-        XCTAssertEqual(updatedAnchorTime, anchorTime, accuracy: 0.000001)
+
+        for factor in [1.2, 1.15, 0.8, 1.5, 1.1] {
+            viewport.zoom(by: factor, anchorX: anchorX)
+            let updatedAnchorTime = viewport.offset + anchorX / viewport.pointsPerSecond
+            XCTAssertEqual(updatedAnchorTime, anchorTime, accuracy: 0.000001)
+        }
     }
 
     func testPlaybackFollowModesAndManualNavigation() {
