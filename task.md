@@ -661,3 +661,5 @@
 - Added a frame-rate conversion regression proving that changing from 30 fps to 60 fps preserves the same composition time while the playback clock remains authoritative.
 
 - Transform-boundary audit: clamped extreme finite time values before converting them to horizontal points, and saturated the diagnostic width conversion before converting Double to Int. Added regression tests for both overflow boundaries.
+
+- Extended explicit one-shot history transactions to timeline track visibility, solo, audio mute and lock toggles. These were project mutations routed through the workspace but previously relied only on the delayed project-change observer.

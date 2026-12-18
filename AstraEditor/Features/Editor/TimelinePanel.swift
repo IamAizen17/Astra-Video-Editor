@@ -603,7 +603,9 @@ struct TimelinePanel: View {
         let isLocked = lockedAssetIDs.contains(asset.id)
         let isAudio = asset.kind == .audio
         return HStack(spacing: 1) {
-            Button { onSetLayerVisible(asset.id, !isVisible) } label: {
+            Button {
+                performEditTransaction { onSetLayerVisible(asset.id, !isVisible) }
+            } label: {
                 Image(systemName: isVisible ? "eye" : "eye.slash")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(isVisible ? AstraTheme.secondaryText : .orange)
@@ -612,7 +614,9 @@ struct TimelinePanel: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isVisible ? "Hide \(asset.originalName)" : "Show \(asset.originalName)")
-            Button { onSetLayerSolo(asset.id, !isSolo) } label: {
+            Button {
+                performEditTransaction { onSetLayerSolo(asset.id, !isSolo) }
+            } label: {
                 Text("S")
                     .font(.system(size: 9, weight: .heavy, design: .rounded))
                     .foregroundStyle(isSolo ? AstraTheme.accent : AstraTheme.secondaryText)
@@ -622,7 +626,11 @@ struct TimelinePanel: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isSolo ? "Unsolo \(asset.originalName)" : "Solo \(asset.originalName)")
             if isAudio {
-                Button { onSetAudioMuted(asset.id, !mutedAudioAssetIDs.contains(asset.id)) } label: {
+                Button {
+                    performEditTransaction {
+                        onSetAudioMuted(asset.id, !mutedAudioAssetIDs.contains(asset.id))
+                    }
+                } label: {
                     Image(systemName: mutedAudioAssetIDs.contains(asset.id) ? "speaker.slash" : "speaker.wave.2")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(mutedAudioAssetIDs.contains(asset.id) ? .orange : AstraTheme.secondaryText)
@@ -632,7 +640,9 @@ struct TimelinePanel: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(mutedAudioAssetIDs.contains(asset.id) ? "Unmute \(asset.originalName)" : "Mute \(asset.originalName)")
             }
-            Button { onSetLayerLocked(asset.id, !isLocked) } label: {
+            Button {
+                performEditTransaction { onSetLayerLocked(asset.id, !isLocked) }
+            } label: {
                 Image(systemName: isLocked ? "lock.fill" : "lock.open")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(isLocked ? AstraTheme.accent : AstraTheme.secondaryText)
