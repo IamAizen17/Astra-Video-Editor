@@ -32,8 +32,9 @@
 - [x] Restyle transport controls, animate the play/pause accent while playing and make the marker button add/remove at the playhead.
 - [x] Shorten the timeline ruler and root-composition range presentation without changing timeline time geometry.
 - [x] Normalize mono and non-48 kHz source audio to the stereo 48 kHz offline-render format before building the Audio Unit graph.
-- [ ] Verify the full iOS Simulator test suite after the audio format normalization fix.
-- [ ] Verify the IPA archive again after the audio format normalization fix.
+- [x] Bypass unavailable simulator-only Reverb and Delay Audio Unit factories while preserving the native device Audio Unit path.
+- [x] Verify the full iOS Simulator test suite after the audio format normalization fix.
+- [x] Verify the IPA archive again after the audio format normalization fix.
 - [ ] Verify the unsigned IPA archive and package artifact on the latest rebranding commit.
 - [ ] Validate visual spacing and preview behavior on physical iPhone and iPad hardware.
 
