@@ -669,3 +669,5 @@
 - Created `docs/ALIGHT-MOTION-TRACEABILITY.md` as the behavior-to-view/model/engine/test/evidence matrix. It records the current evidence classification and explicitly leaves current-iOS reference artifacts pending; P0 reference-capture and matrix-completion checkboxes remain open until those captures exist.
 
 - Evidence labels are now attached to every behavior subsection in the parity research document. Officially documented capabilities are separated from current-iOS UI/gesture details that remain unknown; supplied Astra reference images are explicitly not treated as Alight Motion captures.
+
+- Timeline re-entry fix: the timeline now rebases its playhead frame and reapplies duration/geometry constraints whenever it appears, even when the viewport was already configured. This covers frame-rate or duration changes made while the timeline panel was hidden; the existing follow mode is preserved, and the default centered mode is applied only on first configuration.

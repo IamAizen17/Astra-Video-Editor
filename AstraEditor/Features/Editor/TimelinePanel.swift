@@ -244,12 +244,18 @@ struct TimelinePanel: View {
                 if let selectedClipID, !ids.contains(selectedClipID) { self.selectedClipID = nil }
             }
             .onAppear {
-                if !viewport.isConfigured {
-                    viewport.seek(to: TimelineTimebase.frame(for: playheadTime, frameRate: frameRate))
-                    viewport.updateGeometry(laneWidth: Double(laneWidth), frameRate: frameRate, duration: duration)
+                let shouldApplyDefaultFollowMode = !viewport.isConfigured
+                let frame = playbackState.isPlaying
+                    ? playbackState.frame
+                    : TimelineTimebase.frame(for: currentTime, frameRate: frameRate)
+                viewport.seek(to: frame, frameRate: frameRate)
+                viewport.updateGeometry(
+                    laneWidth: Double(laneWidth),
+                    frameRate: frameRate,
+                    duration: duration
+                )
+                if shouldApplyDefaultFollowMode {
                     viewport.setFollowMode(.centered, frameRate: frameRate)
-                } else {
-                    viewport.updateGeometry(laneWidth: Double(laneWidth), frameRate: frameRate, duration: duration)
                 }
             }
             .onChange(of: geometry.size.width) { _ in
