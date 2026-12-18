@@ -32,10 +32,11 @@ struct CompositionPlaybackClock: Equatable {
     }
 
     mutating func seek(to frame: Int, at hostTime: TimeInterval) {
-        anchorFrame = min(max(frame, 0), durationFrames - 1)
-        if anchorHostTime != nil, hostTime.isFinite {
+        if anchorHostTime != nil {
+            guard hostTime.isFinite else { return }
             anchorHostTime = hostTime
         }
+        anchorFrame = min(max(frame, 0), durationFrames - 1)
         AstraTimelineDiagnostics.event("PlaybackSeek", detail: "frame=\(anchorFrame)")
     }
 

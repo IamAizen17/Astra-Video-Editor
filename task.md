@@ -649,3 +649,5 @@
 - Viewport center-anchor regression coverage: centered playback keeps the playhead at the lane midpoint at 60 fps, including after lane-width changes. Geometry reconfiguration now preserves the requested center time when follow is off, and centered/edge follow policies are reapplied after geometry updates.
 
 - Additional numeric/geometry audit fixes: viewport zoom now saturates to the maximum scale when multiplication overflows to positive infinity instead of resetting to 1; edge auto-scroll rejects non-positive step values; the viewport-backed coordinate-space initializer normalizes non-finite lane widths before storing them. Added regression tests for all three cases.
+
+- Playback-clock audit: frame position is derived from the absolute monotonic host-time anchor, avoiding accumulated per-tick drift. Added dedicated tests for long-duration timing, pause/resume, seek re-anchoring, looping and end clamping. Also fixed invalid-host-time seeks while playing so they cannot change the frame while leaving the old host-time anchor in place.
