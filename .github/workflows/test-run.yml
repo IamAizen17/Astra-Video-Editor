@@ -2,9 +2,9 @@ name: Test Run
 
 on:
   push:
-    branches: [main, rebranding]
+    branches: [main, rebranding, 'feature/**']
   pull_request:
-    branches: [main, rebranding]
+    branches: [main, rebranding, 'feature/**']
   workflow_dispatch:
 
 permissions:
