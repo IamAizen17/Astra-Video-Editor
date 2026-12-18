@@ -634,3 +634,6 @@
 - Playback cadence audit: `CompositionPlaybackDriver` uses `CADisplayLink` and samples `CompositionPlaybackClock` at `targetTimestamp`; playback frame state is published only when the frame changes.
 - Graph audit: the Graph Editor derives visible composition-frame ranges from the shared viewport transform, converts to layer-local frame ranges for keyframe evaluation, and applies frame-rate scaling for speed graph units.
 - Undo/save audit remains in progress; the history snapshot model, workspace transaction hooks and debounced ProjectStore persistence have been located but their complete mutation coverage has not yet been verified.
+
+- Undo audit finding: several one-shot mutations bypassed the timeline transaction hooks: VoiceOver/accessibility clip move, layer reorder and trim, plus keyframe paste/delete context-menu actions. These now use a shared `performEditTransaction` wrapper so the existing workspace history service can register them as one undoable edit.
+- Broader transaction coverage remains open. This fix covers the concrete bypasses found in `TimelinePanel`; the remaining editor mutation entry points still require an end-to-end audit.
