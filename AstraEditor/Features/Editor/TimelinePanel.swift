@@ -1027,7 +1027,7 @@ struct TimelinePanel: View {
             .background(isPrimary ? AstraTheme.surface.opacity(0.75) : AstraTheme.background.opacity(0.8))
             .clipped()
             .offset(x: draggingLayerID == asset.id ? layerDragHorizontalTranslation : 0)
-            reorderHandle(for: asset, clips: clips, selected: selected, isPrimary: isPrimary, layout: layout)
+            reorderHandle(for: asset, selected: selected, isPrimary: isPrimary, layout: layout)
         }
         .overlay(alignment: .bottom) { Rectangle().fill(AstraTheme.separator).frame(height: 1) }
         .overlay(alignment: .top) {
@@ -1051,7 +1051,6 @@ struct TimelinePanel: View {
     
     private func reorderHandle(
         for asset: MediaAsset,
-        clips: [TimelineClip],
         selected: Bool,
         isPrimary: Bool,
         layout: TimelineCoordinateSpace
@@ -1091,21 +1090,15 @@ struct TimelinePanel: View {
                             return
                         }
 
-                        if abs(value.translation.width) > abs(value.translation.height), !clips.isEmpty {
-                            let proposedDelta = layout.frameDelta(
+                        if abs(value.translation.width) > abs(value.translation.height) {
+                            let currentStart = layerStartFrames[asset.id] ?? 0
+                            let delta = layout.frameDelta(
                                 forTranslation: value.translation.width,
                                 frameRate: frameRate
                             )
-                            let minimumStart = clips.map(\.startFrame).min() ?? 0
-                            let delta = max(proposedDelta, -minimumStart)
-                            if delta != 0 {
-                                let orderedClips = delta > 0
-                                    ? clips.sorted { $0.startFrame > $1.startFrame }
-                                    : clips.sorted { $0.startFrame < $1.startFrame }
-                                for (index, clip) in orderedClips.enumerated() {
-                                    let target = max(clip.startFrame + delta, 0)
-                                    onMoveClip(clip.id, target, index == orderedClips.count - 1)
-                                }
+                            let target = max(currentStart + delta, 0)
+                            if target != currentStart {
+                                onMoveClip(asset.id, target, true)
                                 emitTimelineHaptic(.medium)
                             }
                         } else if let targetID = reorderTargetID(for: asset, translationY: value.translation.height),
