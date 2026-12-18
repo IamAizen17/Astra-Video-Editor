@@ -292,4 +292,27 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertEqual(viewport.offset, originalOffset, accuracy: 0.000001)
     }
 
+    func testFrameRateRebaseKeepsSeekTimeAccurateWithoutMovingFollowOffViewport() {
+        var viewport = TimelineViewportModel(centerTime: 12, playheadFrame: 360)
+        viewport.updateGeometry(laneWidth: 300, frameRate: 30, duration: 120)
+        let originalOffset = viewport.offset
+        let currentTime = TimelineTimebase.seconds(for: 360, frameRate: 30)
+        let rebasedFrame = TimelineTimebase.frame(for: currentTime, frameRate: 60)
+
+        viewport.seek(to: rebasedFrame, frameRate: 60)
+
+        XCTAssertEqual(viewport.playheadFrame, 720)
+        XCTAssertEqual(viewport.offset, originalOffset, accuracy: 0.000001)
+    }
+
+    func testDurationUpdateClampsViewportToNewCompositionEnd() {
+        var viewport = TimelineViewportModel(centerTime: 80)
+        viewport.updateGeometry(laneWidth: 300, frameRate: 30, duration: 120)
+
+        viewport.updateGeometry(laneWidth: 300, frameRate: 30, duration: 20)
+
+        XCTAssertEqual(viewport.offset, 20, accuracy: 0.000001)
+        XCTAssertEqual(viewport.visibleTimeRange.lowerBound, 20, accuracy: 0.000001)
+    }
+
 }

@@ -651,3 +651,5 @@
 - Additional numeric/geometry audit fixes: viewport zoom now saturates to the maximum scale when multiplication overflows to positive infinity instead of resetting to 1; edge auto-scroll rejects non-positive step values; the viewport-backed coordinate-space initializer normalizes non-finite lane widths before storing them. Added regression tests for all three cases.
 
 - Playback-clock audit: frame position is derived from the absolute monotonic host-time anchor, avoiding accumulated per-tick drift. Added dedicated tests for long-duration timing, pause/resume, seek re-anchoring, looping and end clamping. Also fixed invalid-host-time seeks while playing so they cannot change the frame while leaving the old host-time anchor in place.
+
+- Editor/viewport synchronization audit: added explicit synchronization when composition frame rate or duration changes. A frame-rate change rebases the playhead frame from the unchanged time value and reapplies follow; a duration change immediately clamps the viewport to the new composition bounds. Added regression tests for frame-rate rebasing and duration shrink.

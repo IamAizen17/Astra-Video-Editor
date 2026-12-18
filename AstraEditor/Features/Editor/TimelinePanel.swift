@@ -255,6 +255,24 @@ struct TimelinePanel: View {
             .onChange(of: geometry.size.width) { _ in
                 viewport.updateGeometry(laneWidth: Double(laneWidth), frameRate: frameRate, duration: duration)
             }
+            .onChange(of: frameRate) { rate in
+                viewport.seek(
+                    to: TimelineTimebase.frame(for: currentTime, frameRate: rate),
+                    frameRate: rate
+                )
+                viewport.updateGeometry(
+                    laneWidth: Double(laneWidth),
+                    frameRate: rate,
+                    duration: duration
+                )
+            }
+            .onChange(of: duration) { newDuration in
+                viewport.updateGeometry(
+                    laneWidth: Double(laneWidth),
+                    frameRate: frameRate,
+                    duration: newDuration
+                )
+            }
             .onChange(of: playbackState.frame) { frame in
                 viewport.updatePlayback(frame: frame, frameRate: frameRate)
             }
