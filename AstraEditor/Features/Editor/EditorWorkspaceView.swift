@@ -723,7 +723,7 @@ struct EditorWorkspaceView: View {
                     compactWorkspace(geometry: geometry)
                 }
             }
-            .padding(.bottom, isPropertyPanelPresented ? panelHeight : 8)
+            .padding(.bottom, 8)
 
             if !isPropertyPanelPresented {
                 bottomDock
@@ -1865,10 +1865,12 @@ struct EditorWorkspaceView: View {
             return min(max(geometry.size.height * 0.2, 140), 180)
         }
         if showingGraphEditor {
-            return min(max(geometry.size.height * 0.42, 260), min(420, geometry.size.height * 0.62))
+            return min(max(geometry.size.height * 0.54, 300), min(520, geometry.size.height * 0.70))
         }
-        if showingEffectsPanel { return min(max(geometry.size.height * 0.32, 220), 320) }
-        return min(max(geometry.size.height * 0.30, 210), 300)
+        if showingEffectsPanel || showingTransformSettings {
+            return min(max(geometry.size.height * 0.54, 280), min(480, geometry.size.height * 0.68))
+        }
+        return min(max(geometry.size.height * 0.42, 240), min(380, geometry.size.height * 0.58))
     }
 
     private var propertyInspectorTitle: String {
@@ -2432,6 +2434,34 @@ struct EditorWorkspaceView: View {
         }
     }
 
+    private var previewQualityControl: some View {
+        Menu {
+            ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "Sixteenth"], id: \.self) { quality in
+                Button {
+                    previewQuality = quality
+                    project.previewSettings.quality = quality
+                    store.save(project)
+                } label: {
+                    if previewQuality == quality || (quality == "Sixteenth" && previewQuality == "1/16") {
+                        Label(quality, systemImage: "checkmark")
+                    } else {
+                        Text(quality)
+                    }
+                }
+            }
+        } label: {
+            Text(previewQualityDisplayName)
+                .font(.system(size: 7, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .foregroundStyle(AstraTheme.accent)
+                .padding(.horizontal, 7)
+                .frame(height: 23)
+                .background(AstraTheme.background.opacity(0.86), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(AstraTheme.accent.opacity(0.45), lineWidth: 0.8))
+        }
+        .accessibilityLabel("Preview quality currently \(previewQualityDisplayName)")
+    }
+
     private var preview: some View {
         HStack(spacing: 5) {
             Spacer(minLength: 0)
@@ -2486,6 +2516,11 @@ struct EditorWorkspaceView: View {
                     .background(AstraTheme.background.opacity(0.9), in: RoundedRectangle(cornerRadius: 6))
                     .padding(8)
             }
+        }
+        .overlay(alignment: .topTrailing) {
+            previewQualityControl
+                .padding(.top, 7)
+                .padding(.trailing, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AstraTheme.background)
@@ -2580,29 +2615,6 @@ struct EditorWorkspaceView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(hasMarkerAtPlayhead ? "Remove marker at frame \(currentFrame)" : "Add marker at frame \(currentFrame)")
-
-                Menu {
-                    ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "Sixteenth"], id: \.self) { quality in
-                        Button {
-                            previewQuality = quality
-                            project.previewSettings.quality = quality
-                            store.save(project)
-                        } label: {
-                            if previewQuality == quality || (quality == "Sixteenth" && previewQuality == "1/16") {
-                                Label(quality, systemImage: "checkmark")
-                            } else { Text(quality) }
-                        }
-                    }
-                } label: {
-                    Text(previewQualityDisplayName)
-                        .font(.system(size: 8, weight: .bold, design: .monospaced))
-                        .lineLimit(1)
-                        .foregroundStyle(AstraTheme.accent)
-                        .padding(.horizontal, 7)
-                        .frame(height: 30)
-                        .background(AstraTheme.accent.opacity(0.10), in: Capsule())
-                }
-                .accessibilityLabel("Preview quality currently \(previewQualityDisplayName)")
 
                 Menu {
                     Button { selectedAssetID = project.media.first?.id; selectedAssetIDs = Set(project.media.first.map { [$0.id] } ?? []) } label: { Label("Select First Layer", systemImage: "square.stack") }
@@ -3223,26 +3235,26 @@ struct EditorWorkspaceView: View {
     }
 
     private func scrubTimeline(to seconds: Double) {
+        if !isScrubbingPreview {
+            compositionPreviewPump.cancelAll()
+            frameCompositor.cancelActiveRender()
+            playbackDriver.pause()
+            player?.pause()
+            isPlaying = false
+        }
         isScrubbingPreview = true
-        compositionPreviewPump.cancelAll()
-        frameCompositor.cancelActiveRender()
-        playbackDriver.pause()
-        player?.pause()
-        isPlaying = false
         let frameRate = activeComposition?.frameRate ?? project.frameRate
-        let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
         let maxFrame = max(TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate) - 1, 0)
-        let boundedFrame = min(max(frame, 0), maxFrame)
+        let frame = min(max(TimelineTimebase.frame(for: seconds, frameRate: frameRate), 0), maxFrame)
+        let boundedTime = TimelineTimebase.seconds(for: frame, frameRate: frameRate)
         if let previousPreviewScrubFrame {
-            previewScrubDirection = boundedFrame < previousPreviewScrubFrame ? "backward-scrub" : "forward-scrub"
+            previewScrubDirection = frame < previousPreviewScrubFrame ? "backward-scrub" : "forward-scrub"
         } else {
             previewScrubDirection = "forward-scrub"
         }
-        previousPreviewScrubFrame = boundedFrame
-        currentTime = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
-        playbackDriver.seek(to: boundedFrame)
-        audioMixPlayer?.seek(to: CMTime(seconds: currentTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        seekSelectedMedia(to: boundedFrame, resumePlayback: false)
+        previousPreviewScrubFrame = frame
+        currentTime = boundedTime
+        playbackDriver.seek(to: frame)
     }
 
     private func stepFrame(_ delta: Int) {
@@ -4062,14 +4074,12 @@ struct EditorWorkspaceView: View {
             project.markers.append(marker)
             project.markers.sort { $0.frame < $1.frame }
         }
-        store.save(project)
     }
 
     private func saveMarker(_ marker: TimelineMarker) {
         guard let index = project.markers.firstIndex(where: { $0.id == marker.id }) else { return }
         project.markers[index] = marker
         project.markers.sort { $0.frame < $1.frame }
-        store.save(project)
     }
 
     private func pasteMarker() {
@@ -4079,7 +4089,6 @@ struct EditorWorkspaceView: View {
         pasted.frame = currentFrame
         project.markers.append(pasted)
         project.markers.sort { $0.frame < $1.frame }
-        store.save(project)
         editingMarker = pasted
     }
 
