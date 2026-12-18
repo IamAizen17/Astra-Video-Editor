@@ -1,12 +1,13 @@
 # UI Reference to Engine Coverage
 
-This file is the implementation contract for every control represented in docs/References. Status is based on inspection of the rebranding source tree, not on visual assumptions.
+This file is the implementation contract for every control represented in docs/References. Status is based on inspection of the `feature/alight-motion-parity` source tree, not on visual assumptions.
 
 ## Supported and wired
 
 | Reference area | Existing model / engine | Status and constraints |
 |---|---|---|
 | Main editor workspace | EditorWorkspaceView, TimelinePanel, TimelineFrameCompositor, CompositionPreviewFrameStore, playback driver | Implemented. Preserve Metal-backed preview, timeline state, sequence guard and frame freshness checks. |
+| Editor add-tool dock | EditorToolDock, EditorTool | Primary dock follows the supplied seven-item order: Shape, Media, Audio, Text, Element, Captions, Presets. Captions remains disabled because no caption track/transcription engine exists; do not enable it until that engine is implemented. |
 | Empty composition | EditorProject, root TimelineComposition, NewProjectPanel | Implemented. Creating a project opens an editable empty composition. |
 | Project format settings | EditorProject, TimelineComposition, ProjectSettingsPanel | Implemented for aspect, dimensions, frame rate, duration and background. |
 | Preview settings | EditorPreviewSettings, PreviewQualityController, proxy/cache services | Implemented for preview quality, cache and preview-only proxies. |
