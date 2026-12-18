@@ -1850,7 +1850,7 @@ struct EditorWorkspaceView: View {
             return min(max(geometry.size.height * 0.54, 300), min(520, geometry.size.height * 0.70))
         }
         if showingEffectsPanel || showingTransformSettings {
-            return min(max(geometry.size.height * 0.54, 280), min(480, geometry.size.height * 0.68))
+            return min(max(geometry.size.height * 0.60, 320), min(520, geometry.size.height * 0.72))
         }
         return min(max(geometry.size.height * 0.42, 240), min(380, geometry.size.height * 0.58))
     }
