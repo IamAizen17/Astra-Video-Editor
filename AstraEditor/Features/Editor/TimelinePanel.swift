@@ -470,14 +470,14 @@ struct TimelinePanel: View {
                             lastFrameBoundaryHaptic = nil
                         }
                         guard interactionController.owner == .rulerScrub else { return }
-                        let targetTime = frameAlignedTime(layout.seconds(forLaneX: Double(value.location.x)))
+                        let targetTime = frameAlignedTime(layout.seconds(forLaneX: value.location.x))
                         let targetFrame = TimelineTimebase.frame(for: targetTime, frameRate: frameRate)
                         emitFrameBoundaryHaptic(targetFrame, frameRate: frameRate)
                         onScrub(targetTime)
                     }
                     .onEnded { value in
                         guard interactionController.commit(.rulerScrub) else { return }
-                        let targetTime = frameAlignedTime(layout.seconds(forLaneX: Double(value.location.x)))
+                        let targetTime = frameAlignedTime(layout.seconds(forLaneX: value.location.x))
                         rulerStartPlayheadTime = nil
                         lastFrameBoundaryHaptic = nil
                         onSeek(targetTime)
