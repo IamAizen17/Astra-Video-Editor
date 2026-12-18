@@ -143,6 +143,15 @@ struct TimelineViewportModel: Equatable {
         stepFrames(overflow ? (amount >= 0 ? Int.max : Int.min) : delta)
     }
 
+    mutating func seekToCompositionStart(frameRate: Int) {
+        seek(to: 0, frameRate: frameRate)
+    }
+
+    mutating func seekToCompositionEnd(duration: Double, frameRate: Int) {
+        let durationFrame = TimelineTimebase.frame(for: duration, frameRate: frameRate)
+        seek(to: max(durationFrame - 1, 0), frameRate: frameRate)
+    }
+
     mutating func autoScroll(pointerX: Double, edgeMargin: Double = 28, maximumStep: Double = 18) {
         guard pointerX.isFinite, edgeMargin.isFinite, maximumStep.isFinite,
               laneWidth > edgeMargin * 2, edgeMargin > 0, maximumStep > 0 else { return }

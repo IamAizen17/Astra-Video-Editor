@@ -122,8 +122,8 @@
 - [ ] Preserve viewport center time when a layer is selected or deselected.
 - [ ] Implement fit-composition-to-view using the exact observed time-range padding.
 - [ ] Implement fit-selection-to-view using the exact observed selection bounds and padding.
-- [ ] Implement jump-to-composition-start.
-- [ ] Implement jump-to-composition-end.
+- [x] Implement jump-to-composition-start.
+- [x] Implement jump-to-composition-end.
 - [ ] Implement jump-to-previous-edit or previous marker only when confirmed in the reference UI.
 - [ ] Implement jump-to-next-edit or next marker only when confirmed in the reference UI.
 - [ ] Display the current time readout using the reference timecode format and precision.
@@ -677,3 +677,5 @@
 - Gesture-cancellation follow-up: a cancelled touch sequence is now blocked from reacquiring its gesture owner before the corresponding SwiftUI GestureState returns to inactive. Pinch zoom has the same cancelled-until-end guard, preventing a selected-layer change or lifecycle cancellation from resuming a partially applied pinch.
 
 - Timecode parser validation is already implemented for minute/second fields in the 0–59 range and frame fields within the normalized composition frame rate. Added explicit regression coverage for invalid minute, second and frame values.
+
+- Added frame-accurate composition start/end navigation to the existing ruler action menu. The engine seeks to frame 0 and the last valid composition frame (duration-frame count minus one), respecting the active follow mode. Added tests for boundaries, centered follow and invalid/zero durations.

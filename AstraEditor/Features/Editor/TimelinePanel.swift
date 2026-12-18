@@ -434,6 +434,14 @@ struct TimelinePanel: View {
                         viewport.fit(range: selectionRange, duration: duration, laneWidth: Double(layout.laneWidth))
                     }
                 }
+                Button("Go to Start") {
+                    viewport.seekToCompositionStart(frameRate: frameRate)
+                    onSeek(0)
+                }
+                Button("Go to End") {
+                    viewport.seekToCompositionEnd(duration: duration, frameRate: frameRate)
+                    onSeek(TimelineTimebase.seconds(for: viewport.playheadFrame, frameRate: frameRate))
+                }
                 Button("Previous Frame") {
                     viewport.stepFrames(-1)
                     onSeek(TimelineTimebase.seconds(for: viewport.playheadFrame, frameRate: frameRate))

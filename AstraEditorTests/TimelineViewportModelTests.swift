@@ -344,4 +344,34 @@ final class TimelineViewportModelTests: XCTestCase {
         XCTAssertNil(TimelineViewportModel.frame(fromTimecode: "00:00:00:30", frameRate: 30))
     }
 
+    func testCompositionBoundaryNavigationUsesFirstAndLastValidFrames() {
+        var viewport = TimelineViewportModel(centerTime: 12)
+        viewport.updateGeometry(laneWidth: 300, frameRate: 30, duration: 10)
+
+        viewport.seekToCompositionStart(frameRate: 30)
+        XCTAssertEqual(viewport.playheadFrame, 0)
+
+        viewport.seekToCompositionEnd(duration: 10, frameRate: 30)
+        XCTAssertEqual(viewport.playheadFrame, 299)
+    }
+
+    func testCompositionBoundaryNavigationRespectsCenteredFollow() {
+        var viewport = TimelineViewportModel(centerTime: 12, followMode: .centered)
+        viewport.updateGeometry(laneWidth: 300, frameRate: 30, duration: 10)
+
+        viewport.seekToCompositionEnd(duration: 10, frameRate: 30)
+
+        XCTAssertEqual(viewport.centerTime, 299.0 / 30.0, accuracy: 0.000001)
+        XCTAssertEqual(viewport.x(forFrame: 299, frameRate: 30), 150, accuracy: 0.0001)
+    }
+
+    func testCompositionEndNavigationHandlesZeroAndInvalidDuration() {
+        var viewport = TimelineViewportModel()
+        viewport.seekToCompositionEnd(duration: 0, frameRate: 30)
+        XCTAssertEqual(viewport.playheadFrame, 0)
+
+        viewport.seekToCompositionEnd(duration: .nan, frameRate: 30)
+        XCTAssertEqual(viewport.playheadFrame, 0)
+    }
+
 }
