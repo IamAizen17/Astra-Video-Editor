@@ -125,7 +125,6 @@ struct EditorWorkspaceView: View {
     @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
     @State private var layerDockExpanded = false
     @State private var compactTimelineHeight: CGFloat?
-    @State private var timelineResizeStartHeight: CGFloat?
     @State private var timelineWorkspaceMode: TimelineWorkspaceMode = .compact
     @State private var selectedAssetID: UUID?
     @State private var selectedTimelineClipID: UUID?
@@ -872,47 +871,22 @@ struct EditorWorkspaceView: View {
 
     private func compactWorkspace(geometry: GeometryProxy) -> some View {
         let isCompactViewport = geometry.size.height < 500
-        return VStack(spacing: 0) {
+        let minimumHeight: CGFloat = isCompactViewport ? 112 : 190
+        return TimelineResizableWorkspace(
+            initialHeight: timelineHeight(for: geometry),
+            minimumHeight: minimumHeight,
+            maximumHeight: max(geometry.size.height - 170, minimumHeight),
+            previewMinimumHeight: isCompactViewport ? 88 : 150,
+            onHeightCommit: { compactTimelineHeight = $0 }
+        ) {
             preview
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .frame(minHeight: isCompactViewport ? 88 : 150)
+        } transport: {
             transport
-            timelineResizeHandle(geometry: geometry)
+        } header: {
             timelineHeader
+        } timeline: {
             timelinePanel
-                .frame(height: timelineHeight(for: geometry))
         }
-    }
-
-    private func timelineResizeHandle(geometry: GeometryProxy) -> some View {
-        Capsule()
-            .fill(AstraTheme.secondaryText.opacity(0.55))
-            .frame(width: 38, height: 4)
-            .frame(maxWidth: .infinity)
-            .frame(height: 16)
-            .background(AstraTheme.surface)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 2)
-                    .onChanged { value in
-                        let initialHeight = timelineResizeStartHeight ?? compactTimelineHeight
-                            ?? timelineHeight(for: geometry)
-                        if timelineResizeStartHeight == nil {
-                            timelineResizeStartHeight = initialHeight
-                        }
-                        let minimumHeight: CGFloat = 190
-                        let maximumHeight = max(geometry.size.height - 170, minimumHeight)
-                        compactTimelineHeight = min(
-                            max(initialHeight - value.translation.height, minimumHeight),
-                            maximumHeight
-                        )
-                    }
-                    .onEnded { _ in
-                        timelineResizeStartHeight = nil
-                    }
-            )
-            .accessibilityLabel("Resize timeline")
-            .accessibilityHint("Drag vertically to change the timeline height")
     }
 
     private func prepareWorkspace() {
@@ -4999,5 +4973,89 @@ private struct EditorProjectChangeObserver: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onChange(of: project, perform: action)
+    }
+}
+
+
+private struct TimelineResizableWorkspace<Preview: View, Transport: View, Header: View, Timeline: View>: View {
+    let initialHeight: CGFloat
+    let minimumHeight: CGFloat
+    let maximumHeight: CGFloat
+    let previewMinimumHeight: CGFloat
+    let onHeightCommit: (CGFloat) -> Void
+    let preview: Preview
+    let transport: Transport
+    let header: Header
+    let timeline: Timeline
+
+    @State private var height: CGFloat
+    @State private var dragStartHeight: CGFloat?
+
+    init(
+        initialHeight: CGFloat,
+        minimumHeight: CGFloat,
+        maximumHeight: CGFloat,
+        previewMinimumHeight: CGFloat,
+        onHeightCommit: @escaping (CGFloat) -> Void,
+        @ViewBuilder preview: () -> Preview,
+        @ViewBuilder transport: () -> Transport,
+        @ViewBuilder header: () -> Header,
+        @ViewBuilder timeline: () -> Timeline
+    ) {
+        self.initialHeight = initialHeight
+        self.minimumHeight = minimumHeight
+        self.maximumHeight = maximumHeight
+        self.previewMinimumHeight = previewMinimumHeight
+        self.onHeightCommit = onHeightCommit
+        self.preview = preview()
+        self.transport = transport()
+        self.header = header()
+        self.timeline = timeline()
+        _height = State(initialValue: initialHeight)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            preview
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minHeight: previewMinimumHeight)
+            transport
+            resizeHandle
+            header
+            timeline
+                .frame(height: height)
+                .transaction { $0.animation = nil }
+        }
+        .onChange(of: initialHeight) { updatedHeight in
+            guard dragStartHeight == nil else { return }
+            height = min(max(updatedHeight, minimumHeight), maximumHeight)
+        }
+    }
+
+    private var resizeHandle: some View {
+        Capsule()
+            .fill(AstraTheme.secondaryText.opacity(0.55))
+            .frame(width: 38, height: 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: 16)
+            .background(AstraTheme.surface)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 2)
+                    .onChanged { value in
+                        if dragStartHeight == nil { dragStartHeight = height }
+                        let start = dragStartHeight ?? height
+                        let updated = min(max(start - value.translation.height, minimumHeight), maximumHeight)
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) { height = updated }
+                    }
+                    .onEnded { _ in
+                        dragStartHeight = nil
+                        onHeightCommit(height)
+                    }
+            )
+            .accessibilityLabel("Resize timeline")
+            .accessibilityHint("Drag vertically to change the timeline height")
     }
 }
