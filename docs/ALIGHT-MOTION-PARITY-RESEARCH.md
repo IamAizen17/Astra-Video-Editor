@@ -205,6 +205,7 @@ Implementation progress on `feature/alight-motion-parity`:
 - The duplicate workspace inspector header and panel title header have been removed so the mode tabs and numeric readouts lead the panel, as in the reference.
 - The back action now occupies the left utility rail beside the existing keyframe and Graph Editor actions.
 - The left utility rail now runs beside the numeric readout row; readouts are centered in the right-hand control column rather than spanning beneath the rail.
+- The precomposition action dock now uses the reference's four-action first row and five-action second row, in the supplied order, and no longer shows the extra selected-layer title header. The reference's upper quick-action strip and handle interaction remain unresolved pending direct observation; no speculative controls were added.
 - The existing `AstraTrackpad` already provides a Fine/Fine On precision toggle; it remains in the lower-right corner of the Move trackpad.
 - The annotated reference also shows an equals-sign control in the left rail. Its exact action is not established by the available reference; leave it unimplemented until observed in the current Alight Motion app rather than assigning a speculative command.
 - Right-side options remain connected to existing transform copy/paste, snapping and reset operations.
