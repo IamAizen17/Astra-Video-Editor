@@ -44,6 +44,12 @@ struct TimelineCoordinateSpace: Equatable {
         CGFloat(transform.x(forTime: seconds))
     }
 
+    func seconds(forLaneX x: CGFloat) -> Double {
+        let scale = Double(max(pointsPerSecond, 0.001))
+        let time = viewportCenterTime + Double(x - laneWidth / 2) / scale
+        return time.isFinite ? max(time, 0) : 0
+    }
+
     func compositionFrame(forLocalFrame localFrame: Int, layerStartFrame: Int) -> Int {
         TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layerStartFrame)
     }
