@@ -145,8 +145,8 @@ Base commit: `d9b0e822ba579ff9c597910a64e02618a96a1473` on `rebranding`.
 - Ruby YAML parsing passed for `project.yml`, `.github/workflows/test-run.yml` and `.github/workflows/manual-ipa.yml`, including XcodeGen target/scheme assertions.
 - Swift frontend syntax parsing passed for the edited timeline-ruler, Move & Transform layout and timeline regression-test snippets; this is syntax-only, not a full project typecheck.
 - GitHub Actions run 1590 failed before either job acquired a runner: both jobs report `runner_id: 0`, no runner name and no executed steps. The log endpoint returns `BlobNotFound`, so there is no compiler/test output to diagnose yet.
-- A retry of run 1590 reproduced the same pre-runner failure. This is an infrastructure blocker, not evidence that the Swift changes passed or failed compilation.
-- Full XcodeGen generation, simulator build, unit tests and IPA archive remain unverified because no GitHub runner started and this environment has no `xcodebuild`.
+- Retries of run 1590 and later runs through 1596 reproduced the same pre-runner failure. Latest observed run 1596 has both jobs at `runner_id: 0` with no steps. This is an infrastructure blocker, not evidence that the Swift changes passed or failed compilation.
+- Full XcodeGen generation, simulator build, unit tests and IPA archive remain unverified because no GitHub runner started; this environment has neither `xcodegen` nor `xcodebuild`.
 
 ## Current audit findings
 
