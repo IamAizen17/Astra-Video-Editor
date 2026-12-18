@@ -1594,9 +1594,10 @@ Crash mitigation commits: 879c1962, 0b2b93fe, 2aa1199e, c7f3cf7, 65525e1. User-r
 - [x] Widen the layer reorder handle and increase track-row touch height.
 - [x] Support horizontal timing movement and vertical reordering from the layer drag handle; preserve clip-level edit commands and commit the layer movement as one timeline transaction.
 - [x] Centralize lane-X-to-time conversion for ruler taps and add unit coverage for centered timeline navigation and pan direction.
-- [ ] Fix the Home navigation/header bar so its foreground and surface colours follow White Theme.
-- [ ] Run the complete Simulator test suite on the latest commit and resolve any failures.
+- [x] Fix the Home navigation/header bar so its foreground and surface colours follow White Theme.
+- [x] Run the complete Simulator test suite on the latest code commit and resolve any failures (run 50282669823 passed).
 - [ ] Produce a fresh unsigned IPA archive from the latest rebranding commit.
+- Simulator test run: https://github.com/IamAizen17/Astra-Video-Editor/actions/runs/50282669823
 - [ ] Measure timeline resize and scrubbing responsiveness on physical iPhone hardware; Simulator timing is not a substitute for device profiling.
 - [ ] Verify Transform and Effects panels remain fully usable without shifting the preview or timeline when opened, switched and dismissed.
 - [ ] Verify horizontal layer movement across multiple adjacent clips, vertical reorder across groups, and locked-layer rejection.
