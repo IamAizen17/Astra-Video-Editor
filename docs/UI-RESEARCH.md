@@ -61,3 +61,20 @@ Sources:
 - Alight Motion Help Center, Preview Pan and Zoom: https://support.alightmotion.com/hc/en-us/articles/10536990235409-Preview-Pan-and-Zoom
 - Alight Motion official blog, Getting Started with Motion Design: https://alightmotion.com/blog/getting-started-with-motion-design/
 - Community layer-reordering walkthrough: https://www.youtube.com/watch?v=X_27-BYN0Pg
+
+## Blurrr: layer and timeline workflow research
+
+The Blurrr app listing describes multi-track video/audio/image compositing, custom keyframes and curves, variable-speed keyframes and time remapping. Its App Store version history specifically calls out making layer up/down movement easier and moving replace/volume actions into a bottom menu. A public beginner walkthrough includes separate steps for moving layers and dragging keyframes. These sources establish the workflow priorities, but do not document Blurrr's internal gesture thresholds or timeline data model.
+
+Design implications for Astra:
+- Keep track ordering and clip timing as distinct operations, both accessible from a generous layer affordance.
+- Make vertical layer reordering discoverable and immediate; do not require a narrow drag target.
+- Allow horizontal layer timing movement while preserving the relative offsets of all clips belonging to that layer.
+- Keep keyframe dragging separate from clip movement and track reordering.
+- Keep layer actions in contextual controls rather than permanently consuming timeline width.
+- Preserve independent multi-track video, image and audio editing; do not flatten layers into a single clip strip.
+
+Sources:
+- Blurrr App Store listing and version history: https://apps.apple.com/us/app/blurrr-music-video-editor/id1591007143
+- Blurrr Google Play listing: https://play.google.com/store/apps/details?id=ai.blurrr.video
+- Beginner Blurrr walkthrough, including moving layers and dragging keyframes: https://www.youtube.com/watch?v=ihuLRpf-L3c
