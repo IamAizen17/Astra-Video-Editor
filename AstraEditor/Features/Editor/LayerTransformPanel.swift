@@ -140,16 +140,21 @@ struct LayerTransformPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             modeTabs
-            valueDisplay
-            Rectangle().fill(AstraTheme.separator).frame(height: 1)
-            HStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 utilityRail
-                ZStack(alignment: .topTrailing) {
-                    controlSurface
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .layoutPriority(1)
-                    transformOptionsMenu
-                        .padding(6)
+                VStack(spacing: 0) {
+                    valueDisplay
+                        .frame(maxWidth: 260)
+                        .frame(maxWidth: .infinity)
+                    Rectangle().fill(AstraTheme.separator).frame(height: 1)
+                    ZStack(alignment: .topTrailing) {
+                        controlSurface
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .layoutPriority(1)
+                        transformOptionsMenu
+                            .padding(6)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .padding(.horizontal, 10)
