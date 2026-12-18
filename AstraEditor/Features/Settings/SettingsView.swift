@@ -135,7 +135,7 @@ struct SettingsView: View {
                     }
                 }
 
-                section("EDITING", "Choose how the timeline behaves when a layer is selected.") {
+                section("EDITING & PREFERENCES", "Timeline behavior and application-level display preferences.") {
                     Toggle(isOn: $showAllLayersWhenSelected) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Show All Layers")
@@ -163,9 +163,7 @@ struct SettingsView: View {
                     }
                     .tint(AstraTheme.accent)
                     .accessibilityLabel("Trackpad snapping")
-                }
-
-                section("PREFERENCES", "Application-level display preferences.") {
+                    divider
                     settingRow("Interface Language", detail: "English is the currently supported interface language.") {
                         Text("English")
                             .font(.system(size: 11, weight: .semibold))
