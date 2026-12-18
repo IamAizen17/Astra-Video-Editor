@@ -7,6 +7,7 @@ struct HomeView: View {
     let onOpen: (EditorProject) -> Void
     var onOpenAI: () -> Void = {}
     var onOpenProjects: () -> Void = {}
+    @State private var welcomeEmphasis = false
 
     private var recentProjects: [EditorProject] {
         Array(store.projects.sorted { $0.modifiedAt > $1.modifiedAt }.prefix(3))
@@ -17,26 +18,20 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8).fill(AstraTheme.accent).frame(width: 32, height: 32)
-                        Image(systemName: "a.square.fill")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(.white)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("WELCOME TO ASTRA EDITOR").font(.custom("AvenirNext-DemiBold", size: 11)).tracking(1.1)
+                            .foregroundStyle(welcomeEmphasis ? AstraTheme.primaryText : AstraTheme.accent)
+                        Text("Your next composition starts here.").font(.system(size: 10, weight: .medium)).foregroundStyle(AstraTheme.secondaryText)
                     }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("ASTRA")
-                            .font(.system(size: 15, weight: .heavy, design: .rounded))
-                            .tracking(1.5)
-                            .foregroundStyle(AstraTheme.primaryText)
-                        Text("MOTION DESIGN")
-                            .font(.system(size: 8, weight: .semibold, design: .monospaced))
-                            .tracking(1.1)
-                            .foregroundStyle(AstraTheme.secondaryText)
-                    }
-                    Spacer()
-                    AstraCompactIconButton(symbol: "sparkles", accessibilityLabel: "AI Features", action: onOpenAI)
+                    Spacer(minLength: 0)
+                    Image(systemName: "sparkles").font(.system(size: 21, weight: .medium)).foregroundStyle(AstraTheme.accent)
                 }
+                .padding(.horizontal, 14).frame(height: 66)
+                .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(AstraTheme.accent).frame(width: 3).padding(.vertical, 10) }
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(AstraTheme.separator, lineWidth: 0.8))
+                .onAppear { withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { welcomeEmphasis = true } }
 
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -188,7 +183,7 @@ struct ProjectThumbnail: View {
             if let thumbnail {
                 Image(uiImage: thumbnail)
                     .resizable()
-                    .scaledToFill()
+                    .scaledToFit()
             } else {
                 Color(hex: project.backgroundHex)
                 Image(systemName: "play.rectangle")
@@ -200,7 +195,8 @@ struct ProjectThumbnail: View {
                 .padding(8)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: height)
+        .aspectRatio(CGFloat(project.width) / CGFloat(max(project.height, 1)), contentMode: .fit)
+        .frame(maxHeight: height)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: 7))
         .overlay(RoundedRectangle(cornerRadius: 7).stroke(AstraTheme.separator, lineWidth: 0.8))

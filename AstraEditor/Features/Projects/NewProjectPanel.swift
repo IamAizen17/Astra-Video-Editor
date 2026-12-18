@@ -37,6 +37,12 @@ struct NewProjectPanel: View {
     private let frameRates = [24, 25, 30, 48, 50, 60, 90, 120]
     private let backgrounds = ["#090B0F", "#000000", "#FFFFFF", "#202B36", "#163A2B", "#382020"]
 
+    private var selectedAspectDimensions: (Int, Int) {
+        if aspect == "Custom" { return (Int(customWidth) ?? 1080, Int(customHeight) ?? 1080) }
+        let preset = aspects.first { $0.title == aspect } ?? aspects[3]
+        return (preset.width, preset.height)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -64,12 +70,22 @@ struct NewProjectPanel: View {
 
                     VStack(alignment: .leading, spacing: 9) {
                         AstraSectionLabel(title: "Aspect Ratio")
+                        HStack(spacing: 11) {
+                            AspectPreview(width: selectedAspectDimensions.0, height: selectedAspectDimensions.1, selected: true).frame(width: 58, height: 42)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(aspect).font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(AstraTheme.primaryText)
+                                Text("\(resolvedDimensions().width) × \(resolvedDimensions().height)").font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(10).background(AstraTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+                        .animation(.spring(response: 0.32, dampingFraction: 0.74), value: aspect)
                         HStack(spacing: 7) {
                             ForEach(aspects) { preset in
                                 Button { aspect = preset.title } label: {
                                     VStack(spacing: 5) {
                                         AspectPreview(width: preset.width, height: preset.height, selected: aspect == preset.title)
-                                            .frame(height: 31)
+                                            .frame(height: 28)
                                         Text(preset.title)
                                             .font(.system(size: 8, weight: aspect == preset.title ? .bold : .medium))
                                             .foregroundStyle(aspect == preset.title ? AstraTheme.accent : AstraTheme.secondaryText)
@@ -286,6 +302,7 @@ private struct AspectPreview: View {
                 .fill(selected ? AstraTheme.accent.opacity(0.18) : AstraTheme.elevated)
                 .frame(width: min(frameWidth, geometry.size.width), height: min(frameHeight, geometry.size.height))
                 .overlay(RoundedRectangle(cornerRadius: 3).stroke(selected ? AstraTheme.accent : AstraTheme.secondaryText.opacity(0.35), lineWidth: selected ? 2 : 1))
+                .animation(.spring(response: 0.32, dampingFraction: 0.74), value: ratio)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

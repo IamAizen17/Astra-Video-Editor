@@ -9,7 +9,7 @@ private enum ProjectSettingsTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var symbol: String {
         switch self {
-        case .format: return "rectangle.expand"
+        case .format: return "aspectratio"
         case .preview: return "eye"
         case .editing: return "slider.horizontal.3"
         case .mediaImport: return "square.and.arrow.down"
@@ -91,37 +91,28 @@ struct ProjectSettingsPanel: View {
     private var formatContent: some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionTitle("COMPOSITION FORMAT")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
+            HStack(spacing: 12) {
+                CompositionAspectPreview(ratio: aspectValue(selectedAspect)).frame(width: 62, height: 48)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(selectedAspect == "Custom" ? "Custom composition" : "\(selectedAspect) composition").font(.system(size: 12, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                    Text("\(project.width) × \(project.height) pixels").font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
+                }
+                Spacer(minLength: 0)
+                Menu {
                     ForEach(["16:9", "9:16", "4:5", "1:1", "4:3", "Custom"], id: \.self) { aspect in
-                        let ratio = aspectValue(aspect)
-                        let selected = selectedAspect == aspect
-                        Button {
-                            selectedAspect = aspect
-                            applyAspect(aspect)
-                        } label: {
-                            VStack(spacing: 5) {
-                                GeometryReader { proxy in
-                                    let w = ratio > 1 ? proxy.size.width : proxy.size.height * ratio
-                                    let h = ratio > 1 ? proxy.size.width / ratio : proxy.size.height
-                                    RoundedRectangle(cornerRadius: 3)
-                                        .fill(selected ? AstraTheme.accent.opacity(0.2) : AstraTheme.elevated)
-                                        .frame(width: min(w, proxy.size.width), height: min(h, proxy.size.height))
-                                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(selected ? AstraTheme.accent : AstraTheme.secondaryText.opacity(0.35), lineWidth: selected ? 1.5 : 0.8))
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                }
-                                .frame(height: 32)
-                                Text(aspect).font(.system(size: 8, weight: .semibold))
-                            }
-                            .foregroundStyle(selected ? AstraTheme.accent : AstraTheme.secondaryText)
-                            .frame(width: 58, height: 56)
-                            .background(selected ? AstraTheme.accent.opacity(0.08) : AstraTheme.surface, in: RoundedRectangle(cornerRadius: 7))
-                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? AstraTheme.accent.opacity(0.7) : AstraTheme.separator, lineWidth: 0.7))
+                        Button { selectedAspect = aspect; applyAspect(aspect) } label: {
+                            if selectedAspect == aspect { Label(aspect, systemImage: "checkmark") } else { Text(aspect) }
                         }
-                        .buttonStyle(.plain)
                     }
+                } label: {
+                    HStack(spacing: 6) { Text("Change"); Image(systemName: "chevron.down") }
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                        .padding(.horizontal, 11).frame(height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.8))
                 }
             }
+            .padding(11).background(AstraTheme.elevated.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
             if selectedAspect == "Custom" {
                 VStack(alignment: .leading, spacing: 10) {
                     sectionTitle("CUSTOM DIMENSIONS")
@@ -136,21 +127,19 @@ struct ProjectSettingsPanel: View {
                         .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
                 }
             }
-            sectionTitle("RESOLUTION")
-            Picker("Resolution", selection: Binding(
-                get: { resolutionLabel },
-                set: { applyResolution($0) }
-            )) {
-                ForEach(["480p", "720p", "1080p", "1440p", "4K"], id: \.self) { Text($0).tag($0) }
-            }
-            .pickerStyle(.menu).tint(AstraTheme.accent)
-            HStack {
-                settingLabel("Frame rate")
-                Spacer()
-                Picker("Frame rate", selection: $project.frameRate) {
-                    ForEach([24, 25, 30, 48, 50, 60, 90, 120], id: \.self) { Text("\($0) FPS").tag($0) }
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    sectionTitle("RESOLUTION")
+                    Menu {
+                        ForEach(["480p", "720p", "1080p", "1440p", "4K"], id: \.self) { option in Button(option) { applyResolution(option) } }
+                    } label: { formatSelectionButton(resolutionLabel) }
                 }
-                .pickerStyle(.menu).tint(AstraTheme.accent)
+                VStack(alignment: .leading, spacing: 6) {
+                    sectionTitle("FRAME RATE")
+                    Menu {
+                        ForEach([24, 25, 30, 48, 50, 60, 90, 120], id: \.self) { value in Button("\(value) FPS") { project.frameRate = value } }
+                    } label: { formatSelectionButton("\(project.frameRate) FPS") }
+                }
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -205,7 +194,7 @@ struct ProjectSettingsPanel: View {
                 previewQualityOption("Half", subtitle: "50% width and height. A balanced choice for most projects.", symbol: "square.resize")
                 previewQualityOption("Quarter", subtitle: "25% width and height. Faster interaction on demanding compositions.", symbol: "square")
                 previewQualityOption("Eighth", subtitle: "12.5% width and height. Lowest preview workload for heavy scenes.", symbol: "square.dashed")
-                previewQualityOption("1/16", subtitle: "6.25% width and height. Lowest preview workload for demanding scenes.", symbol: "square.dashed.inset.filled")
+                previewQualityOption("Sixteenth", subtitle: "6.25% width and height. Lowest preview workload for demanding scenes.", symbol: "square.dashed.inset.filled")
             }
             .padding(10)
             .background(AstraTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
@@ -344,6 +333,17 @@ struct ProjectSettingsPanel: View {
         !["16:9", "9:16", "4:5", "1:1", "4:3"].contains {
             abs(Double(project.width) / Double(max(project.height, 1)) - aspectValue($0)) < 0.015
         }
+    }
+
+    private func formatSelectionButton(_ value: String) -> some View {
+        HStack(spacing: 6) {
+            Text(value).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(AstraTheme.primaryText)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(AstraTheme.secondaryText)
+        }
+        .padding(.horizontal, 10).frame(height: 38)
+        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.8))
     }
 
     private var resolutionLabel: String {
@@ -485,5 +485,22 @@ private struct NumericEntry: View {
         let cleaned = text.replacingOccurrences(of: suffix, with: "")
         if let parsed = Double(cleaned) { value = min(max(parsed, range.lowerBound), range.upperBound) }
         syncText()
+    }
+}
+
+
+private struct CompositionAspectPreview: View {
+    let ratio: Double
+    var body: some View {
+        GeometryReader { geometry in
+            let safeRatio = min(max(ratio, 0.25), 4)
+            let width = safeRatio >= 1 ? geometry.size.width : geometry.size.height * safeRatio
+            let height = safeRatio >= 1 ? geometry.size.width / safeRatio : geometry.size.height
+            RoundedRectangle(cornerRadius: 4, style: .continuous).fill(AstraTheme.accent.opacity(0.16))
+                .frame(width: min(width, geometry.size.width), height: min(height, geometry.size.height))
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(AstraTheme.accent, lineWidth: 1.5))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.spring(response: 0.32, dampingFraction: 0.74), value: safeRatio)
+        }
     }
 }

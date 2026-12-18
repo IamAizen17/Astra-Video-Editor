@@ -287,6 +287,7 @@ final class ProjectStore: ObservableObject {
     func save(_ project: EditorProject) {
         var updated = project
         updated.modifiedAt = Date()
+        updateSavedProject(updated)
         pendingSaves[updated.id] = updated
         saveTasks[updated.id]?.cancel()
         saveTasks[updated.id] = Task { [weak self] in

@@ -5,6 +5,8 @@ private enum ProjectSort: String, CaseIterable {
     case recent = "Recently Modified"
     case oldest = "Date Created"
     case alphabetical = "Name"
+    case pinned = "Pinned First"
+    case favorites = "Favorites"
 }
 
 struct ProjectsView: View {
@@ -29,14 +31,20 @@ struct ProjectsView: View {
     @State private var pendingImportProject: EditorProject?
     @State private var pendingImportMediaCount = 0
     @State private var packageActivity: String?
+    @State private var tagInput = ""
+    @State private var showingTagEditor = false
 
     private var visibleProjects: [EditorProject] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let filtered = store.projects.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+        let filtered = store.projects.filter { project in
+            query.isEmpty || project.name.localizedCaseInsensitiveContains(query) || project.tags.contains(where: { $0.localizedCaseInsensitiveContains(query) })
+        }
         switch sort {
         case .recent: return filtered.sorted { $0.modifiedAt > $1.modifiedAt }
         case .oldest: return filtered.sorted { $0.createdAt < $1.createdAt }
         case .alphabetical: return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case .pinned: return filtered.sorted { $0.isPinned == $1.isPinned ? $0.modifiedAt > $1.modifiedAt : $0.isPinned }
+        case .favorites: return filtered.filter(\.isFavorite).sorted { $0.modifiedAt > $1.modifiedAt }
         }
     }
 
@@ -47,7 +55,7 @@ struct ProjectsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(selectedProjectIDs.isEmpty ? "Projects" : "Select Projects")
                             .font(.system(size: 19, weight: .semibold))
-                        Text(selectedProjectIDs.isEmpty ? "\(store.projects.count) saved project\(store.projects.count == 1 ? "" : "s")" : "\(selectedProjectIDs.count) selected")
+                        Text(selectedProjectIDs.isEmpty ? "\(store.projects.count) projects · Sorted by \(sort.rawValue)" : "\(selectedProjectIDs.count) selected")
                             .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
                     }
                     Spacer()
@@ -134,6 +142,13 @@ struct ProjectsView: View {
         }
         .background(AstraTheme.background)
         .scrollDismissesKeyboard(.interactively)
+        .alert("Edit Project Tags", isPresented: $showingTagEditor) {
+            TextField("Tags separated by commas", text: $tagInput)
+            Button("Save", action: saveProjectTags)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Add searchable tags such as client, social, draft or campaign.")
+        }
         .overlay {
             if let packageActivity {
                 VStack(spacing: 10) {
@@ -289,8 +304,13 @@ struct ProjectsView: View {
                         Text(project.modifiedAt, style: .relative)
                             .font(.system(size: 9))
                             .foregroundStyle(AstraTheme.subtleText)
+                        if !project.tags.isEmpty {
+                            Text(project.tags.prefix(3).joined(separator: " · ")).font(.system(size: 8, weight: .medium)).foregroundStyle(AstraTheme.accent).lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 0)
+                    if project.isPinned { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(AstraTheme.accent) }
+                    if project.isFavorite { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(AstraTheme.accent) }
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 20))
@@ -319,6 +339,9 @@ struct ProjectsView: View {
     
     @ViewBuilder
     private func projectActionMenu(_ project: EditorProject) -> some View {
+        Button { updateProjectMetadata(project) { $0.isFavorite.toggle() } } label: { Label(project.isFavorite ? "Remove Favorite" : "Add to Favorites", systemImage: project.isFavorite ? "star.slash" : "star") }
+        Button { updateProjectMetadata(project) { $0.isPinned.toggle() } } label: { Label(project.isPinned ? "Unpin Project" : "Pin Project", systemImage: project.isPinned ? "pin.slash" : "pin") }
+        Button { selectedProject = project; tagInput = project.tags.joined(separator: ", "); showingTagEditor = true } label: { Label("Edit Tags…", systemImage: "tag") }
         Button { toggleSelection(project) } label: { Label("Select", systemImage: "checkmark.circle") }
         Button {
             selectedProject = project
@@ -338,6 +361,9 @@ struct ProjectsView: View {
 
     @ViewBuilder
     private func projectContextMenu(_ project: EditorProject, isSelected: Bool) -> some View {
+        Button { updateProjectMetadata(project) { $0.isFavorite.toggle() } } label: { Label(project.isFavorite ? "Remove Favorite" : "Add to Favorites", systemImage: project.isFavorite ? "star.slash" : "star") }
+        Button { updateProjectMetadata(project) { $0.isPinned.toggle() } } label: { Label(project.isPinned ? "Unpin Project" : "Pin Project", systemImage: project.isPinned ? "pin.slash" : "pin") }
+        Button { selectedProject = project; tagInput = project.tags.joined(separator: ", "); showingTagEditor = true } label: { Label("Edit Tags…", systemImage: "tag") }
         Button { toggleSelection(project) } label: {
             Label(isSelected ? "Deselect" : "Select", systemImage: isSelected ? "checkmark.circle.fill" : "checkmark.circle")
         }
@@ -356,6 +382,19 @@ struct ProjectsView: View {
             selectedProject = project
             showingDelete = true
         } label: { Label("Delete", systemImage: "trash") }
+    }
+
+    private func updateProjectMetadata(_ project: EditorProject, _ update: (inout EditorProject) -> Void) {
+        var updated = project
+        update(&updated)
+        store.save(updated)
+    }
+
+    private func saveProjectTags() {
+        guard let selectedProject else { return }
+        var updated = selectedProject
+        updated.tags = Array(Set(tagInput.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })).sorted()
+        store.save(updated)
     }
 
     private func toggleSelection(_ project: EditorProject) {

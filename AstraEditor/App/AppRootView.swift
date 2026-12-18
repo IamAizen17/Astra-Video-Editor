@@ -22,7 +22,9 @@ struct AppRootView: View {
             AnyView(
             ZStack {
                 AstraTheme.background.ignoresSafeArea()
-                AnyView(Group {
+                VStack(spacing: 0) {
+                    AstraBrandHeader()
+                    Group {
                     switch selectedSection {
                     case .home: HomeView(onCreate: presentNewProject, onOpen: openProject, onOpenAI: { selectedSection = .ai }, onOpenProjects: { selectedSection = .projects })
                     case .projects: ProjectsView(onOpen: openProject, selectedProjectIDs: $selectedProjectIDs)
@@ -31,7 +33,8 @@ struct AppRootView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .id(activeTheme))
+                .id(activeTheme)
+                }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { navigationDock }
             .toolbar(.hidden, for: .navigationBar)
@@ -99,6 +102,7 @@ struct AppRootView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("New project")
+                    dockButton("AI", symbol: "sparkles", section: .ai)
                     dockButton("Settings", symbol: "gearshape.fill", section: .settings)
                 }
                 .padding(.horizontal, 9)
@@ -233,6 +237,26 @@ private struct AIFeaturesView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(AstraTheme.background)
+    }
+}
+
+
+private struct AstraBrandHeader: View {
+    var body: some View {
+        HStack(spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(AstraTheme.accent).frame(width: 30, height: 30)
+                Image(systemName: "a.square.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("ASTRA").font(.custom("AvenirNext-DemiBold", size: 15)).tracking(2.1).foregroundStyle(AstraTheme.primaryText)
+                Text("MOTION DESIGN").font(.system(size: 8, weight: .semibold, design: .monospaced)).tracking(1.2).foregroundStyle(AstraTheme.secondaryText)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
+        .frame(maxWidth: 920).frame(maxWidth: .infinity, alignment: .leading)
         .background(AstraTheme.background)
     }
 }
