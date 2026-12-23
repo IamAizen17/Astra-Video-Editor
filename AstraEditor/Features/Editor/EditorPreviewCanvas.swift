@@ -58,6 +58,7 @@ struct EditorPreviewCanvas: View {
     @Binding var scale: Double
     var isScaleLocked: Bool = false
     var showGrid: Bool = false
+    var anchorPointCrosshair: CGPoint? = nil
     var motionPathPoints: [EditorMotionPathPoint] = []
     var motionPathCurve: [CGPoint] = []
     var motionPathCurrentPosition: CGPoint? = nil
@@ -109,6 +110,16 @@ struct EditorPreviewCanvas: View {
                         renderingPreview
                     case .empty:
                         emptyPreview
+                    }
+                    if let anchorPointCrosshair {
+                        GeometryReader { markerGeometry in
+                            AnchorPointCrosshair()
+                                .position(
+                                    x: min(max(anchorPointCrosshair.x, 0), 1) * markerGeometry.size.width,
+                                    y: min(max(anchorPointCrosshair.y, 0), 1) * markerGeometry.size.height
+                                )
+                        }
+                        .allowsHitTesting(false)
                     }
                     if !motionPathPoints.isEmpty {
                         motionPathOverlay
@@ -651,5 +662,27 @@ private struct CompositionGridOverlay: View {
             .stroke(Color.white.opacity(0.4), style: StrokeStyle(lineWidth: 0.6, dash: [4, 4]))
         }
         .allowsHitTesting(false)
+    }
+}
+
+
+private struct AnchorPointCrosshair: View {
+    private let armLength: CGFloat = 6
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.white, lineWidth: 1.25)
+                .frame(width: 17, height: 17)
+            Circle()
+                .fill(AstraTheme.accent)
+                .frame(width: 4, height: 4)
+            Capsule().fill(AstraTheme.accent).frame(width: armLength, height: 1.5).offset(x: -7)
+            Capsule().fill(AstraTheme.accent).frame(width: armLength, height: 1.5).offset(x: 7)
+            Capsule().fill(AstraTheme.accent).frame(width: 1.5, height: armLength).offset(y: -7)
+            Capsule().fill(AstraTheme.accent).frame(width: 1.5, height: armLength).offset(y: 7)
+        }
+        .frame(width: 22, height: 22)
+        .shadow(color: .black.opacity(0.55), radius: 2, x: 0, y: 1)
     }
 }

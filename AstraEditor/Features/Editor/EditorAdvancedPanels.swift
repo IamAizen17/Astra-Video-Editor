@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import Photos
 import UniformTypeIdentifiers
 
@@ -6,6 +7,8 @@ struct AudioLayerSettingsPanel: View {
     let settings: TimelineAudioSettings
     let frameRate: Int
     let currentFrame: Int
+    let layerStartFrame: Int
+    @Binding private var viewport: TimelineViewportModel
     let onSeekFrame: (Int) -> Void
     let onChange: (TimelineAudioSettings) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -17,10 +20,12 @@ struct AudioLayerSettingsPanel: View {
     @State private var fadeInFrames: Double
     @State private var fadeOutFrames: Double
 
-    init(settings: TimelineAudioSettings, frameRate: Int, currentFrame: Int = 0, onSeekFrame: @escaping (Int) -> Void = { _ in }, onChange: @escaping (TimelineAudioSettings) -> Void) {
+    init(settings: TimelineAudioSettings, frameRate: Int, currentFrame: Int = 0, layerStartFrame: Int = 0, viewport: Binding<TimelineViewportModel>, onSeekFrame: @escaping (Int) -> Void = { _ in }, onChange: @escaping (TimelineAudioSettings) -> Void) {
         self.settings = settings
         self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
         self.currentFrame = max(currentFrame, 0)
+        self.layerStartFrame = max(layerStartFrame, 0)
+        self._viewport = viewport
         self.onSeekFrame = onSeekFrame
         self.onChange = onChange
         _volume = State(initialValue: settings.volume)
@@ -233,6 +238,8 @@ struct AudioLayerSettingsPanel: View {
                 currentFrame: currentFrame,
                 frameRate: frameRate,
                 initialProperty: "audioVolume",
+                layerStartFrame: layerStartFrame,
+                viewport: $viewport,
                 onSeekFrame: onSeekFrame,
                 onPreviewChange: { updated in
                     volumeKeyframes = updated
@@ -245,6 +252,21 @@ struct AudioLayerSettingsPanel: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+    }
+
+    private func delayFeedbackField(effectID: UUID) -> some View {
+        let feedback = parameterBinding(effectID, key: "feedback", fallback: 20)
+        return HStack {
+            Text("Feedback")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(AstraTheme.secondaryText)
+            Spacer()
+            TextField("Feedback", value: feedback, format: FloatingPointFormatStyle<Double>.number)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 96)
         }
     }
 
@@ -297,13 +319,25 @@ struct AudioLayerSettingsPanel: View {
 
 @MainActor
 struct CompositionExportPanel: View {
+    private enum ExportOutputKind: Equatable {
+        case video
+        case projectFile
+    }
+
     let project: EditorProject
     let composition: TimelineComposition
     let repository: ProjectRepository
     @ObservedObject var service: CompositionExportService
     @ObservedObject var queueService: RenderQueueService
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: ProjectStore
     @State private var selectedResolution = "Original"
+    @State private var selectedOutput: ExportOutputKind = .video
+    @State private var showingVideoSettings = false
+    @State private var showingProjectPackageExport = false
+    @State private var showingProjectFileExporter = false
+    @State private var exportDocument: AstraProjectDocument?
+    @State private var isPreparingPackage = false
     @State private var selectedFrameRate: Int
     @State private var selectedQuality = "High"
     @State private var exportedURL: URL?
@@ -318,6 +352,9 @@ struct CompositionExportPanel: View {
     @State private var availableStorageBytes: Int64?
     @State private var isCheckingStorage = true
     @State private var estimatedOutputBytes: Int64 = 0
+    @AppStorage("astra.export.autoSaveToPhotos") private var autoSaveRendersToPhotos = true
+    @State private var savingQueueJobIDs: Set<UUID> = []
+    @State private var queuePhotoSaveMessages: [UUID: String] = [:]
 
     private let resolutions = ["Original", "480p", "720p", "1080p", "1440p", "2160p"]
     private let qualities = ["Low", "Medium", "High", "Ultra"]
@@ -343,36 +380,59 @@ struct CompositionExportPanel: View {
 
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if service.isExporting {
-                        exportingContent
-                    } else if let exportedURL {
-                        completedContent(url: exportedURL)
-                    } else {
-                        settingsContent
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 13) {
+                        if service.isExporting {
+                            exportingContent
+                        } else if let exportedURL {
+                            completedContent(url: exportedURL)
+                        } else if showingVideoSettings {
+                            settingsContent
+                        } else {
+                            outputSelectionContent
+                        }
+                        if let errorMessage {
+                            Text(errorMessage)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(Color.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    .padding(14)
+                    .frame(maxWidth: 620)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(16)
+                .background(AstraTheme.background)
+
+                if !service.isExporting && exportedURL == nil {
+                    exportFooter
+                }
             }
             .background(AstraTheme.background)
-            .navigationTitle("Render Composition")
+            .navigationTitle(showingVideoSettings ? "Video" : "Export & Share")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if showingVideoSettings {
+                        Button {
+                            showingVideoSettings = false
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .accessibilityLabel("Back to export formats")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
                         .foregroundStyle(AstraTheme.accent)
+                        .disabled(service.isExporting || isPreparingPackage)
                 }
             }
         }
         .preferredColorScheme(.dark)
-        .interactiveDismissDisabled(service.isExporting)
+        .interactiveDismissDisabled(service.isExporting || isPreparingPackage)
         .onChange(of: service.progress, perform: updateRenderEstimate)
         .onChange(of: selectedResolution) { _ in updateEstimatedOutputSize() }
         .onChange(of: selectedQuality) { _ in updateEstimatedOutputSize() }
@@ -388,12 +448,198 @@ struct CompositionExportPanel: View {
             }
         }
         .onDisappear { if service.isExporting { service.cancel() } }
+        .sheet(isPresented: $showingProjectPackageExport) {
+            ProjectPackageExportSheet(projectName: project.name) { includeMedia in
+                isPreparingPackage = true
+                Task { @MainActor in
+                    let data = await store.exportProject(project, includeMedia: includeMedia)
+                    isPreparingPackage = false
+                    guard let data else {
+                        errorMessage = store.lastError ?? "Project package export failed."
+                        AppFeedbackCenter.shared.presentError("Project export failed", errorMessage ?? "Unknown error")
+                        return
+                    }
+                    exportDocument = AstraProjectDocument(data: data)
+                    showingProjectFileExporter = true
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .fileExporter(
+            isPresented: $showingProjectFileExporter,
+            document: exportDocument,
+            contentType: .data,
+            defaultFilename: project.name.replacingOccurrences(of: " ", with: "-") + ".astrapjf"
+        ) { result in
+            switch result {
+            case .success:
+                AppFeedbackCenter.shared.presentSuccess("Project exported", "The Astra project package was saved successfully.")
+            case .failure(let error):
+                errorMessage = "Project export failed: \(error.localizedDescription)"
+                AppFeedbackCenter.shared.presentError("Project export failed", error.localizedDescription)
+            }
+        }
+    }
+
+    private var outputSelectionContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 10) {
+                    Image(systemName: "film")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(AstraTheme.accent)
+                        .frame(width: 36, height: 36)
+                        .background(AstraTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(project.name)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                        Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                    }
+                    Spacer()
+                }
+                Rectangle().fill(AstraTheme.separator).frame(height: 0.8)
+                metricRow("AVAILABLE SPACE", value: availableStorageLabel)
+                metricRow("FILE SIZE (ESTIMATE)", value: estimatedOutputBytes > 0 ? ByteCountFormatter.string(fromByteCount: estimatedOutputBytes, countStyle: .file) : "Calculating…")
+            }
+            .padding(12)
+            .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
+
+            Button { selectedOutput = .video } label: {
+                outputOption(
+                    title: "Video",
+                    subtitle: "MP4 · H.264",
+                    symbol: "film",
+                    selected: selectedOutput == .video
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button { selectedOutput = .projectFile } label: {
+                outputOption(
+                    title: "Project File",
+                    subtitle: ".astrapjf · Editable project with optional media",
+                    symbol: "doc.on.doc",
+                    selected: selectedOutput == .projectFile
+                )
+            }
+            .buttonStyle(.plain)
+
+            AstraUnavailableFeatureRow(
+                title: "Current Frame as PNG",
+                detail: "Still-image rendering and share/save integration are not implemented.",
+                symbol: "photo",
+                statusLabel: "NO ENCODER"
+            )
+            AstraUnavailableFeatureRow(
+                title: "Image Sequence",
+                detail: "Numbered PNG frame export and archive packaging are not implemented.",
+                symbol: "square.stack.3d.up",
+                statusLabel: "NO ENCODER"
+            )
+            AstraUnavailableFeatureRow(
+                title: "GIF",
+                detail: "Animated GIF encoding and frame quantization are not implemented.",
+                symbol: "play.rectangle",
+                statusLabel: "NO ENCODER"
+            )
+        }
+    }
+
+    private func outputOption(title: String, subtitle: String, symbol: String, selected: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(selected ? AstraTheme.accent : AstraTheme.secondaryText)
+                .frame(width: 34, height: 34)
+                .background(selected ? AstraTheme.accent.opacity(0.12) : AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AstraTheme.primaryText)
+                Text(subtitle)
+                    .font(.system(size: 9))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(selected ? AstraTheme.accent : AstraTheme.subtleText)
+        }
+        .padding(10)
+        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(selected ? AstraTheme.accent : AstraTheme.separator, lineWidth: selected ? 1.2 : 0.8))
+    }
+
+    private var exportFooter: some View {
+        Button {
+            if showingVideoSettings {
+                startExport()
+            } else if selectedOutput == .video {
+                showingVideoSettings = true
+            } else {
+                showingProjectPackageExport = true
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if isPreparingPackage { ProgressView().tint(.white) }
+                else { Image(systemName: "square.and.arrow.up") }
+                Text(isPreparingPackage ? "Preparing…" : "Export")
+                    .font(.system(size: 13, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+        .disabled(isPreparingPackage || (showingVideoSettings && (queueService.isWorking || queueService.jobs.contains { $0.state == .queued || $0.state == .rendering })))
+        .padding(.horizontal, 14)
+        .padding(.top, 9)
+        .padding(.bottom, 8)
+        .background(AstraTheme.surface)
+        .overlay(alignment: .top) { Rectangle().fill(AstraTheme.separator).frame(height: 0.8) }
     }
 
     private var settingsContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 13) {
             VStack(alignment: .leading, spacing: 8) {
-                sectionLabel("RESOLUTION")
+                AstraSectionLabel(title: "Output Format", trailing: "Supported")
+                HStack(spacing: 9) {
+                    Image(systemName: "film")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(AstraTheme.accent)
+                        .frame(width: 34, height: 34)
+                        .background(AstraTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Video · MP4")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                        Text("H.264 video with mixed timeline audio")
+                            .font(.system(size: 9))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                    }
+                    Spacer()
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(AstraTheme.accent)
+                }
+                .padding(9)
+                .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.accent.opacity(0.55), lineWidth: 0.8))
+                AstraUnavailableFeatureRow(
+                    title: "HEVC / H.265",
+                    detail: "The current video writer exports H.264 only.",
+                    symbol: "film",
+                    statusLabel: "NO ENCODER"
+                )
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                sectionLabel("EXPORT RESOLUTION")
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(resolutions, id: \.self) { resolution in
                         selectionButton(resolution, selected: selectedResolution == resolution) {
@@ -401,6 +647,27 @@ struct CompositionExportPanel: View {
                         }
                     }
                 }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                sectionLabel("CODEC")
+                HStack(spacing: 8) {
+                    Text("H.264 / AVC")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 7))
+                    Text("H.265 / HEVC")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(AstraTheme.subtleText)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(AstraTheme.separator, style: StrokeStyle(lineWidth: 0.8, dash: [3, 3])))
+                }
+                Text("HEVC is unavailable because the current export writer only configures H.264.")
+                    .font(.system(size: 8))
+                    .foregroundStyle(AstraTheme.subtleText)
             }
             VStack(alignment: .leading, spacing: 8) {
                 sectionLabel("FRAME RATE")
@@ -438,22 +705,7 @@ struct CompositionExportPanel: View {
             }
             .padding(12)
             .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-            Button(action: startExport) {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.up.right.video")
-                    Text("Start Render")
-                    Spacer()
-                    Text("\(dimensions.width) × \(dimensions.height)")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .opacity(0.75)
-                }
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(AstraTheme.background)
-                .padding(15)
-                .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 13))
-            }
-            .buttonStyle(.plain)
-            .disabled(queueService.isWorking || queueService.jobs.contains { $0.state == .queued || $0.state == .rendering })
+
             Button(action: queueRender) {
                 Label("Add to Render Queue", systemImage: "text.badge.plus")
                     .font(.system(size: 12, weight: .semibold))
@@ -522,6 +774,18 @@ struct CompositionExportPanel: View {
                                     .foregroundStyle(Color.red)
                                     .lineLimit(2)
                             }
+                            if let photoError = job.photoSaveErrorMessage {
+                                Text("Photos: \(photoError)")
+                                    .font(.system(size: 8))
+                                    .foregroundStyle(Color.orange)
+                                    .lineLimit(2)
+                            }
+                            if let message = queuePhotoSaveMessages[job.id] {
+                                Text(message)
+                                    .font(.system(size: 8))
+                                    .foregroundStyle(AstraTheme.secondaryText)
+                                    .lineLimit(2)
+                            }
                         }
                         Spacer(minLength: 4)
                         if job.state == .queued {
@@ -549,6 +813,14 @@ struct CompositionExportPanel: View {
                                 Image(systemName: "square.and.arrow.up").font(.system(size: 12))
                             }
                             .accessibilityLabel("Share rendered video")
+                            Button { saveQueueVideo(job) } label: {
+                                Image(systemName: savingQueueJobIDs.contains(job.id)
+                                      ? "hourglass"
+                                      : (job.photoSavedAt == nil ? "photo.badge.plus" : "checkmark.circle.fill"))
+                                    .font(.system(size: 12))
+                            }
+                            .disabled(savingQueueJobIDs.contains(job.id) || job.photoSavedAt != nil)
+                            .accessibilityLabel(job.photoSavedAt == nil ? "Save queued render to Photos" : "Already saved to Photos")
                             Button { queueService.remove(job.id) } label: {
                                 Image(systemName: "xmark").font(.system(size: 9))
                             }
@@ -647,14 +919,17 @@ struct CompositionExportPanel: View {
             Button {
                 saveToPhotos(url)
             } label: {
-                Label(isSaving ? "Saving…" : "Save to Photos", systemImage: "photo.badge.plus")
+                Label(
+                    isSaving ? "Saving…" : ((saveMessage == "Saved to Photos." || saveMessage == "Automatically saved to Photos.") ? "Saved to Photos" : "Save to Photos"),
+                    systemImage: "photo.badge.plus"
+                )
                     .font(.system(size: 12, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(13)
                     .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                     .foregroundStyle(AstraTheme.primaryText)
             }
-            .disabled(isSaving)
+            .disabled(isSaving || saveMessage == "Saved to Photos." || saveMessage == "Automatically saved to Photos.")
             if let saveMessage {
                 Text(saveMessage)
                     .font(.system(size: 10, weight: .medium))
@@ -830,6 +1105,7 @@ struct CompositionExportPanel: View {
             )
         } catch {
             errorMessage = error.localizedDescription
+            AppFeedbackCenter.shared.presentError("Could not queue render", error.localizedDescription)
         }
     }
 
@@ -849,40 +1125,69 @@ struct CompositionExportPanel: View {
         lastProgress = 0
         smoothedSecondsPerProgress = nil
         let settings = makeSettings()
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Astra-\(UUID().uuidString).mp4")
+        let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let renderDirectory = documentsDirectory.appendingPathComponent("Astra Renders", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: renderDirectory, withIntermediateDirectories: true)
+        } catch {
+            errorMessage = "Could not prepare render storage: \(error.localizedDescription)"
+            return
+        }
+        let url = renderDirectory.appendingPathComponent("Astra-\(UUID().uuidString).mp4")
         Task {
             do {
-                exportedURL = try await service.export(
+                let completedURL = try await service.export(
                     project: project,
                     compositionID: composition.id,
                     repository: repository,
                     outputURL: url,
                     settings: settings
                 )
+                exportedURL = completedURL
+                if autoSaveRendersToPhotos {
+                    isSaving = true
+                    do {
+                        try await VideoPhotoLibraryService.saveVideo(at: completedURL)
+                        saveMessage = "Automatically saved to Photos."
+                    } catch {
+                        saveMessage = "Render completed, but automatic Photos save failed: \(error.localizedDescription)"
+                    }
+                    isSaving = false
+                }
+                AppFeedbackCenter.shared.presentSuccess("Render complete", "\(project.name) was rendered successfully.")
             } catch {
                 errorMessage = error.localizedDescription
+                AppFeedbackCenter.shared.presentError("Render failed", error.localizedDescription)
             }
         }
     }
 
     private func saveToPhotos(_ url: URL) {
+        guard !isSaving else { return }
         isSaving = true
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized else {
-                DispatchQueue.main.async {
-                    isSaving = false
-                    saveMessage = "Photo library access was not granted."
-                }
-                return
+        Task {
+            defer { isSaving = false }
+            do {
+                try await VideoPhotoLibraryService.saveVideo(at: url)
+                saveMessage = "Saved to Photos."
+            } catch {
+                saveMessage = error.localizedDescription
             }
-            PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
-            } completionHandler: { success, error in
-                DispatchQueue.main.async {
-                    isSaving = false
-                    saveMessage = success ? "Saved to Photos." : (error?.localizedDescription ?? "Could not save the video.")
-                }
+        }
+    }
+
+    private func saveQueueVideo(_ job: RenderQueueJob) {
+        guard !savingQueueJobIDs.contains(job.id) else { return }
+        savingQueueJobIDs.insert(job.id)
+        Task {
+            defer { savingQueueJobIDs.remove(job.id) }
+            do {
+                try await VideoPhotoLibraryService.saveVideo(at: job.outputURL)
+                queueService.markPhotoSaved(job.id)
+                queuePhotoSaveMessages[job.id] = "Saved to Photos."
+            } catch {
+                queuePhotoSaveMessages[job.id] = error.localizedDescription
             }
         }
     }
@@ -1006,70 +1311,155 @@ struct ElementsPanel: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showingProjects = false
     @State private var includeMedia = true
-    private let items: [(String, String, TimelineLayerSource?)] = [
-        ("Null", "point.3.connected.trianglepath.dotted", .null),
-        ("Empty Group", "folder.badge.plus", .group),
-        ("Project", "square.stack.3d.up", nil),
+
+    private struct Item: Identifiable {
+        let title: String
+        let symbol: String
+        let source: TimelineLayerSource?
+        let unavailableReason: String?
+        var id: String { title }
+    }
+
+    private let items = [
+        Item(title: "Camera", symbol: "camera", source: nil, unavailableReason: "Camera layers have no projection or rendering engine."),
+        Item(title: "Null", symbol: "point.3.connected.trianglepath.dotted", source: .null, unavailableReason: nil),
+        Item(title: "Empty Group", symbol: "folder.badge.plus", source: .group, unavailableReason: nil),
+        Item(title: "Project", symbol: "square.stack.3d.up", source: nil, unavailableReason: nil),
+        Item(title: "Transitions", symbol: "arrow.left.arrow.right", source: nil, unavailableReason: "Transition models and rendering are not implemented."),
+        Item(title: "3D Particles", symbol: "sparkles", source: nil, unavailableReason: "No particle simulation or 3D renderer is available."),
+        Item(title: "Aurora", symbol: "sun.horizon", source: nil, unavailableReason: "No Aurora effect engine is available."),
+        Item(title: "Adjustment Layer", symbol: "slider.horizontal.3", source: nil, unavailableReason: "Adjustment compositing is not implemented.")
     ]
-    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+    private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
     var body: some View {
-        NavigationView {
-            VStack(alignment: .leading, spacing: 15) {
-                Text("ELEMENTS").font(.system(size: 10, weight: .bold, design: .monospaced)).tracking(1.5).foregroundStyle(AstraTheme.accent)
-                LazyVGrid(columns: columns, spacing: 10) {
-                    ForEach(items, id: \.0) { item in
-                        Button {
-                            if item.0 == "Project" { showingProjects = true }
-                            else if let source = item.2 { onAdd(source, item.0); dismiss() }
-                        } label: {
-                            VStack(spacing: 9) {
-                                Image(systemName: item.1).font(.system(size: 21, weight: .medium))
-                                    .foregroundStyle(AstraTheme.accent)
-                                Text(item.0).font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                                    .multilineTextAlignment(.center).lineLimit(2).frame(height: 28)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    AstraSectionLabel(title: "Elements")
+                    LazyVGrid(columns: columns, spacing: 8) {
+                        ForEach(items) { item in
+                            if let reason = item.unavailableReason {
+                                unavailableTile(item, reason: reason)
+                            } else {
+                                Button {
+                                    if item.title == "Project" {
+                                        showingProjects = true
+                                    } else if let source = item.source {
+                                        onAdd(source, item.title)
+                                        dismiss()
+                                    }
+                                } label: {
+                                    VStack(spacing: 8) {
+                                        Image(systemName: item.symbol)
+                                            .font(.system(size: 20, weight: .medium))
+                                            .foregroundStyle(AstraTheme.accent)
+                                        Text(item.title)
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(AstraTheme.primaryText)
+                                        Text(item.title == "Null" ? "Control layer" : (item.title == "Project" ? "Import project" : "Organize layers"))
+                                            .font(.system(size: 8))
+                                            .foregroundStyle(AstraTheme.secondaryText)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 76)
+                                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.8))
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .frame(maxWidth: .infinity).frame(height: 106)
-                            .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 14))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(AstraTheme.separator, lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
                     }
+                    Text("Nulls and groups do not render pixels. Project imports create editable nested composition layers.")
+                        .font(.system(size: 9))
+                        .foregroundStyle(AstraTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Nulls are non-rendering control layers. Empty groups organize related layers.")
-                    .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
-                Spacer()
+                .padding(12)
+                .frame(maxWidth: 620)
+                .frame(maxWidth: .infinity)
             }
-            .padding(18).background(AstraTheme.background)
-            .navigationTitle("Elements").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .background(AstraTheme.background)
+            .navigationTitle("Elements")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AstraTheme.accent)
+                }
+            }
             .sheet(isPresented: $showingProjects) {
-                NavigationView {
+                NavigationStack {
                     VStack(spacing: 0) {
-                        Toggle("Include imported media", isOn: $includeMedia).font(.system(size: 12, weight: .medium))
-                            .tint(AstraTheme.accent).padding(16)
+                        Toggle("Include imported media", isOn: $includeMedia)
+                            .font(.system(size: 11, weight: .medium))
+                            .tint(AstraTheme.accent)
+                            .padding(12)
                         Text(includeMedia ? "Media files are copied into this project." : "Only layers and nested compositions are imported.")
-                            .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
+                            .font(.system(size: 9))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 8)
                         List(store.projects.filter { $0.id != currentProjectID }) { project in
                             Button {
                                 onImportProject(project, includeMedia)
                                 showingProjects = false
                                 dismiss()
                             } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(project.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(project.name)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(AstraTheme.primaryText)
                                     Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
-                                        .font(.system(size: 10, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
+                                        .font(.system(size: 9, design: .monospaced))
+                                        .foregroundStyle(AstraTheme.secondaryText)
                                 }
                             }
+                            .listRowBackground(AstraTheme.surface)
+                        }
+                        .scrollContentBackground(.hidden)
+                    }
+                    .background(AstraTheme.background)
+                    .navigationTitle("Import Project")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Cancel") { showingProjects = false }
                         }
                     }
-                    .background(AstraTheme.background).navigationTitle("Import Project").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showingProjects = false } } }
                 }
             }
         }
+        .preferredColorScheme(.dark)
+    }
+
+    private func unavailableTile(_ item: Item, reason: String) -> some View {
+        VStack(spacing: 7) {
+            Image(systemName: item.symbol)
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(AstraTheme.subtleText)
+            Text(item.title)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(AstraTheme.secondaryText)
+            Text("NO ENGINE")
+                .font(.system(size: 7, weight: .bold, design: .monospaced))
+                .foregroundStyle(AstraTheme.subtleText)
+            Text(reason)
+                .font(.system(size: 7))
+                .foregroundStyle(AstraTheme.subtleText)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 76)
+        .padding(.horizontal, 4)
+        .background(AstraTheme.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, style: StrokeStyle(lineWidth: 0.8, dash: [3, 3])))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(item.title), unavailable. \(reason)")
     }
 }
 
@@ -1079,6 +1469,7 @@ struct EffectsPanel: View {
     let currentFrame: Int
     let frameRate: Int
     let layerStartFrame: Int
+    @Binding var viewport: TimelineViewportModel
     let autoKeyframeEnabled: Bool
     let onSeekFrame: (Int) -> Void
     let availableLayers: [TimelineLayer]
@@ -1086,16 +1477,21 @@ struct EffectsPanel: View {
     let onChange: ([TimelineEffect]) -> Void
     let onPackageChange: ([TimelinePackageEffect]) -> Void
     let onPackageLibraryChanged: () -> Void
+    let onAnchorPointChange: (CGPoint?) -> Void
+    let onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var stack: [TimelineEffect] = []
     @State private var packageStack: [TimelinePackageEffect] = []
     @State private var installedPackages: [CompiledEffectPackage] = []
+    @State private var installedAstraPackages: [String: AstraCompiledEffectPackage] = [:]
     @State private var packageRevision = 0
     @State private var selectedPackageEffectID: UUID?
     @State private var collapsedTypedGroups: Set<String> = []
-    @State private var showingPackageLibrary = false
-    @State private var showingPackageImporter = false
-    @State private var shouldPresentPackageImporter = false
+    @State private var showingAstraPackageManager = false
+    @State private var hasLoadedPackages = false
+    @State private var isLoadingPackages = false
+    @State private var needsPackageReload = false
+    @State private var needsRendererRefresh = false
     @State private var packageLoadError: String?
     @State private var packageLoadDiagnostics: [String] = []
     @State private var isReorderingEffects = false
@@ -1167,69 +1563,15 @@ struct EffectsPanel: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            if selectedEffect == nil && selectedPackageEffect == nil {
-                VStack(spacing: 12) {
-                Button {
-                    if selectedEffectID != nil || selectedPackageEffectID != nil {
-                        selectedEffectID = nil
-                        selectedPackageEffectID = nil
-                    } else {
-                        dismiss()
-                    }
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(AstraTheme.primaryText)
-                        .frame(width: 40, height: 42)
-                }
-                Spacer()
-                Menu {
-                    Button { copiedEffects = stack } label: { Label("Copy Effects", systemImage: "doc.on.doc") }
-                    Button { copiedPackageEffects = packageStack } label: { Label("Copy Package Stack", systemImage: "square.on.square") }
-                    Button {
-                        guard let copiedPackageEffects else { return }
-                        packageStack = copiedPackageEffects.map { var item = $0; item.id = UUID(); return item }
-                        commitPackages()
-                    } label: { Label("Paste Package Stack", systemImage: "doc.on.clipboard") }
-                    .disabled(copiedPackageEffects == nil)
-                    Button {
-                        guard let copiedEffects else { return }
-                        stack = copiedEffects.map { var item = $0; item.id = UUID(); return item }
-                        commit()
-                    } label: { Label("Paste Effects", systemImage: "doc.on.clipboard") }
-                    .disabled(copiedEffects == nil)
-                    Button {
-                        presetName = "My Effect Stack"
-                        presetEffectsToSave = stack
-                        showingSavePrompt = true
-                    } label: { Label("Save Effects", systemImage: "square.and.arrow.down") }
-                    Button { showingSavedEffects = true } label: { Label("My Effects", systemImage: "square.grid.2x2") }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AstraTheme.secondaryText)
-                        .frame(width: 40, height: 42)
-                }
+        VStack(spacing: 0) {
+            packageDiagnosticsBanner
+            if let effect = selectedEffect {
+                effectDetails(effect)
+            } else if let packageEffect = selectedPackageEffect {
+                packageEffectDetails(packageEffect)
+            } else {
+                effectStack
             }
-            .frame(width: 52)
-            .padding(.vertical, 12)
-            .background(AstraTheme.surface.opacity(0.72))
-
-                Rectangle().fill(AstraTheme.separator).frame(width: 1)
-            }
-
-            VStack(spacing: 0) {
-                packageDiagnosticsBanner
-                if let effect = selectedEffect {
-                    effectDetails(effect)
-                } else if let packageEffect = selectedPackageEffect {
-                    packageEffectDetails(packageEffect)
-                } else {
-                    effectStack
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(AstraTheme.background)
         .contentShape(Rectangle())
@@ -1240,19 +1582,28 @@ struct EffectsPanel: View {
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
                         selectedEffectID = nil
                         selectedPackageEffectID = nil
+                        onAnchorPointChange(nil)
                     }
                 }
         )
-        .animation(.spring(response: 0.30, dampingFraction: 0.88), value: selectedEffectID)
-        .animation(.spring(response: 0.30, dampingFraction: 0.88), value: selectedPackageEffectID)
+        .animation(.easeOut(duration: 0.16), value: selectedEffectID)
+        .animation(.easeOut(duration: 0.16), value: selectedPackageEffectID)
         .onAppear {
             stack = effects
             packageStack = packageEffects
             savedPresets = loadPresets()
             loadInstalledPackages()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .astraEffectPackagesDidChange)) { notification in
+            guard notification.userInfo?["source"] as? String != "bundled" else { return }
+            needsRendererRefresh = true
+            loadInstalledPackages()
+        }
         .sheet(isPresented: $showingLibrary) {
-            EffectLibraryPanel(packages: installedPackages) { package in
+            EffectLibraryPanel(
+                packages: Array(installedAstraPackages.values),
+                isLoading: !hasLoadedPackages
+            ) { package in
                 let reference = TimelinePackageEffect(
                     packageID: package.manifest.id,
                     packageVersion: package.manifest.version
@@ -1265,56 +1616,27 @@ struct EffectsPanel: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showingPackageLibrary, onDismiss: {
-            if shouldPresentPackageImporter {
-                showingPackageImporter = true
-                shouldPresentPackageImporter = false
-            }
-        }) {
-            InstalledEffectPackageLibraryPanel(packages: installedPackages, errorMessage: packageLoadError, onImport: {
-                showingPackageLibrary = false
-                shouldPresentPackageImporter = true
-            }) { package in
-                let reference = TimelinePackageEffect(packageID: package.manifest.id, packageVersion: package.manifest.version)
-                packageStack.append(reference)
-                selectedEffectID = nil
-                selectedPackageEffectID = reference.id
-                commitPackages()
-                showingPackageLibrary = false
-            }
+        .sheet(isPresented: $showingAstraPackageManager) {
+            AstraEffectPackageManagerView(
+                onPackagesChanged: {
+                    AstraEffectPackageCatalogCache.shared.invalidate()
+                    needsRendererRefresh = true
+                    loadInstalledPackages()
+                },
+                onAddPackage: { package in
+                    let reference = TimelinePackageEffect(
+                        packageID: package.manifest.id,
+                        packageVersion: package.manifest.version
+                    )
+                    packageStack.append(reference)
+                    selectedEffectID = nil
+                    selectedPackageEffectID = reference.id
+                    commitPackages()
+                    showingAstraPackageManager = false
+                }
+            )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
-        }
-        .fileImporter(isPresented: $showingPackageImporter, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
-            switch result {
-            case .success(let urls):
-                guard let url = urls.first else { return }
-                let hasSecurityScope = url.startAccessingSecurityScopedResource()
-                DispatchQueue.global(qos: .userInitiated).async {
-                    defer { if hasSecurityScope { url.stopAccessingSecurityScopedResource() } }
-                    let installation = Result { try EffectPackageService().install(at: url) }
-                    DispatchQueue.main.async {
-                        switch installation {
-                        case .success(let package):
-                            installedPackages.removeAll { $0.manifest.id == package.manifest.id }
-                            installedPackages.append(package)
-                            onPackageLibraryChanged()
-                            let reference = TimelinePackageEffect(packageID: package.manifest.id, packageVersion: package.manifest.version)
-                            packageStack.append(reference)
-                            selectedPackageEffectID = reference.id
-                            commitPackages()
-                            packageRevision += 1
-                            packageLoadError = nil
-                        case .failure(let error):
-                            packageLoadError = error.localizedDescription
-                            showingPackageLibrary = true
-                        }
-                    }
-                }
-            case .failure(let error):
-                packageLoadError = error.localizedDescription
-                showingPackageLibrary = true
-            }
         }
         .sheet(isPresented: $showingSavedEffects) {
             SavedEffectStacksPanel(presets: savedPresets) { preset in
@@ -1341,6 +1663,8 @@ struct EffectsPanel: View {
                     currentFrame: localFrame,
                     frameRate: frameRate,
                     initialProperty: property,
+                    layerStartFrame: layerStartFrame,
+                    viewport: $viewport,
                     onSeekFrame: onSeekFrame,
                     onPreviewChange: { updated in
                         update(effectID) { effect in
@@ -1363,6 +1687,8 @@ struct EffectsPanel: View {
                     currentFrame: localFrame,
                     frameRate: frameRate,
                     initialProperty: property,
+                    layerStartFrame: layerStartFrame,
+                    viewport: $viewport,
                     onSeekFrame: onSeekFrame,
                     onPreviewChange: { updated in
                         updatePackage(effectID) { effect in
@@ -1386,45 +1712,93 @@ struct EffectsPanel: View {
 
     private var effectStack: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("EFFECTS").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(1.4).foregroundStyle(AstraTheme.accent)
-                    Text("Effect stack").font(.system(size: 20, weight: .bold)).foregroundStyle(AstraTheme.primaryText)
+            HStack(spacing: 4) {
+                Button {
+                    if selectedEffectID != nil || selectedPackageEffectID != nil {
+                        selectedEffectID = nil
+                        selectedPackageEffectID = nil
+                        onAnchorPointChange(nil)
+                    } else {
+                        if let onClose { onClose() } else { dismiss() }
+                    }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .frame(width: 26, height: 28)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
                 }
-                Spacer()
-                HStack(spacing: 7) {
-                    if !stack.isEmpty || !packageStack.isEmpty {
-                        Button {
-                            isReorderingEffects.toggle()
-                            UISelectionFeedbackGenerator().selectionChanged()
-                        } label: {
-                            Text(isReorderingEffects ? "Done" : "Reorder")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(isReorderingEffects ? AstraTheme.accent : AstraTheme.secondaryText)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Button { showingPackageLibrary = true } label: {
-                        Image(systemName: "shippingbox")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(AstraTheme.primaryText)
-                            .frame(width: 36, height: 36)
-                            .background(AstraTheme.elevated, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Add installed effect package")
-                    Button { showingLibrary = true } label: {
-                        Label("Add Effect", systemImage: "plus")
+                .accessibilityLabel("Back")
+                Text("EFFECTS")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(1.1)
+                    .foregroundStyle(AstraTheme.accent)
+                Spacer(minLength: 2)
+                if !stack.isEmpty || !packageStack.isEmpty {
+                    Button {
+                        isReorderingEffects.toggle()
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    } label: {
+                        Image(systemName: isReorderingEffects ? "checkmark" : "arrow.up.arrow.down")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(AstraTheme.background)
-                            .padding(.horizontal, 12).padding(.vertical, 10)
-                            .background(AstraTheme.accent, in: Capsule())
+                            .foregroundStyle(isReorderingEffects ? AstraTheme.background : AstraTheme.primaryText)
+                            .frame(width: 26, height: 28)
+                            .background(isReorderingEffects ? AstraTheme.accent : AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
                     }
-                    .buttonStyle(.plain)
+                    .accessibilityLabel(isReorderingEffects ? "Finish reordering effects" : "Reorder effects")
                 }
+                Button { showingAstraPackageManager = true } label: {
+                    Image(systemName: "cube.transparent")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .frame(width: 26, height: 28)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .accessibilityLabel("Astra Packages")
+                Button { showingLibrary = true } label: {
+                    Image(systemName: "plus.magnifyingglass")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(AstraTheme.background)
+                        .frame(width: 26, height: 28)
+                        .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .accessibilityLabel("Open Effect Library")
+                Menu {
+                    Button { copiedEffects = stack } label: { Label("Copy Effects", systemImage: "doc.on.doc") }
+                    Button { copiedPackageEffects = packageStack } label: { Label("Copy Astra Effect Stack", systemImage: "square.on.square") }
+                    Button {
+                        guard let copiedEffects else { return }
+                        stack = copiedEffects.map { var item = $0; item.id = UUID(); return item }
+                        commit()
+                    } label: { Label("Paste Effects", systemImage: "doc.on.clipboard") }
+                    .disabled(copiedEffects == nil)
+                    Button {
+                        guard let copiedPackageEffects else { return }
+                        packageStack = copiedPackageEffects.map { var item = $0; item.id = UUID(); return item }
+                        commitPackages()
+                    } label: { Label("Paste Astra Effect Stack", systemImage: "doc.on.clipboard") }
+                    .disabled(copiedPackageEffects == nil)
+                    Button {
+                        presetName = "My Effect Stack"
+                        presetEffectsToSave = stack
+                        showingSavePrompt = true
+                    } label: { Label("Save Effects", systemImage: "square.and.arrow.down") }
+                    Button { showingSavedEffects = true } label: { Label("My Effects", systemImage: "square.grid.2x2") }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .frame(width: 26, height: 28)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .accessibilityLabel("More effect actions")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 18)
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 9)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(AstraTheme.separator).frame(height: 0.7)
+            }
             .padding(.bottom, 12)
 
             HStack {
@@ -1458,7 +1832,10 @@ struct EffectsPanel: View {
                                     .frame(width: 28, height: 34)
                             }
                             .buttonStyle(.plain)
-                            Button { selectedEffectID = effect.id } label: {
+                            Button {
+                                selectedEffectID = effect.id
+                                onAnchorPointChange(nil)
+                            } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: effect.kind.symbol).font(.system(size: 14)).foregroundStyle(AstraTheme.accent)
                                         .frame(width: 30, height: 30).background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
@@ -1505,12 +1882,13 @@ struct EffectsPanel: View {
                                 Button {
                                     selectedEffectID = nil
                                     selectedPackageEffectID = effect.id
+                                    onAnchorPointChange(nil)
                                 } label: {
                                     HStack(spacing: 10) {
                                         Image(systemName: "shippingbox.fill").font(.system(size: 14)).foregroundStyle(AstraTheme.accent)
                                             .frame(width: 30, height: 30).background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text(installedPackages.first(where: { $0.manifest.id == effect.packageID })?.manifest.name ?? effect.packageID)
+                                            Text(installedAstraPackages[AstraEffectParameterValueBridge.normalizedPackageID(effect.packageID)]?.manifest.name ?? installedPackages.first(where: { $0.manifest.id == effect.packageID })?.manifest.name ?? effect.packageID)
                                                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
                                             Text("PACKAGE · \(effect.packageVersion)").font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
                                         }
@@ -1701,7 +2079,23 @@ struct EffectsPanel: View {
 
             ScrollView {
                 VStack(spacing: 16) {
-                    if let package = installedPackages.first(where: {
+                    let nativePackageID = AstraEffectParameterValueBridge.normalizedPackageID(effect.packageID)
+                    if let package = installedAstraPackages[nativePackageID],
+                       package.manifest.version == effect.packageVersion {
+                        astraTypedPackageParameterSections(
+                            package.manifest.parameters,
+                            effect: effect,
+                            package: package
+                        )
+                        if package.manifest.parameters.isEmpty {
+                            Text(package.manifest.packageKind == .look
+                                 ? "This Look executes its declared effect chain in order."
+                                 : "This package has no adjustable parameters.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else if let package = installedPackages.first(where: {
                         $0.manifest.id == effect.packageID && $0.manifest.supportsVersion(effect.packageVersion)
                     }) {
                         if package.manifest.shaderContractVersion == 2 {
@@ -1791,6 +2185,371 @@ struct EffectsPanel: View {
                 }
                 .padding(16)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func astraTypedPackageParameterSections(
+        _ parameters: [AstraEffectParameterDefinition],
+        effect: TimelinePackageEffect,
+        package: AstraCompiledEffectPackage
+    ) -> some View {
+        let evaluated = AstraEffectParameterValueBridge.evaluatedValues(
+            for: effect,
+            manifest: package.manifest,
+            atFrame: localFrame
+        )
+        let visible = parameters.filter { parameter in
+            guard let condition = parameter.visibleWhen,
+                  let value = evaluated[condition.parameter] else {
+                return parameter.visibleWhen == nil
+            }
+            if let equals = condition.equals { return value.string == equals }
+            if let isEnabled = condition.isEnabled { return value.boolean == isEnabled }
+            return false
+        }
+        let groups = visible.reduce(into: [String]()) { result, parameter in
+            let group = parameter.group?.isEmpty == false ? parameter.group! : "General"
+            if !result.contains(group) { result.append(group) }
+        }
+
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(groups, id: \.self) { group in
+                VStack(alignment: .leading, spacing: 10) {
+                    Button {
+                        if collapsedTypedGroups.contains(group) {
+                            collapsedTypedGroups.remove(group)
+                        } else {
+                            collapsedTypedGroups.insert(group)
+                        }
+                    } label: {
+                        HStack {
+                            Text(group.uppercased())
+                                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                .tracking(1)
+                                .foregroundStyle(AstraTheme.accent)
+                            Spacer()
+                            Image(systemName: collapsedTypedGroups.contains(group) ? "chevron.right" : "chevron.down")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    if !collapsedTypedGroups.contains(group) {
+                        ForEach(visible.filter { ($0.group?.isEmpty == false ? $0.group! : "General") == group }) { parameter in
+                            if let value = evaluated[parameter.key] ?? parameter.defaultValue {
+                                astraTypedPackageParameterControl(parameter, value: value, effect: effect, package: package)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func astraTypedPackageParameterControl(
+        _ parameter: AstraEffectParameterDefinition,
+        value: AstraEffectParameterValue,
+        effect: TimelinePackageEffect,
+        package: AstraCompiledEffectPackage
+    ) -> some View {
+        let legacyDefinition = legacyDefinition(for: parameter)
+        VStack(alignment: .leading, spacing: 6) {
+            switch parameter.type {
+            case .float, .angle, .integer:
+                let scalar = value.components?.first ?? Double(value.integer ?? 0)
+                let lower = parameter.minimum ?? (scalar - 100)
+                let upper = parameter.maximum ?? (scalar + 100)
+                let range = lower < upper ? lower...upper : (scalar - 1)...(scalar + 1)
+                if let legacyDefinition {
+                    EffectParameterControl(
+                        parameter: EffectParameterDefinition(
+                            key: parameter.key,
+                            title: parameter.title,
+                            range: range,
+                            step: parameter.step ?? 0.01,
+                            suffix: parameter.unit ?? ""
+                        ),
+                        value: scalar
+                    ) { newValue in
+                        let astraValue: AstraEffectParameterValue
+                        switch parameter.type {
+                        case .integer: astraValue = .integer(Int(newValue.rounded()))
+                        case .angle: astraValue = .angle(newValue)
+                        default: astraValue = .float(newValue)
+                        }
+                        setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: astraValue)
+                    }
+                }
+            case .boolean:
+                Toggle(parameter.title, isOn: Binding(
+                    get: { value.boolean == true },
+                    set: { newValue in
+                        setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: .boolean(newValue))
+                    }
+                ))
+                .font(.system(size: 10, weight: .medium))
+                .tint(AstraTheme.accent)
+            case .enumeration, .channelSelector:
+                if let legacyDefinition {
+                    let options = legacyDefinition.options ?? []
+                    Picker(parameter.title, selection: Binding(
+                        get: { value.string ?? options.first?.id ?? "" },
+                        set: { selection in
+                            let selected = parameter.type == .channelSelector
+                                ? AstraEffectParameterValue.channelSelector(selection)
+                                : AstraEffectParameterValue.enumeration(selection)
+                            setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: selected)
+                        }
+                    )) {
+                        ForEach(options, id: \.id) { option in
+                            Text(option.title).tag(option.id)
+                        }
+                    }
+                    .font(.system(size: 10))
+                    .tint(AstraTheme.accent)
+                }
+            case .color:
+                let components = value.components ?? [1, 1, 1, 1]
+                ColorPicker(parameter.title, selection: Binding(
+                    get: {
+                        Color(
+                            red: components.indices.contains(0) ? components[0] : 1,
+                            green: components.indices.contains(1) ? components[1] : 1,
+                            blue: components.indices.contains(2) ? components[2] : 1,
+                            opacity: components.indices.contains(3) ? components[3] : 1
+                        )
+                    },
+                    set: { color in
+                        let uiColor = UIColor(color)
+                        var red: CGFloat = 1
+                        var green: CGFloat = 1
+                        var blue: CGFloat = 1
+                        var alpha: CGFloat = 1
+                        uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                        setAstraPackageParameter(
+                            effect.id,
+                            definition: parameter,
+                            legacyDefinition: legacyDefinition,
+                            value: .color(Double(red), Double(green), Double(blue), Double(alpha))
+                        )
+                    }
+                ))
+                .font(.system(size: 10, weight: .medium))
+                .tint(AstraTheme.accent)
+            case .point, .point3D:
+                let count = parameter.type == .point ? 2 : 3
+                let components = value.components ?? Array(repeating: 0, count: count)
+                ForEach(0..<count, id: \.self) { index in
+                    let component = components.indices.contains(index) ? components[index] : 0
+                    let axis = ["X", "Y", "Z"][index]
+                    EffectParameterControl(
+                        parameter: EffectParameterDefinition(
+                            key: "\(parameter.key)_\(axis.lowercased())",
+                            title: "\(parameter.title) · \(axis)",
+                            range: -1...1,
+                            step: parameter.step ?? 0.01,
+                            suffix: parameter.unit ?? ""
+                        ),
+                        value: component
+                    ) { newValue in
+                        var updated = components
+                        if updated.count < count { updated = Array(repeating: 0, count: count) }
+                        updated[index] = newValue
+                        let next: AstraEffectParameterValue = count == 2
+                            ? .point(updated[0], updated[1])
+                            : .point3D(updated[0], updated[1], updated[2])
+                        setAstraPackageParameter(effect.id, definition: parameter, legacyDefinition: legacyDefinition, value: next)
+                        onAnchorPointChange(normalizedEffectControlPoint(updated[0], updated[1]))
+                    }
+                }
+            case .lut:
+                Text("LUT resource: \(parameter.lutFile ?? value.string ?? "Unavailable")")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(AstraTheme.secondaryText)
+            case .path, .gradientCurve:
+                Text("Curve data: \(value.points?.count ?? 0) control points")
+                    .font(.system(size: 9))
+                    .foregroundStyle(AstraTheme.secondaryText)
+            case .layer:
+                Text("Layer reference: \(value.string ?? "Not assigned")")
+                    .font(.system(size: 9))
+                    .foregroundStyle(AstraTheme.secondaryText)
+            case .qualifier:
+                Text("Qualifier parameters: \(value.components?.count ?? 0) values")
+                    .font(.system(size: 9))
+                    .foregroundStyle(AstraTheme.secondaryText)
+            case .group, .button:
+                EmptyView()
+            }
+            if parameter.animatable != false,
+               parameter.type != .layer,
+               let legacyDefinition {
+                let isKeyframed = effect.keyframes?.contains {
+                    $0.property == parameter.key && $0.frame == localFrame
+                } ?? false
+                HStack(spacing: 12) {
+                    Spacer()
+                    Button {
+                        toggleAstraPackageKeyframe(effect, parameter: legacyDefinition, package: package, atFrame: localFrame)
+                    } label: {
+                        Image(systemName: isKeyframed ? "diamond.fill" : "diamond")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(isKeyframed ? AstraTheme.accent : AstraTheme.secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isKeyframed ? "Remove parameter keyframe" : "Add parameter keyframe")
+                    if [.float, .angle, .integer, .point, .point3D, .color].contains(parameter.type) {
+                        Button {
+                            openAstraPackageGraphEditor(effect, parameter: parameter, package: package)
+                        } label: {
+                            Image(systemName: "chart.xyaxis.line")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Open parameter graph editor")
+                    }
+                }
+            }
+        }
+        .onAppear {
+            if (parameter.type == .point || parameter.type == .point3D),
+               let components = value.components,
+               components.count >= 2 {
+                onAnchorPointChange(normalizedEffectControlPoint(components[0], components[1]))
+            }
+        }
+    }
+
+    private func normalizedEffectControlPoint(_ x: Double, _ y: Double) -> CGPoint {
+        CGPoint(
+            x: min(max((x + 1) * 0.5, 0), 1),
+            y: 1 - min(max((y + 1) * 0.5, 0), 1)
+        )
+    }
+
+    private func openAstraPackageGraphEditor(
+        _ effect: TimelinePackageEffect,
+        parameter: AstraEffectParameterDefinition,
+        package: AstraCompiledEffectPackage
+    ) {
+        guard let legacy = legacyDefinition(for: parameter),
+              let current = AstraEffectParameterValueBridge.evaluatedValues(
+                for: effect,
+                manifest: package.manifest,
+                atFrame: localFrame
+              )[parameter.key],
+              let legacyValue = AstraEffectParameterPacker.legacyValue(current, as: legacy.type) else {
+            return
+        }
+        var keyframes = effect.keyframes ?? []
+        if !keyframes.contains(where: { $0.property == parameter.key }) {
+            let components = typedKeyframeComponents(legacyValue, parameter: legacy)
+            guard !components.isEmpty else { return }
+            if localFrame > 0 {
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: parameter.key,
+                    frame: 0,
+                    values: components,
+                    interpolation: parameter.interpolation ?? .linear
+                )
+            }
+            keyframes = TimelineGraphEngine.addKeyframe(
+                keyframes,
+                property: parameter.key,
+                frame: localFrame,
+                values: components,
+                interpolation: parameter.interpolation ?? .linear
+            )
+        }
+        graphPackageEffectID = effect.id
+        graphPackageProperty = parameter.key
+        graphPackageKeyframes = keyframes
+        showingPackageGraphEditor = true
+    }
+
+    private func legacyDefinition(for definition: AstraEffectParameterDefinition) -> EffectPackageTypedParameter? {
+        guard let type = AstraEffectParameterPacker.legacyType(definition.type),
+              let defaultValue = definition.defaultValue,
+              let legacyDefault = AstraEffectParameterPacker.legacyValue(defaultValue, as: type) else {
+            return nil
+        }
+        let options: [EffectPackageOption]
+        if let declared = definition.options, !declared.isEmpty {
+            options = declared
+        } else if definition.type == .channelSelector {
+            options = ["rgba", "luminance", "red", "green", "blue", "alpha"].map {
+                EffectPackageOption(id: $0, title: $0.capitalized)
+            }
+        } else if definition.type == .lut, let path = definition.lutFile {
+            options = [EffectPackageOption(id: path, title: "LUT")]
+        } else {
+            options = []
+        }
+        return EffectPackageTypedParameter(
+            key: definition.key,
+            title: definition.title,
+            type: type,
+            defaultValue: legacyDefault,
+            minimum: definition.minimum,
+            maximum: definition.maximum,
+            step: definition.step,
+            unit: definition.unit,
+            animatable: definition.animatable,
+            interpolation: definition.interpolation,
+            group: definition.group,
+            options: options.isEmpty ? nil : options
+        )
+    }
+
+    private func setAstraPackageParameter(
+        _ id: UUID,
+        definition: AstraEffectParameterDefinition,
+        legacyDefinition: EffectPackageTypedParameter?,
+        value: AstraEffectParameterValue
+    ) {
+        guard let legacyDefinition,
+              let legacyValue = AstraEffectParameterPacker.legacyValue(value, as: legacyDefinition.type) else {
+            return
+        }
+        setTypedPackageParameter(id, parameter: legacyDefinition, value: legacyValue, atFrame: localFrame)
+    }
+
+    private func toggleAstraPackageKeyframe(
+        _ effect: TimelinePackageEffect,
+        parameter: EffectPackageTypedParameter,
+        package: AstraCompiledEffectPackage,
+        atFrame frame: Int
+    ) {
+        updatePackage(effect.id) { instance in
+            var keyframes = instance.keyframes ?? []
+            if let index = keyframes.firstIndex(where: { $0.property == parameter.key && $0.frame == frame }) {
+                keyframes.remove(at: index)
+            } else {
+                let evaluated = AstraEffectParameterValueBridge.evaluatedValues(
+                    for: instance,
+                    manifest: package.manifest,
+                    atFrame: frame
+                )
+                guard let value = evaluated[parameter.key],
+                      let legacyValue = AstraEffectParameterPacker.legacyValue(value, as: parameter.type) else {
+                    return
+                }
+                let components = typedKeyframeComponents(legacyValue, parameter: parameter)
+                guard !components.isEmpty else { return }
+                let discrete = parameter.type == .boolean || parameter.type == .enumeration
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
+                    property: parameter.key,
+                    frame: frame,
+                    values: components,
+                    interpolation: parameter.interpolation ?? (discrete ? .hold : .linear)
+                )
+            }
+            instance.keyframes = keyframes.isEmpty ? nil : keyframes
         }
     }
 
@@ -2085,6 +2844,7 @@ struct EffectsPanel: View {
                                     next[index] = value
                                     let typed = parameter.type == .point ? EffectParameterValue.point(next[0], next[1]) : EffectParameterValue.point3D(next[0], next[1], next[2])
                                     setTypedPackageParameter(effect.id, parameter: parameter, value: typed, atFrame: localFrame)
+                                    onAnchorPointChange(normalizedEffectControlPoint(next[0], next[1]))
                                 }
                             ), format: .number.precision(.fractionLength(0...2)))
                             .keyboardType(.decimalPad)
@@ -2148,6 +2908,13 @@ struct EffectsPanel: View {
                 }
             }
         }
+        .onAppear {
+            if (parameter.type == .point || parameter.type == .point3D),
+               let components = current?.components,
+               components.count >= 2 {
+                onAnchorPointChange(normalizedEffectControlPoint(components[0], components[1]))
+            }
+        }
     }
 
     private func typedKeyframeComponents(_ value: EffectParameterValue, parameter: EffectPackageTypedParameter) -> [Double] {
@@ -2175,17 +2942,34 @@ struct EffectsPanel: View {
         atFrame frame: Int
     ) {
         updatePackage(id) { effect in
-            if parameter.supportsAnimation, effect.keyframes?.contains(where: { $0.property == parameter.key }) == true {
+            let hasAnimation = effect.keyframes?.contains { $0.property == parameter.key } ?? false
+            if parameter.supportsAnimation && (hasAnimation || autoKeyframeEnabled) {
+                var keyframes = effect.keyframes ?? []
+                if frame > 0,
+                   !keyframes.contains(where: { $0.property == parameter.key && $0.frame == 0 }),
+                   let baseValue = effect.typedParameters?[parameter.key] ?? parameter.defaultValue {
+                    let baseComponents = typedKeyframeComponents(baseValue, parameter: parameter)
+                    if !baseComponents.isEmpty {
+                        keyframes = TimelineGraphEngine.addKeyframe(
+                            keyframes,
+                            property: parameter.key,
+                            frame: 0,
+                            values: baseComponents,
+                            interpolation: parameter.interpolation ?? .linear
+                        )
+                    }
+                }
                 let components = typedKeyframeComponents(value, parameter: parameter)
                 guard !components.isEmpty else { return }
                 let discrete = parameter.type == .boolean || parameter.type == .enumeration
-                effect.keyframes = TimelineGraphEngine.addKeyframe(
-                    effect.keyframes ?? [],
+                keyframes = TimelineGraphEngine.addKeyframe(
+                    keyframes,
                     property: parameter.key,
                     frame: frame,
                     values: components,
                     interpolation: parameter.interpolation ?? (discrete ? .hold : .linear)
                 )
+                effect.keyframes = keyframes.isEmpty ? nil : keyframes
             } else {
                 var values = effect.typedParameters ?? [:]
                 values[parameter.key] = value
@@ -2344,13 +3128,32 @@ struct EffectsPanel: View {
     }
 
     private func loadInstalledPackages() {
-        DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result {
-                let service = try EffectPackageService()
-                let packages = try service.installedPackages()
-                return (packages, service.lastLoadDiagnostics)
+        if let cached = AstraEffectPackageCatalogCache.shared.snapshotIfLoaded() {
+            installedPackages = cached.legacyPackages
+            installedAstraPackages = Dictionary(uniqueKeysWithValues: cached.astraPackages.map { ($0.manifest.id, $0) })
+            packageLoadDiagnostics = cached.legacyDiagnostics
+            packageLoadError = nil
+            hasLoadedPackages = true
+            if needsRendererRefresh {
+                needsRendererRefresh = false
+                onPackageLibraryChanged()
             }
+            migrateLegacyEffectsToPackages()
+            return
+        }
+
+        guard !isLoadingPackages else {
+            needsPackageReload = true
+            return
+        }
+        isLoadingPackages = true
+        let hadLoadedPackages = hasLoadedPackages
+        DispatchQueue.global(qos: .utility).async {
+            let result = Result { try AstraEffectPackageCatalogCache.shared.load() }
             DispatchQueue.main.async {
+                isLoadingPackages = false
+                let shouldReloadAgain = needsPackageReload
+                needsPackageReload = false
                 switch result {
                 case .success(let loaded):
                     let encoder = JSONEncoder()
@@ -2358,23 +3161,35 @@ struct EffectsPanel: View {
                         let manifest = (try? encoder.encode(package.manifest)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
                         return "\(manifest)#\(package.shaderDigest)"
                     })
-                    let nextLibrary = Set(loaded.0.map { package in
+                    let nextLibrary = Set(loaded.legacyPackages.map { package in
                         let manifest = (try? encoder.encode(package.manifest)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
                         return "\(manifest)#\(package.shaderDigest)"
                     })
-                    installedPackages = loaded.0
-                    if previousLibrary != nextLibrary {
+                    let previousAstra = Set(installedAstraPackages.values.map {
+                        "\($0.manifest.id)#\($0.manifest.version)#\($0.shaderSHA256 ?? "")"
+                    })
+                    let nextAstra = Set(loaded.astraPackages.map {
+                        "\($0.manifest.id)#\($0.manifest.version)#\($0.shaderSHA256 ?? "")"
+                    })
+                    installedPackages = loaded.legacyPackages
+                    installedAstraPackages = Dictionary(uniqueKeysWithValues: loaded.astraPackages.map { ($0.manifest.id, $0) })
+                    let libraryChanged = previousLibrary != nextLibrary || previousAstra != nextAstra
+                    if needsRendererRefresh || (hadLoadedPackages && libraryChanged) {
                         onPackageLibraryChanged()
                     }
-                    packageLoadDiagnostics = loaded.1
+                    needsRendererRefresh = false
+                    packageLoadDiagnostics = loaded.legacyDiagnostics
                     packageLoadError = nil
+                    hasLoadedPackages = true
                     migrateLegacyEffectsToPackages()
                 case .failure(let error):
                     installedPackages = []
+                    installedAstraPackages = [:]
                     packageLoadDiagnostics = []
                     packageLoadError = error.localizedDescription
+                    hasLoadedPackages = true
                 }
-                packageRevision += 1
+                if shouldReloadAgain { loadInstalledPackages() }
             }
         }
     }
@@ -2533,26 +3348,18 @@ private struct SavedEffectStack: Codable, Identifiable {
 }
 
 private struct EffectLibraryPanel: View {
-    let packages: [CompiledEffectPackage]
-    let onAdd: (CompiledEffectPackage) -> Void
+    let packages: [AstraCompiledEffectPackage]
+    let isLoading: Bool
+    let onAdd: (AstraCompiledEffectPackage) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
     @State private var selectedCategory: String?
 
     private var categories: [String] {
-        let available = Set(packages.map { $0.manifest.category })
-        let adobeOrder = [
-            "3D Channel", "Audio", "Blur & Sharpen", "Channel", "CINEMA 4D",
-            "Color Correction", "Distort", "Generate", "Immersive Video", "Keying",
-            "Matte", "Noise & Grain", "Obsolete", "Perspective", "Simulation",
-            "Stylize", "Text", "Time", "Transition", "Utility"
-        ]
-        let standard = adobeOrder.filter { available.contains($0) }
-        let custom = available.subtracting(adobeOrder).sorted()
-        return standard + custom
+        Array(Set(packages.map { $0.manifest.category })).sorted()
     }
 
-    private var filtered: [CompiledEffectPackage] {
+    private var filtered: [AstraCompiledEffectPackage] {
         packages.filter { package in
             let manifest = package.manifest
             let matchesCategory = selectedCategory == nil || manifest.category == selectedCategory
@@ -2562,94 +3369,89 @@ private struct EffectLibraryPanel: View {
                 || manifest.description.localizedCaseInsensitiveContains(search)
             return matchesCategory && matchesSearch
         }
-        .sorted {
-            $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
-        }
+        .sorted { $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending }
     }
 
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        categoryChip(title: "All", selected: selectedCategory == nil) {
-                            selectedCategory = nil
-                        }
+                    HStack(spacing: 7) {
+                        categoryChip(title: "All", selected: selectedCategory == nil) { selectedCategory = nil }
                         ForEach(categories, id: \.self) { category in
                             categoryChip(title: category, selected: selectedCategory == category) {
                                 selectedCategory = category
                             }
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
                 }
 
-                if filtered.isEmpty {
+                if isLoading {
+                    VStack(spacing: 10) {
+                        ProgressView().tint(AstraTheme.accent)
+                        Text("Loading bundled Astra effects…")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if filtered.isEmpty {
                     VStack(spacing: 8) {
-                        Image(systemName: "shippingbox")
+                        Image(systemName: "square.stack.3d.up")
                             .font(.system(size: 24))
                             .foregroundStyle(AstraTheme.secondaryText)
-                        Text(packages.isEmpty ? "No effects installed" : "No matching effects")
+                        Text(packages.isEmpty ? "No effects available" : "No matching effects")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AstraTheme.primaryText)
                         Text(packages.isEmpty
-                             ? "Add an .aethereffect package or bundle one in AstraEffects."
+                             ? "Bundled Astra effects could not be loaded. Open Astra Packages to inspect installed packages."
                              : "Try another category or search term.")
                             .font(.system(size: 10))
                             .foregroundStyle(AstraTheme.secondaryText)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(24)
+                    .padding(20)
                 } else {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
+                        LazyVStack(spacing: 7) {
                             ForEach(filtered, id: \.manifest.id) { package in
                                 Button {
                                     onAdd(package)
                                     dismiss()
                                 } label: {
-                                    VStack(alignment: .leading, spacing: 10) {
-                                        HStack {
-                                            Image(systemName: categorySymbol(package.manifest.category))
-                                                .font(.system(size: 17, weight: .semibold))
-                                                .foregroundStyle(AstraTheme.accent)
-                                                .frame(width: 38, height: 38)
-                                                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 11))
-                                            Spacer()
-                                            Image(systemName: "plus.circle.fill")
-                                                .font(.system(size: 18))
-                                                .foregroundStyle(AstraTheme.accent)
-                                        }
-                                        VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 9) {
+                                        Image(systemName: package.manifest.packageKind == .look ? "camera.filters" : categorySymbol(package.manifest.category))
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(AstraTheme.accent)
+                                            .frame(width: 32, height: 32)
+                                            .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
+                                        VStack(alignment: .leading, spacing: 3) {
                                             Text(package.manifest.name)
-                                                .font(.system(size: 12, weight: .bold))
+                                                .font(.system(size: 11, weight: .semibold))
                                                 .foregroundStyle(AstraTheme.primaryText)
-                                                .lineLimit(2)
-                                            Text(package.manifest.category.uppercased())
+                                                .lineLimit(1)
+                                            Text("\(package.manifest.packageKind == .look ? "LOOK" : package.manifest.category.uppercased()) · v\(package.manifest.version)")
                                                 .font(.system(size: 8, weight: .medium, design: .monospaced))
-                                                .foregroundStyle(AstraTheme.accent)
-                                            Text(package.manifest.description.isEmpty ? "GPU effect package" : package.manifest.description)
-                                                .font(.system(size: 9))
                                                 .foregroundStyle(AstraTheme.secondaryText)
-                                                .lineLimit(3)
-                                            Text("v\(package.manifest.version)")
-                                                .font(.system(size: 8, design: .monospaced))
-                                                .foregroundStyle(AstraTheme.subtleText)
+                                                .lineLimit(1)
                                         }
-                                        Spacer(minLength: 0)
+                                        Spacer(minLength: 2)
+                                        Image(systemName: "plus.circle.fill")
+                                            .font(.system(size: 17))
+                                            .foregroundStyle(AstraTheme.accent)
                                     }
-                                    .padding(12)
-                                    .frame(maxWidth: .infinity, minHeight: 154, alignment: .topLeading)
-                                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 14))
-                                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(AstraTheme.separator, lineWidth: 1))
+                                    .padding(9)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 11))
+                                    .overlay(RoundedRectangle(cornerRadius: 11).stroke(AstraTheme.separator, lineWidth: 0.7))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Add \(package.manifest.name)")
                             }
                         }
-                        .padding(14)
+                        .padding(10)
                     }
                     .scrollIndicators(.hidden)
                 }
@@ -2678,17 +3480,17 @@ private struct EffectLibraryPanel: View {
         case "Stylize": return "sparkles"
         case "Time": return "clock"
         case "Transition": return "arrow.left.arrow.right"
-        default: return "shippingbox"
+        default: return "square.stack.3d.up"
         }
     }
 
     private func categoryChip(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(selected ? AstraTheme.background : AstraTheme.primaryText)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 9)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
                 .background(selected ? AstraTheme.accent : AstraTheme.surface, in: Capsule())
                 .overlay(Capsule().stroke(selected ? AstraTheme.accent : AstraTheme.separator, lineWidth: 1))
         }
@@ -2743,57 +3545,62 @@ private struct EffectParameterControl: View {
         if parameter.step >= 0.001 { return 3 }
         return 4
     }
+    private var displayedValue: Double { isDragging ? editingValue : value }
+    private var progress: CGFloat {
+        CGFloat(min(max((displayedValue - parameter.range.lowerBound) / rangeSpan, 0), 1))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Text(parameter.title.uppercased())
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .tracking(0.7)
-                    .foregroundStyle(AstraTheme.secondaryText)
-                Spacer()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(parameter.title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AstraTheme.primaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
                 TextField("0", value: $editingValue, format: .number.precision(.fractionLength(0...valuePrecision)))
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(AstraTheme.accent)
-                    .frame(width: 82)
+                    .frame(width: 70)
                     .onSubmit { commitValue() }
             }
 
             GeometryReader { geometry in
                 let width = max(geometry.size.width, 1)
-                Canvas { context, size in
-                    let center = size.width / 2
-                    for index in -24...24 {
-                        let x = center + CGFloat(index) * 6
-                        let major = index.isMultiple(of: 5)
-                        let height: CGFloat = major ? 15 : 7
-                        var tick = Path()
-                        tick.move(to: CGPoint(x: x, y: size.height - height))
-                        tick.addLine(to: CGPoint(x: x, y: size.height))
-                        context.stroke(tick, with: .color(major ? AstraTheme.secondaryText : AstraTheme.separator), lineWidth: 1)
-                    }
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(AstraTheme.elevated)
+                        .frame(height: 6)
+                    Capsule()
+                        .fill(AstraTheme.accent.opacity(0.85))
+                        .frame(width: max(5, width * progress), height: 6)
+                    Circle()
+                        .fill(AstraTheme.primaryText)
+                        .frame(width: isDragging ? 19 : 16, height: isDragging ? 19 : 16)
+                        .overlay(Circle().stroke(AstraTheme.accent, lineWidth: 2))
+                        .shadow(color: AstraTheme.accent.opacity(0.3), radius: 4)
+                        .offset(x: min(max(width * progress - 8, 0), width - 16))
                 }
-                .overlay {
-                    Rectangle().fill(AstraTheme.accent).frame(width: 2, height: 24)
-                        .shadow(color: AstraTheme.accent.opacity(0.35), radius: 4)
-                }
-                .contentShape(Rectangle())
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle().inset(by: -8))
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { gesture in
                             if !isDragging {
-                                dragStartValue = editingValue
+                                dragStartValue = value
+                                editingValue = value
                                 lastHapticStep = nil
                                 isDragging = true
                             }
                             let sensitivity = rangeSpan * 0.42 / width
                             let raw = dragStartValue + Double(gesture.translation.width) * sensitivity
+                            let step = max(parameter.step, 0.000001)
                             let lowerBound = parameter.range.lowerBound
-                            let snapped = lowerBound + ((raw - lowerBound) / parameter.step).rounded() * parameter.step
+                            let snapped = lowerBound + ((raw - lowerBound) / step).rounded() * step
                             let bounded = min(max(snapped, lowerBound), parameter.range.upperBound)
-                            let stepIndex = Int(((bounded - parameter.range.lowerBound) / parameter.step).rounded())
+                            let stepIndex = Int(((bounded - lowerBound) / step).rounded())
                             if lastHapticStep != stepIndex {
                                 UISelectionFeedbackGenerator().selectionChanged()
                                 lastHapticStep = stepIndex
@@ -2807,205 +3614,28 @@ private struct EffectParameterControl: View {
                         }
                 )
             }
-            .frame(height: 26)
-            Text("\(String(format: "%.(valuePrecision)f", parameter.range.lowerBound))\(parameter.suffix)  ·  Drag to adjust  ·  \(String(format: "%.(valuePrecision)f", parameter.range.upperBound))\(parameter.suffix)")
-                .font(.system(size: 8, design: .monospaced))
-                .foregroundStyle(AstraTheme.subtleText)
+            .frame(height: 25)
+
+            HStack {
+                Text("\(String(format: "%.\(valuePrecision)f", parameter.range.lowerBound))\(parameter.suffix)")
+                Spacer()
+                Text("\(String(format: "%.\(valuePrecision)f", parameter.range.upperBound))\(parameter.suffix)")
+            }
+            .font(.system(size: 8, weight: .medium, design: .monospaced))
+            .foregroundStyle(AstraTheme.subtleText)
         }
         .onAppear { editingValue = value }
         .onChange(of: value) { editingValue = $0 }
-        .padding(12)
-        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .padding(10)
+        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .contain)
     }
 
     private func commitValue() {
+        let step = max(parameter.step, 0.000001)
         let lowerBound = parameter.range.lowerBound
-        let snapped = lowerBound + ((editingValue - lowerBound) / parameter.step).rounded() * parameter.step
+        let snapped = lowerBound + ((editingValue - lowerBound) / step).rounded() * step
         editingValue = min(max(snapped, lowerBound), parameter.range.upperBound)
         onChange(editingValue)
-    }
-}
-
-
-private struct InstalledEffectPackageLibraryPanel: View {
-    let packages: [CompiledEffectPackage]
-    let errorMessage: String?
-    let onImport: () -> Void
-    let onAdd: (CompiledEffectPackage) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationView {
-            List {
-                if let errorMessage {
-                    Text(errorMessage).font(.system(size: 11)).foregroundStyle(.red)
-                        .padding(.vertical, 8).listRowBackground(AstraTheme.surface)
-                }
-                if packages.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("No installed packages").font(.system(size: 14, weight: .semibold))
-                        Text("Install an .aethereffect package to add custom GPU effects here.")
-                            .font(.system(size: 11)).foregroundStyle(AstraTheme.secondaryText)
-                    }
-                    .padding(.vertical, 12)
-                    .listRowBackground(AstraTheme.surface)
-                }
-                ForEach(packages, id: \.manifest.id) { package in
-                    HStack(spacing: 12) {
-                        if let previewFile = package.manifest.previewFile,
-                           let image = UIImage(contentsOfFile: package.packageURL.appendingPathComponent(previewFile).path) {
-                            Image(uiImage: image).resizable().scaledToFill().frame(width: 58, height: 58).clipShape(RoundedRectangle(cornerRadius: 9))
-                        } else {
-                            Image(systemName: "shippingbox.fill").font(.system(size: 22)).foregroundStyle(AstraTheme.accent)
-                                .frame(width: 58, height: 58).background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(package.manifest.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                            Text(package.manifest.category.uppercased()).font(.system(size: 8, weight: .medium, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
-                            Text("v\(package.manifest.version)").font(.system(size: 9, design: .monospaced)).foregroundStyle(AstraTheme.subtleText)
-                        }
-                        Spacer()
-                        Button("Add") { onAdd(package); dismiss() }
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(AstraTheme.background)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(AstraTheme.accent, in: Capsule())
-                    }
-                    .padding(.vertical, 5)
-                    .listRowBackground(AstraTheme.surface)
-                }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(AstraTheme.background)
-            .navigationTitle("Effect Packages")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { onImport(); dismiss() } label: {
-                        Label("Import", systemImage: "square.and.arrow.down")
-                    }.foregroundStyle(AstraTheme.accent)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }.foregroundStyle(AstraTheme.accent)
-                }
-            }
-        }
-        .preferredColorScheme(.dark)
-    }
-}
-
-
-struct VectorDrawingPanel: View {
-    let onCommit: ([[Double]]) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var strokes: [[CGPoint]] = []
-    @State private var currentStroke: [CGPoint] = []
-    @State private var showingImporter = false
-    @State private var importMessage: String?
-
-    var body: some View {
-        NavigationView {
-            VStack(spacing: 14) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("VECTOR STUDIO").font(.system(size: 10, weight: .bold, design: .monospaced)).tracking(1.5).foregroundStyle(AstraTheme.accent)
-                        Text("Draw paths directly on the canvas").font(.system(size: 12)).foregroundStyle(AstraTheme.secondaryText)
-                    }
-                    Spacer()
-                    Button { strokes.removeAll(); currentStroke.removeAll() } label: {
-                        Image(systemName: "trash").foregroundStyle(AstraTheme.secondaryText).frame(width: 38, height: 38)
-                            .background(AstraTheme.surface, in: Circle())
-                    }
-                }
-                GeometryReader { geometry in
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 16).fill(Color(hex: "#101516"))
-                        Path { path in
-                            stride(from: CGFloat.zero, through: geometry.size.width, by: 24).forEach { x in
-                                path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: geometry.size.height))
-                            }
-                            stride(from: CGFloat.zero, through: geometry.size.height, by: 24).forEach { y in
-                                path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: geometry.size.width, y: y))
-                            }
-                        }.stroke(.white.opacity(0.045), lineWidth: 0.5)
-                        ForEach(strokes.indices, id: \.self) { index in
-                            Path { path in
-                                guard let first = strokes[index].first else { return }
-                                path.move(to: first)
-                                for point in strokes[index].dropFirst() { path.addLine(to: point) }
-                            }.stroke(AstraTheme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                        }
-                        Path { path in
-                            guard let first = currentStroke.first else { return }
-                            path.move(to: first)
-                            for point in currentStroke.dropFirst() { path.addLine(to: point) }
-                        }.stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 16)).contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { currentStroke.append($0.location) }
-                        .onEnded { _ in if !currentStroke.isEmpty { strokes.append(currentStroke) }; currentStroke.removeAll() })
-                }
-                .frame(minHeight: 220)
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("TRACKPAD").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
-                        Text("Drag to add points").font(.system(size: 9)).foregroundStyle(AstraTheme.subtleText)
-                    }
-                    Spacer()
-                    RoundedRectangle(cornerRadius: 12).fill(AstraTheme.surface).frame(width: 128, height: 68)
-                        .overlay(Image(systemName: "hand.draw").font(.system(size: 20)).foregroundStyle(AstraTheme.accent))
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .onChanged { currentStroke.append(CGPoint(x: $0.location.x / 128 * 320, y: $0.location.y / 68 * 180)) }
-                            .onEnded { _ in if !currentStroke.isEmpty { strokes.append(currentStroke) }; currentStroke.removeAll() })
-                }
-                HStack(spacing: 10) {
-                    Button { showingImporter = true } label: {
-                        Label("Import SVG", systemImage: "curlybraces").frame(maxWidth: .infinity).padding(12).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 11))
-                    }
-                }
-                .font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                if let importMessage { Text(importMessage).font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText) }
-                Button {
-                    let points = strokes.flatMap { $0.map { [Double($0.x / 320), Double($0.y / 180)] } }
-                    onCommit(points)
-                    dismiss()
-                } label: {
-                    Text("Create Vector Layer").font(.system(size: 12, weight: .bold)).foregroundStyle(AstraTheme.background)
-                        .frame(maxWidth: .infinity).padding(14).background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain).disabled(strokes.flatMap { $0 }.count < 2)
-            }
-            .padding(16).background(AstraTheme.background)
-            .navigationTitle("Vector Drawing").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [UTType(filenameExtension: "svg") ?? .data]) { result in
-                switch result {
-                case .success(let url): importSVG(url)
-                case .failure(let error): importMessage = error.localizedDescription
-                }
-            }
-        }
-    }
-
-    private func importSVG(_ url: URL) {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url), let xml = String(data: data, encoding: .utf8) else {
-            importMessage = "Could not read this SVG file."
-            return
-        }
-        let numbers = xml.replacingOccurrences(of: ",", with: " ").split(whereSeparator: { $0.isWhitespace }).compactMap { Double($0) }
-        guard numbers.count >= 4 else {
-            importMessage = "This SVG uses path syntax that is not supported by the basic point importer."
-            return
-        }
-        var points: [CGPoint] = []
-        for index in stride(from: 0, to: numbers.count - 1, by: 2) {
-            points.append(CGPoint(x: CGFloat(numbers[index]), y: CGFloat(numbers[index + 1])))
-        }
-        strokes.append(points)
-        importMessage = "Imported a basic point path. SVG commands, styling and groups are not fully supported."
     }
 }

@@ -7,13 +7,51 @@ private final class PreviewProxyExportSessionBox: @unchecked Sendable {
     init(_ session: AVAssetExportSession) { self.session = session }
 }
 
+private actor PreviewProxyWorkLimiter {
+    static let shared = PreviewProxyWorkLimiter()
+    private var isRunning = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        if !isRunning {
+            isRunning = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func release() {
+        if waiters.isEmpty {
+            isRunning = false
+        } else {
+            waiters.removeFirst().resume()
+        }
+    }
+}
+
 struct PreviewProxyService {
     static let highResolutionMinimumShortSide = 1_080
     static let highBitrateThreshold = 20_000_000.0
     static func shouldGenerate(width: Int, height: Int, estimatedBitrate: Double) -> Bool {
         min(width, height) >= highResolutionMinimumShortSide || (estimatedBitrate.isFinite && estimatedBitrate >= highBitrateThreshold)
     }
+
     func makeProxy(for media: MediaAsset, projectID: UUID, repository: ProjectRepository) async throws -> String? {
+        await PreviewProxyWorkLimiter.shared.acquire()
+        do {
+            try Task.checkCancellation()
+            let result = try await makeProxyWithPermit(for: media, projectID: projectID, repository: repository)
+            await PreviewProxyWorkLimiter.shared.release()
+            return result
+        } catch {
+            await PreviewProxyWorkLimiter.shared.release()
+            throw error
+        }
+    }
+
+    private func makeProxyWithPermit(for media: MediaAsset, projectID: UUID, repository: ProjectRepository) async throws -> String? {
         guard media.kind == .video else { return nil }
         let source = try repository.mediaURL(for: media, projectID: projectID)
         let asset = AVURLAsset(url: source)

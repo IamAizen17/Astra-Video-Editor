@@ -2,6 +2,62 @@ import XCTest
 @testable import AstraEditor
 
 final class TimelineGraphEngineTests: XCTestCase {
+    func testValueGraphSamplesUseVisibleRangeAndCompiledEvaluator() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "opacity", values: [0], interpolation: .linear),
+            TimelineKeyframe(frame: 20, property: "opacity", values: [100], interpolation: .linear)
+        ]
+        let samples = TimelineGraphEngine.valueGraphSamples(
+            keyframes: keyframes,
+            property: "opacity",
+            dimension: 0,
+            frameRange: 5...15,
+            sampleCount: 4
+        )
+        XCTAssertEqual(samples.count, 5)
+        XCTAssertEqual(samples.first?.frame, 5)
+        XCTAssertEqual(samples.last?.frame, 15)
+        XCTAssertEqual(samples[2].value, 50, accuracy: 0.0001)
+    }
+
+    func testSpeedGraphSamplesPreserveSignedVelocityInUnitsPerSecond() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "rotation", values: [10], interpolation: .linear),
+            TimelineKeyframe(frame: 10, property: "rotation", values: [0], interpolation: .linear)
+        ]
+        let samples = TimelineGraphEngine.speedGraphSamples(
+            keyframes: keyframes,
+            property: "rotation",
+            dimension: 0,
+            frameRange: 0...10,
+            frameRate: 30,
+            sampleCount: 4
+        )
+        XCTAssertEqual(samples.count, 5)
+        for sample in samples {
+            XCTAssertEqual(sample.value, -30, accuracy: 0.0001)
+        }
+    }
+
+    func testSpatialSpeedGraphSamplesUseVectorMagnitudePerSecond() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 0], interpolation: .linear),
+            TimelineKeyframe(frame: 30, property: "position", values: [30, 40], interpolation: .linear)
+        ]
+        let samples = TimelineGraphEngine.speedGraphSamples(
+            keyframes: keyframes,
+            property: "position",
+            dimension: 0,
+            frameRange: 0...30,
+            frameRate: 30,
+            sampleCount: 4
+        )
+        XCTAssertEqual(samples.count, 5)
+        for sample in samples {
+            XCTAssertEqual(sample.value, 50, accuracy: 0.0001)
+        }
+    }
+
     func testLinearTrackEvaluatesExactEndpointsAndMidpoint() {
         let keyframes = [
             TimelineKeyframe(frame: 0, property: "opacity", values: [0], interpolation: .linear),
@@ -636,4 +692,221 @@ final class TimelineGraphEngineTests: XCTestCase {
         XCTAssertTrue(result[1].isRoving == true)
         XCTAssertTrue(result[2].isRoving == true)
     }
+    func testCompiledEvaluatorIsReusedForSameCompositionLayerAndProperty() {
+        let compositionID = UUID()
+        let layerID = UUID()
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "position", values: [0, 10], interpolation: .linear),
+            TimelineKeyframe(frame: 20, property: "position", values: [200, 210], interpolation: .linear)
+        ]
+
+        let first = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 4,
+            layerID: layerID,
+            property: "position",
+            keyframes: keyframes,
+            fallback: [0, 10]
+        )
+        let second = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 4,
+            layerID: layerID,
+            property: "position",
+            keyframes: keyframes,
+            fallback: [0, 10]
+        )
+
+        XCTAssertTrue(first === second)
+        XCTAssertEqual(first.value(at: 10), [100, 110])
+    }
+
+    func testCompiledEvaluatorSeparatesLayerRevisionAndDiscreteTracks() {
+        let compositionID = UUID()
+        let layerID = UUID()
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "mode", values: [0]),
+            TimelineKeyframe(frame: 10, property: "mode", values: [1])
+        ]
+
+        let continuous = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 1,
+            layerID: layerID,
+            property: "mode",
+            keyframes: keyframes,
+            fallback: [0]
+        )
+        let otherLayer = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 1,
+            layerID: UUID(),
+            property: "mode",
+            keyframes: keyframes,
+            fallback: [0],
+            forceHold: true
+        )
+        let discrete = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 1,
+            layerID: layerID,
+            property: "mode",
+            keyframes: keyframes,
+            fallback: [0],
+            forceHold: true
+        )
+        let updatedRevision = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 2,
+            layerID: layerID,
+            property: "mode",
+            keyframes: keyframes,
+            fallback: [0],
+            forceHold: true
+        )
+
+        XCTAssertFalse(continuous === discrete)
+        XCTAssertFalse(discrete === otherLayer)
+        XCTAssertFalse(discrete === updatedRevision)
+        XCTAssertEqual(discrete.value(at: 5), [0])
+        XCTAssertEqual(updatedRevision.value(at: 10), [1])
+    }
+
+    func testActiveCompositeLayersPreserveTrackOrderAndExcludeMatteSources() {
+        let matteID = UUID()
+        let background = TimelineLayer(name: "Background", trackIndex: 0, source: .shape, durationFrames: 30)
+        let matte = TimelineLayer(id: matteID, name: "Matte", trackIndex: 1, source: .shape, durationFrames: 30)
+        let adjustment = TimelineLayer(name: "Adjustment", trackIndex: 2, source: .adjustment, durationFrames: 30)
+        let foreground = TimelineLayer(
+            name: "Foreground",
+            trackIndex: 3,
+            source: .shape,
+            durationFrames: 30,
+            matteSourceLayerID: matteID,
+            matteMode: .alpha
+        )
+        let composition = TimelineComposition(
+            name: "Composite",
+            width: 1920,
+            height: 1080,
+            frameRate: 60,
+            durationFrames: 30,
+            layers: [foreground, matte, adjustment, background]
+        )
+
+        let active = TimelineFrameScheduler.activeLayers(
+            in: composition,
+            at: 12,
+            excluding: [matteID]
+        )
+
+        XCTAssertEqual(active.map(\.id), [background.id, adjustment.id, foreground.id])
+        XCTAssertEqual(active.first?.trackIndex, 0)
+        XCTAssertEqual(active.last?.matteSourceLayerID, matteID)
+    }
+
+    func testHiddenGroupSuppressesDescendantLayersInCompositeSchedule() {
+        let groupID = UUID()
+        let group = TimelineLayer(
+            id: groupID,
+            name: "Hidden Group",
+            trackIndex: 0,
+            source: .group,
+            durationFrames: 30,
+            isVisible: false
+        )
+        let child = TimelineLayer(
+            name: "Child",
+            trackIndex: 1,
+            source: .shape,
+            durationFrames: 30,
+            parentLayerID: groupID
+        )
+        let independent = TimelineLayer(name: "Independent", trackIndex: 2, source: .shape, durationFrames: 30)
+        let composition = TimelineComposition(
+            name: "Grouped Composite",
+            width: 1280,
+            height: 720,
+            frameRate: 30,
+            durationFrames: 30,
+            layers: [group, child, independent]
+        )
+
+        let active = TimelineFrameScheduler.activeLayers(in: composition, at: 4)
+
+        XCTAssertEqual(active.map(\.id), [independent.id])
+    }
+
+    func testCompiledEvaluatorPreservesTemporalBezierAndSpatialTangents() {
+        let compositionID = UUID()
+        let layerID = UUID()
+        var first = TimelineKeyframe(
+            frame: 0,
+            property: "position",
+            values: [0, 0],
+            interpolation: .linear,
+            spatialOutTangent: [0, 12],
+            spatialBezierMode: .independent
+        )
+        first.setEase(dimension: 0, outgoingSpeed: 2, outgoingInfluence: 0.4)
+        var last = TimelineKeyframe(
+            frame: 20,
+            property: "position",
+            values: [200, 0],
+            interpolation: .linear,
+            spatialInTangent: [0, -12],
+            spatialBezierMode: .independent
+        )
+        last.setEase(dimension: 0, incomingSpeed: 0, incomingInfluence: 0.35)
+        let keyframes = [first, last]
+        let expected = TimelineGraphEngine.evaluate(
+            keyframes: keyframes,
+            property: "position",
+            at: 8,
+            fallback: [0, 0]
+        )
+        let compiled = TimelineGraphEngine.compiledEvaluator(
+            compositionID: compositionID,
+            compositionRevision: 12,
+            layerID: layerID,
+            property: "position",
+            keyframes: keyframes,
+            fallback: [0, 0]
+        ).value(at: 8)
+
+        XCTAssertEqual(compiled.count, expected.count)
+        for index in expected.indices {
+            XCTAssertEqual(compiled[index], expected[index], accuracy: 0.0001)
+        }
+    }
+
+    func testCompiledTimeRemapMatchesUncachedFrameSampling() {
+        let keyframes = [
+            TimelineKeyframe(frame: 0, property: "timeRemap", values: [2], interpolation: .linear),
+            TimelineKeyframe(frame: 20, property: "timeRemap", values: [42], interpolation: .linear)
+        ]
+        let layer = TimelineLayer(
+            name: "Remapped source",
+            trackIndex: 0,
+            source: .media,
+            timeRemapKeyframes: keyframes,
+            timeRemapInterpolation: .frameBlend,
+            startFrame: 0,
+            durationFrames: 30
+        )
+        let evaluator = TimelineGraphEngine.compiledEvaluator(
+            compositionID: UUID(),
+            compositionRevision: 1,
+            layerID: layer.id,
+            property: "timeRemap",
+            keyframes: keyframes,
+            fallback: [0]
+        )
+
+        XCTAssertEqual(
+            TimelineFrameScheduler.sourceFrameSample(for: layer, at: 8),
+            TimelineFrameScheduler.sourceFrameSample(for: layer, at: 8, compiledTimeRemapEvaluator: evaluator)
+        )
+    }
+
 }

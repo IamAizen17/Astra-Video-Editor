@@ -3,22 +3,16 @@ import CryptoKit
 import Foundation
 
 enum ProjectPackageError: LocalizedError, Equatable {
-    case invalidPassword
-    case legacyPasswordRequired
     case invalidFile
     case unsupportedVersion
-    case authenticationFailed
     case invalidMediaPath
     case missingMedia
     case packageTooLarge
 
     var errorDescription: String? {
         switch self {
-        case .invalidPassword: return "The legacy project password is invalid."
-        case .legacyPasswordRequired: return "This is a legacy password-protected project. Enter its original password to import it."
         case .invalidFile: return "This is not a valid Astra project file or its encoded data is damaged."
         case .unsupportedVersion: return "This Astra project file uses an unsupported format version."
-        case .authenticationFailed: return "The legacy password is incorrect or the project file has been modified."
         case .invalidMediaPath: return "The project contains an unsafe media path."
         case .missingMedia: return "The package is missing one or more media files."
         case .packageTooLarge: return "The project package exceeds the supported size limit."
@@ -73,14 +67,11 @@ struct DecodedProjectPackage {
 }
 
 enum ProjectPackageService {
-    private static let magic = Data("AETHERPJF".utf8)
-    private static let legacyVersion: UInt8 = 1
-    private static let currentVersion: UInt8 = 2
-    private static let saltLength = 16
+    private static let magic = Data("ASTRAPJF".utf8)
+    private static let currentVersion: UInt8 = 1
     private static let checksumLength = 32
     private static let headerLength = magic.count + 1 + 8 + checksumLength
     private static let maximumPackageSize = 1_500 * 1_024 * 1_024
-    private static let iterations = 200_000
 
     static func encode(
         project: EditorProject,
@@ -106,26 +97,15 @@ enum ProjectPackageService {
         return header
     }
 
-    static func decode(_ data: Data, password: String? = nil) throws -> DecodedProjectPackage {
+    static func decode(_ data: Data) throws -> DecodedProjectPackage {
         guard data.count >= magic.count + 1,
               data.count <= maximumPackageSize,
               data.prefix(magic.count) == magic else {
             throw ProjectPackageError.invalidFile
         }
 
-        switch data[magic.count] {
-        case currentVersion:
-            return try decodeEncoded(data)
-        case legacyVersion:
-            guard let password else { throw ProjectPackageError.legacyPasswordRequired }
-            return try decodeLegacy(data, password: password)
-        default:
-            throw ProjectPackageError.unsupportedVersion
-        }
-    }
-
-    static func requiresLegacyPassword(_ data: Data) -> Bool {
-        data.count > magic.count && data.prefix(magic.count) == magic && data[magic.count] == legacyVersion
+        guard data[magic.count] == currentVersion else { throw ProjectPackageError.unsupportedVersion }
+        return try decodeEncoded(data)
     }
 
     private static func makePayload(
@@ -144,15 +124,14 @@ enum ProjectPackageService {
                     throw ProjectPackageError.invalidMediaPath
                 }
             }
-            for asset in packagedProject.media where !available.contains(asset.relativePath) {
+            for asset in packagedProject.media where !asset.relativePath.isEmpty && !available.contains(asset.relativePath) {
                 throw ProjectPackageError.missingMedia
             }
             packagedMedia = mediaFiles
         } else {
-            packagedProject.media.removeAll()
-            packagedProject.clips.removeAll()
-            for index in packagedProject.compositions.indices {
-                packagedProject.compositions[index].layers.removeAll { $0.source == .media }
+            for index in packagedProject.media.indices {
+                packagedProject.media[index].relativePath = ""
+                packagedProject.media[index].previewProxyPath = nil
             }
             packagedMedia = []
         }
@@ -188,36 +167,6 @@ enum ProjectPackageService {
         return try validatePayload(payload)
     }
 
-    private static func decodeLegacy(_ data: Data, password: String) throws -> DecodedProjectPackage {
-        guard password.count >= 8 else { throw ProjectPackageError.invalidPassword }
-        guard data.count >= magic.count + 1 + saltLength + 28 else {
-            throw ProjectPackageError.invalidFile
-        }
-        let saltStart = magic.count + 1
-        let saltEnd = saltStart + saltLength
-        let salt = data.subdata(in: saltStart..<saltEnd)
-        let header = data.subdata(in: 0..<saltEnd)
-        let combined = data.subdata(in: saltEnd..<data.count)
-        let key = SymmetricKey(data: deriveKey(password: password, salt: salt))
-        let plaintext: Data
-        do {
-            let box = try AES.GCM.SealedBox(combined: combined)
-            plaintext = try AES.GCM.open(box, using: key, authenticating: header)
-        } catch {
-            throw ProjectPackageError.authenticationFailed
-        }
-
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let payload: PackagePayload
-        do {
-            payload = try decoder.decode(PackagePayload.self, from: plaintext)
-        } catch {
-            throw ProjectPackageError.invalidFile
-        }
-        return try validatePayload(payload)
-    }
-
     private static func validatePayload(_ payload: PackagePayload) throws -> DecodedProjectPackage {
         guard payload.schemaVersion == 1 else { throw ProjectPackageError.unsupportedVersion }
         var seenPaths = Set<String>()
@@ -227,7 +176,9 @@ enum ProjectPackageService {
             }
         }
         let packagedPaths = Set(seenPaths)
-        guard payload.project.media.allSatisfy({ packagedPaths.contains($0.relativePath) }) else {
+        guard payload.project.media.allSatisfy({ asset in
+            asset.relativePath.isEmpty || packagedPaths.contains(asset.relativePath)
+        }) else {
             throw ProjectPackageError.missingMedia
         }
         var importedProject = payload.project
@@ -276,23 +227,6 @@ enum ProjectPackageService {
         }
         guard decodedCount == expectedSize else { throw ProjectPackageError.invalidFile }
         return Data(destination)
-    }
-
-    private static func deriveKey(password: String, salt: Data) -> Data {
-        let inputKey = SymmetricKey(data: Data(password.utf8))
-        var block = salt
-        block.append(contentsOf: [0, 0, 0, 1])
-        var u = Data(HMAC<SHA256>.authenticationCode(for: block, using: inputKey))
-        var result = u
-        if iterations > 1 {
-            for _ in 1..<iterations {
-                u = Data(HMAC<SHA256>.authenticationCode(for: u, using: inputKey))
-                for index in result.indices {
-                    result[index] ^= u[index]
-                }
-            }
-        }
-        return result
     }
 
     private static func isSafeMediaPath(_ path: String) -> Bool {

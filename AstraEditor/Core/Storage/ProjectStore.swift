@@ -6,13 +6,14 @@ final class ProjectStore: ObservableObject {
     @Published private(set) var projects: [EditorProject] = []
     @Published var lastError: String?
 
-    private let repository = ProjectRepository()
+    private let repository: ProjectRepository
     private let importer = MediaImporter()
     private var pendingSaves: [UUID: EditorProject] = [:]
     private var saveTasks: [UUID: Task<Void, Never>] = [:]
     private var saveWriteTasks: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
 
-    init() {
+    init(repository: ProjectRepository = ProjectRepository()) {
+        self.repository = repository
         refresh()
     }
 
@@ -120,22 +121,23 @@ final class ProjectStore: ObservableObject {
         }
     }
 
-    func importProject(data: Data, fileName: String, password: String? = nil) async {
-        guard fileName.lowercased().hasSuffix(".astrapjf") || fileName.lowercased().hasSuffix(".aetherpjf") else {
+    func importProject(data: Data, fileName: String) async -> String? {
+        lastError = nil
+        guard fileName.lowercased().hasSuffix(".astrapjf") else {
             let extensionName = (fileName as NSString).pathExtension.lowercased()
             switch extensionName {
             case "aep":
-                lastError = "After Effects .aep import is planned but is not available yet."
+                lastError = "After Effects .aep files are recognized, but conversion is not available yet. Astra needs a validated RIFX parser and a tested mapping for compositions, layers, keyframes, effects and footage before it can safely import this project."
             case "xml":
                 lastError = "XML import needs a defined interchange profile and is not supported yet."
             default:
-                lastError = "Only Astra .astrapjf or legacy .aetherpjf project files can be imported currently."
+                lastError = "Only Astra .astrapjf project files can be imported."
             }
-            return
+            return nil
         }
         do {
             let package = try await Task.detached(priority: .userInitiated) {
-                try ProjectPackageService.decode(data, password: password)
+                try ProjectPackageService.decode(data)
             }.value
             var project = package.project
             project.id = UUID()
@@ -146,9 +148,13 @@ final class ProjectStore: ObservableObject {
                 try ProjectRepository().importPackagedProject(project, mediaFiles: package.mediaFiles)
             }.value
             projects.insert(project, at: 0)
-            lastError = package.mediaFiles.isEmpty ? "Project imported without media." : "Project and \(package.mediaFiles.count) media file(s) imported."
+            lastError = nil
+            return package.mediaFiles.isEmpty
+                ? "Project structure and editable layers imported. Media was not included in the package."
+                : "Project and \(package.mediaFiles.count) media file(s) imported successfully."
         } catch {
             lastError = "Could not import project file: \(error.localizedDescription)"
+            return nil
         }
     }
 
@@ -185,14 +191,28 @@ final class ProjectStore: ObservableObject {
         }
 
         let compositionMap = Dictionary(uniqueKeysWithValues: source.compositions.map { ($0.id, UUID()) })
-        let layerMap = Dictionary(uniqueKeysWithValues: source.compositions.flatMap(\.layers).map { ($0.id, UUID()) })
+        var layerMapsByComposition: [UUID: [UUID: UUID]] = [:]
+        for original in source.compositions {
+            var layerMap: [UUID: UUID] = [:]
+            for layer in original.layers {
+                if layer.source == .media, includeMedia,
+                   let sourceMediaID = layer.sourceMediaID,
+                   let mappedMediaID = mediaMap[sourceMediaID] {
+                    layerMap[layer.id] = mappedMediaID
+                } else if layer.source != .media {
+                    layerMap[layer.id] = UUID()
+                }
+            }
+            layerMapsByComposition[original.id] = layerMap
+        }
         var importedCompositions: [TimelineComposition] = []
 
         for original in source.compositions {
+            let layerMap = layerMapsByComposition[original.id] ?? [:]
             var composition = original
             composition.id = compositionMap[original.id] ?? UUID()
             composition.name = "\(source.name) · \(original.name)"
-            composition.layers = original.layers.compactMap { originalLayer in
+            composition.layers = TimelineComposition.stableTrackOrder(original.layers.compactMap { originalLayer in
                 if originalLayer.source == .media && !includeMedia { return nil }
                 var layer = originalLayer
                 layer.id = layerMap[originalLayer.id] ?? UUID()
@@ -201,30 +221,41 @@ final class ProjectStore: ObservableObject {
                 layer.parentLayerID = originalLayer.parentLayerID.flatMap { layerMap[$0] }
                 layer.matteSourceLayerID = originalLayer.matteSourceLayerID.flatMap { layerMap[$0] }
                 layer.clips = originalLayer.clips.compactMap { clip in
-                    guard let mediaID = mediaMap[clip.mediaID] else { return nil }
+                    guard let mediaID = mediaMap[clip.mediaID] ?? layerMap[clip.mediaID] else { return nil }
                     var imported = clip
                     imported.id = UUID()
                     imported.mediaID = mediaID
                     return imported
                 }
                 return layer
-            }
+            })
             importedCompositions.append(composition)
         }
 
         guard let importedRootID = compositionMap[source.rootCompositionID] else { return target }
         let rootLayer = TimelineLayer(
             name: source.name,
-            trackIndex: (updated.compositions[targetIndex].layers.map(\.trackIndex).max() ?? -1) + 1,
+            trackIndex: TimelineEngine.nextAvailableTrackIndex(
+                occupied: Set(updated.compositions[targetIndex].layers.map(\.trackIndex))
+            ),
             source: .precomposition,
             precompositionID: importedRootID,
+            followsPrecompositionDuration: true,
             durationFrames: sourceRoot.durationFrames
         )
         updated.compositions[targetIndex].layers.append(rootLayer)
-        updated.compositions[targetIndex].revision += 1
+        updated.compositions[targetIndex].layers = TimelineComposition.stableTrackOrder(updated.compositions[targetIndex].layers)
         updated.compositions.append(contentsOf: importedCompositions)
         updated.media.append(contentsOf: copiedAssets)
         updated.modifiedAt = Date()
+        let rootBeforeSynchronization = updated.compositions.first(where: { $0.id == updated.rootCompositionID })
+        TimelineGraphEngine.synchronizeRoot(project: &updated, incrementRevision: false)
+        var invalidatedIDs: Set<UUID> = [targetCompositionID]
+        let rootAfterSynchronization = updated.compositions.first(where: { $0.id == updated.rootCompositionID })
+        if rootBeforeSynchronization != rootAfterSynchronization {
+            invalidatedIDs.insert(updated.rootCompositionID)
+        }
+        TimelineGraphEngine.invalidateCompositionsAndAncestors(project: &updated, compositionIDs: invalidatedIDs)
 
         do {
             try repository.save(updated)
@@ -256,6 +287,7 @@ final class ProjectStore: ObservableObject {
     func save(_ project: EditorProject) {
         var updated = project
         updated.modifiedAt = Date()
+        updateSavedProject(updated)
         pendingSaves[updated.id] = updated
         saveTasks[updated.id]?.cancel()
         saveTasks[updated.id] = Task { [weak self] in
@@ -266,7 +298,14 @@ final class ProjectStore: ObservableObject {
     }
 
     func flushPendingSaves(_ latestProject: EditorProject? = nil) async {
-        if let latestProject { pendingSaves[latestProject.id] = latestProject }
+        if let latestProject {
+            var latest = latestProject
+            latest.modifiedAt = max(
+                latest.modifiedAt,
+                pendingSaves[latest.id]?.modifiedAt ?? latest.modifiedAt
+            )
+            pendingSaves[latest.id] = latest
+        }
         let debounceTasks = Array(saveTasks.values)
         for task in debounceTasks { task.cancel() }
         saveTasks.removeAll()
@@ -323,9 +362,16 @@ final class ProjectStore: ObservableObject {
         from urls: [URL],
         into project: EditorProject,
         duplicateDecisions: [URL: MediaImportDuplicateChoice] = [:],
+        startFrame: Int = 0,
+        compositionID: UUID? = nil,
         progress: @escaping @MainActor @Sendable (MediaImportProgress) -> Void = { _ in }
     ) async -> MediaImportBatchResult {
         var updated = project
+        let targetCompositionID = compositionID ?? project.rootCompositionID
+        guard updated.compositions.contains(where: { $0.id == targetCompositionID }) else {
+            let failures = Dictionary(uniqueKeysWithValues: urls.map { ($0, "The target composition no longer exists.") })
+            return MediaImportBatchResult(project: project, importedAssets: [], reusedAssets: [], failures: failures, duplicates: [])
+        }
         var importedAssets: [MediaAsset] = []
         var reusedAssets: [MediaAsset] = []
         var failures: [URL: String] = [:]
@@ -351,8 +397,21 @@ final class ProjectStore: ObservableObject {
                     case .reuse:
                         reusedAssets.append(existing)
                         let durationFrames = TimelineTimebase.frame(for: updated.duration, frameRate: updated.frameRate)
-                        let track = updated.media.firstIndex(where: { $0.id == existing.id }) ?? 0
-                        updated.clips.append(TimelineClip(mediaID: existing.id, trackIndex: track, durationFrames: durationFrames))
+                        let clip = TimelineClip(
+                            mediaID: existing.id,
+                            trackIndex: 0,
+                            startFrame: max(startFrame, 0),
+                            durationFrames: durationFrames
+                        )
+                        guard TimelineGraphEngine.insertMediaClip(
+                            clip,
+                            for: existing,
+                            into: &updated,
+                            compositionID: targetCompositionID
+                        ) else {
+                            failures[url] = "The media could not be attached to the target composition."
+                            continue
+                        }
                         continue
                     case .importAsNew:
                         break
@@ -364,7 +423,23 @@ final class ProjectStore: ObservableObject {
                 let asset = try await importer.importFile(from: url, to: mediaDirectory, progress: progress)
                 updated.media.append(asset)
                 let durationFrames = TimelineTimebase.frame(for: updated.duration, frameRate: updated.frameRate)
-                updated.clips.append(TimelineClip(mediaID: asset.id, trackIndex: updated.media.count - 1, durationFrames: durationFrames))
+                let clip = TimelineClip(
+                    mediaID: asset.id,
+                    trackIndex: 0,
+                    startFrame: max(startFrame, 0),
+                    durationFrames: durationFrames
+                )
+                guard TimelineGraphEngine.insertMediaClip(
+                    clip,
+                    for: asset,
+                    into: &updated,
+                    compositionID: targetCompositionID
+                ) else {
+                    failures[url] = "The media could not be attached to the target composition."
+                    try? repository.deleteMedia(asset, from: project.id)
+                    updated.media.removeAll { $0.id == asset.id }
+                    continue
+                }
                 importedAssets.append(asset)
             } catch {
                 failures[url] = error.localizedDescription
@@ -375,7 +450,10 @@ final class ProjectStore: ObservableObject {
             return MediaImportBatchResult(project: project, importedAssets: [], reusedAssets: [], failures: failures, duplicates: duplicates)
         }
         updated.modifiedAt = Date()
-        TimelineGraphEngine.synchronizeRoot(project: &updated)
+        if targetCompositionID == updated.rootCompositionID {
+            TimelineGraphEngine.synchronizeRoot(project: &updated, incrementRevision: false)
+        }
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &updated, compositionID: targetCompositionID)
         do {
             try await repository.save(updated)
             updateSavedProject(updated)
@@ -396,27 +474,52 @@ final class ProjectStore: ObservableObject {
     }
 
     func removeMedia(_ asset: MediaAsset, from project: EditorProject) -> EditorProject {
+        removeTimelineLayers(
+            [],
+            from: project,
+            compositionID: project.rootCompositionID,
+            mediaIDsToRemove: [asset.id]
+        )
+    }
+
+    func removeTimelineLayers(
+        _ layerIDs: Set<UUID>,
+        from project: EditorProject,
+        compositionID: UUID,
+        mediaIDsToRemove: Set<UUID> = []
+    ) -> EditorProject {
         var updated = project
-        updated.media.removeAll { $0.id == asset.id }
-        updated.clips.removeAll { $0.mediaID == asset.id }
+        let selectedLayers = updated.compositions.first(where: { $0.id == compositionID })?.layers.filter {
+            layerIDs.contains($0.id) || $0.sourceMediaID.map(layerIDs.contains) == true
+        } ?? []
+        let resolvedLayerIDs = Set(selectedLayers.map(\.id))
+        let selectedMediaIDs = Set(selectedLayers
+            .filter { $0.source == .media }
+            .compactMap(\.sourceMediaID))
+        let removedMediaIDs = mediaIDsToRemove.union(selectedMediaIDs)
+        let removedAssets = updated.media.filter { removedMediaIDs.contains($0.id) }
+        TimelineGraphEngine.removeTimelineLayers(
+            resolvedLayerIDs,
+            from: &updated,
+            compositionID: compositionID,
+            mediaIDsToRemove: removedMediaIDs
+        )
         updated.modifiedAt = Date()
         do {
             try repository.save(updated)
-            if let index = projects.firstIndex(where: { $0.id == updated.id }) {
-                projects[index] = updated
-                projects.sort { $0.modifiedAt > $1.modifiedAt }
-            }
+            updateSavedProject(updated)
             do {
-                if !updated.media.contains(where: { $0.relativePath == asset.relativePath }) {
+                for asset in removedAssets where !asset.relativePath.isEmpty &&
+                    !updated.media.contains(where: { $0.relativePath == asset.relativePath }) {
                     try repository.deleteMedia(asset, from: project.id)
                 }
                 lastError = nil
             } catch {
-                lastError = "Layer removed, but its unused media file could not be cleaned up: \(error.localizedDescription)"
+                lastError = "Layers removed, but unused media files could not be fully cleaned up: \(error.localizedDescription)"
             }
             return updated
         } catch {
-            lastError = "Unable to remove layer media: \(error.localizedDescription)"
+            lastError = "Unable to remove timeline layers: \(error.localizedDescription)"
             return project
         }
     }

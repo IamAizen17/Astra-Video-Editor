@@ -35,6 +35,8 @@ struct RenderQueueJob: Codable, Identifiable, Equatable {
     var state: RenderQueueState
     var progress: Double
     var errorMessage: String?
+    var photoSaveErrorMessage: String? = nil
+    var photoSavedAt: Date? = nil
     var startedAt: Date?
     var finishedAt: Date?
     var progressUpdatedAt: Date? = nil
@@ -209,7 +211,7 @@ final class RenderQueueService: ObservableObject {
     private func startWorkerIfNeeded() {
         guard automaticallyStarts, !isPaused, !waitingForForeground, workerTask == nil,
               jobs.contains(where: { $0.state == .queued }) else { return }
-        workerTask = Task { [weak self] in
+        workerTask = Task(priority: .utility) { [weak self] in
             guard let self else { return }
             await self.processQueue()
         }
@@ -217,7 +219,19 @@ final class RenderQueueService: ObservableObject {
 
     private func processQueue() async {
         isWorking = true
+        var processedJobIDs = Set<UUID>()
         defer {
+            let processedJobs = jobs.filter { processedJobIDs.contains($0.id) }
+            let hasPendingJobs = jobs.contains { $0.state == .queued || $0.state == .rendering }
+            if !isPaused, !waitingForForeground, !hasPendingJobs {
+                if processedJobs.contains(where: { $0.photoSaveErrorMessage != nil }) {
+                    AppFeedbackCenter.shared.presentError("Render queue finished", "One or more videos could not be saved to Photos. Use Save to Photos on the completed queue item.")
+                } else if processedJobs.contains(where: { $0.state == .failed }) {
+                    AppFeedbackCenter.shared.presentError("Render queue finished with errors", "One or more queued renders failed. Review the render queue for details.")
+                } else if processedJobs.contains(where: { $0.state == .done }) {
+                    AppFeedbackCenter.shared.presentSuccess("Render queue complete", "All queued renders finished successfully.")
+                }
+            }
             isWorking = false
             activeJobID = nil
             workerTask = nil
@@ -229,6 +243,7 @@ final class RenderQueueService: ObservableObject {
         while !Task.isCancelled, !isPaused,
               let index = jobs.firstIndex(where: { $0.state == .queued }) {
             let jobID = jobs[index].id
+            processedJobIDs.insert(jobID)
             activeJobID = jobID
             jobs[index].state = .rendering
             jobs[index].startedAt = Date()
@@ -241,7 +256,7 @@ final class RenderQueueService: ObservableObject {
             persist()
 
             do {
-                _ = try await exportService.export(
+                let completedURL = try await exportService.export(
                     project: jobs[index].project,
                     compositionID: jobs[index].compositionID,
                     repository: repository,
@@ -249,8 +264,17 @@ final class RenderQueueService: ObservableObject {
                     settings: jobs[index].settings,
                     onProgress: { [weak self] value in
                         self?.updateProgress(value, for: jobID)
-                    }
+                    },
+                    framePacingNanoseconds: 12_000_000
                 )
+                if UserDefaults.standard.object(forKey: "astra.export.autoSaveToPhotos") as? Bool ?? true {
+                    do {
+                        try await VideoPhotoLibraryService.saveVideo(at: completedURL)
+                        markPhotoSaved(jobID)
+                    } catch {
+                        recordPhotoSaveFailure(jobID, message: error.localizedDescription)
+                    }
+                }
                 guard let currentIndex = jobs.firstIndex(where: { $0.id == jobID }) else { continue }
                 if jobs[currentIndex].state != .cancelled {
                     jobs[currentIndex].state = .done
@@ -293,6 +317,19 @@ final class RenderQueueService: ObservableObject {
             activeJobID = nil
             persist()
         }
+    }
+
+    func markPhotoSaved(_ jobID: UUID) {
+        guard let index = jobs.firstIndex(where: { $0.id == jobID }) else { return }
+        jobs[index].photoSavedAt = Date()
+        jobs[index].photoSaveErrorMessage = nil
+        persist()
+    }
+
+    private func recordPhotoSaveFailure(_ jobID: UUID, message: String) {
+        guard let index = jobs.firstIndex(where: { $0.id == jobID }) else { return }
+        jobs[index].photoSaveErrorMessage = message
+        persist()
     }
 
     private func resumeAfterBackgroundExpiration() {

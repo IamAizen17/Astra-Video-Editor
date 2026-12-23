@@ -9,7 +9,7 @@ struct AstraSlider: View {
 
     private var progress: CGFloat {
         guard range.upperBound > range.lowerBound else { return 0 }
-        return CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound)).clamped(to: 0...1)
+        return CGFloat(1 - (value - range.lowerBound) / (range.upperBound - range.lowerBound)).clamped(to: 0...1)
     }
 
     var body: some View {
@@ -32,7 +32,7 @@ struct AstraSlider: View {
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($isDragging) { _, state, _ in state = true }
                     .onChanged { gesture in
-                        let fraction = min(max(gesture.location.x / width, 0), 1)
+                        let fraction = 1 - min(max(gesture.location.x / width, 0), 1)
                         let raw = range.lowerBound + Double(fraction) * (range.upperBound - range.lowerBound)
                         let snapped = (raw / max(step, 0.0001)).rounded() * max(step, 0.0001)
                         value = min(max(snapped, range.lowerBound), range.upperBound)
@@ -40,12 +40,12 @@ struct AstraSlider: View {
             }
             .frame(height: 26)
             HStack {
-                Text(range.lowerBound.formatted(.number.precision(.fractionLength(0...1))))
+                Text(range.upperBound.formatted(.number.precision(.fractionLength(0...1))))
                 Spacer()
                 Text(valueLabel ?? value.formatted(.number.precision(.fractionLength(0...1))))
                     .foregroundStyle(AstraTheme.accent)
                 Spacer()
-                Text(range.upperBound.formatted(.number.precision(.fractionLength(0...1))))
+                Text(range.lowerBound.formatted(.number.precision(.fractionLength(0...1))))
             }
             .font(.system(size: 9, weight: .medium, design: .monospaced))
             .foregroundStyle(AstraTheme.secondaryText)

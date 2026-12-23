@@ -12,6 +12,13 @@ Keep the composition preview responsive while preserving frame-accurate multi-la
 - Each request carries a generation and sequence. Seek, composition changes, backgrounding and explicit invalidation advance the generation; stale work must not publish. Re-requesting a frame already in flight clears a different queued frame, because the active request will satisfy the latest playhead position.
 - The playback clock derives the requested frame from CADisplayLink.targetTimestamp. Display refresh remains system-scheduled and best-effort.
 
+## Live editing responsiveness
+
+- Transform, effect, shape, text and keyframe edits submit a foreground composition-frame request immediately. The frame pump keeps its newest-pending-frame behavior so rapid updates do not queue an unbounded render backlog.
+- Sequential pre-render remains a background cache-fill path and must not delay the first foreground frame for a changed property.
+- Project persistence and composition-wide secondary work are debounced during continuous property changes. The editor flushes the latest project snapshot when closing the workspace or entering the background.
+- Effect package manifests and shaders are catalogued once at app startup. Package-change notifications invalidate the shared catalog and synchronize an open Effects panel; opening/closing the panel must not reinstall or recompile an unchanged bundle set.
+
 ## Composition correctness
 
 - TimelineFrameScheduler selects visible layers whose composition interval contains the requested frame.
@@ -84,3 +91,20 @@ The per-layer Transform, Appearance, Shape, Text and Graph presentations have mo
 ## Preview request cancellation
 
 The frame pump previously cancelled tasks but kept them in its in-flight dictionary until their async operations returned. A slow or non-cooperative render could therefore block the new generation after a seek, project change, or switch from paused two-request mode to playback single-flight mode. The pump now invalidates the generation, cancels old tasks, clears their scheduling bookkeeping immediately, and allows the newest generation to start. Stale tasks still carry the old generation token and cannot publish a valid frame. This prioritizes responsive recovery from stale work; the compositor still performs cancellation checks before publishing.
+
+
+## Compiled animation tracks and unified compositor (2026-12-15)
+
+The MTKView/Metal drawable presentation path and the monotonic frame-store sequence watermark remain intact. The preview still presents IOSurface-backed CVPixelBuffers through Core Image into the Metal drawable; stale sequence values are rejected by CompositionPreviewFrameStore, and the workspace additionally validates the preview-pump generation and current composition revision before publishing.
+
+TimelineGraphEngine now exposes a bounded compiled-evaluator cache keyed by composition ID, composition revision, layer ID, property, fallback values and discrete/hold mode. The cached evaluator performs property filtering and canonical ordering once per cache miss, keeps its segment cursor behind a lock for concurrent preview/export use, and is reused for transform tracks, time remapping, built-in effect parameters, native and legacy package effect parameters, shape trim operators and text animators. A new composition revision retires entries from the previous revision for that composition. The explicit invalidation API can also evict one layer's tracks without clearing unrelated compositions. The cache is capped at 1,024 entries on devices with 4 GB RAM or less and 4,096 entries on higher-memory devices.
+
+The UIImage render API now adapts the shared renderPreviewCIImage compositor instead of maintaining a second composition loop. The shared path owns layer ordering, transforms, effect evaluation, adjustment layers, mattes and blending. The explicit matte-solo exception from the prior UIImage path is retained in the shared path. Still-cache consumers convert the shared CIImage to UIImage only at the cache boundary. Export supplies an explicit render scale, output size, final texture quality and disables preview proxies; the explicit export scale takes precedence over the preview-quality setting. A regression test covers preview-quality independence when export dimensions are specified.
+
+RenderRequestCoordinator now rejects requests from older revisions of the same project/composition. The frame store's monotonic sequence guard and the workspace preview-pump generation check remain the final publication barriers. Preview composition rendering remains bounded by the two-request pump; the decoder is actor-serialized with bounded reader sessions and decoded-frame memory; look-ahead prefetch is single-task; AVAssetImageGenerator instances are capped; proxy generation now has a single-flight permit.
+
+Instruments signposts now separate composition layers, source decode, per-layer effects, adjustment-layer effects, transform/matte/blend composition, Core Image effect nodes, native/legacy Metal effect batches, pixel-buffer conversion and frame presentation. The render environment event records preview quality, thermal state and available memory. These events make per-layer and per-effect CPU/GPU cost measurable in Instruments; they are not a substitute for physical-device measurements.
+
+New regression coverage verifies compiled evaluator reuse and revision/discrete-track separation, temporal/spatial Bezier parity, compiled time-remap parity, stale render revision rejection, nested precomposition cache identity and invalidation, pixel-level blend-mode and alpha/luma matte behavior, matte-source exclusion, adjustment ordering, hidden-group visibility and export-scale independence. The model currently exposes alpha/luma matte modes but no independent first-class mask stack; pixel-level blend/matte fixtures and mask-model coverage remain open.
+
+Physical-device profiling is still required for frame presentation, dropped frames, resident memory, thermal behavior and sustained 1080p/60 FPS. Simulator results and synthetic effect microbenchmarks must not be reported as device qualification.

@@ -15,15 +15,18 @@ struct SettingsView: View {
     @AppStorage("astra.defaults.aspect") private var aspect = "1:1"
     @AppStorage("astra.defaults.resolution") private var resolution = "1080p"
     @AppStorage("astra.defaults.fps") private var frameRate = 30
-    @AppStorage("astra.defaults.background") private var background = "#080B0C"
+    @AppStorage("astra.defaults.background") private var background = "#090B0F"
+    @AppStorage("astra.export.autoSaveToPhotos") private var autoSaveRendersToPhotos = true
     @AppStorage("astra.preview.cacheWhenIdle") private var cacheFramesWhenIdle = true
     @AppStorage("astra.preview.diskCacheEnabled") private var diskCacheEnabled = true
     @AppStorage("astra.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
+    @AppStorage("astra.editing.trackpadSnapping") private var trackpadSnappingEnabled = true
+    @AppStorage("astra.feedback.enabled") private var taskFeedbackEnabled = true
     @AppStorage("astra.theme") private var theme = "Astra Default"
-    @AppStorage("astra.theme.background") private var customThemeBackground = "#080B0C"
-    @AppStorage("astra.theme.surface") private var customThemeSurface = "#131719"
-    @AppStorage("astra.theme.elevated") private var customThemeElevated = "#1B2022"
-    @AppStorage("astra.theme.accent") private var customThemeAccent = "#57E99A"
+    @AppStorage("astra.theme.background") private var customThemeBackground = "#090B0F"
+    @AppStorage("astra.theme.surface") private var customThemeSurface = "#10141B"
+    @AppStorage("astra.theme.elevated") private var customThemeElevated = "#171D26"
+    @AppStorage("astra.theme.accent") private var customThemeAccent = "#3185FF"
     @State private var showingPurgePreviewCache = false
     @State private var showingPurgeAllCaches = false
     @State private var showingSupport = false
@@ -37,11 +40,11 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 23) {
+            VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Settings").font(.system(size: 29, weight: .bold, design: .rounded)).foregroundStyle(AstraTheme.primaryText)
+                    Text("Settings").font(.system(size: 22, weight: .bold)).foregroundStyle(AstraTheme.primaryText)
                     Text("Preferences, storage, diagnostics and application information.")
-                        .font(.system(size: 12)).foregroundStyle(AstraTheme.secondaryText)
+                        .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
                 }
 
                 section("WORKSPACE", "Defaults used when creating a new composition.") {
@@ -87,6 +90,20 @@ struct SettingsView: View {
                     }
                 }
 
+                section("EXPORT", "Choose how completed video renders are saved.") {
+                    Toggle(isOn: $autoSaveRendersToPhotos) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Automatically save renders to Photos")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AstraTheme.primaryText)
+                            Text("Save each successful render to your Photos library. You can still save manually from the render or queue panel.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                        }
+                    }
+                    .tint(AstraTheme.accent)
+                }
+
                 section("APPEARANCE", "Choose the workspace appearance and interface colours.") {
                     VStack(alignment: .leading, spacing: 9) {
                         ForEach(["Astra Default", "White Theme", "Dark Theme (OLED)", "Eye Protection", "Custom"], id: \.self) { option in
@@ -118,7 +135,7 @@ struct SettingsView: View {
                     }
                 }
 
-                section("EDITING", "Choose how the timeline behaves when a layer is selected.") {
+                section("EDITING & PREFERENCES", "Timeline behavior and application-level display preferences.") {
                     Toggle(isOn: $showAllLayersWhenSelected) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Show All Layers")
@@ -132,14 +149,40 @@ struct SettingsView: View {
                     }
                     .tint(AstraTheme.accent)
                     .accessibilityLabel("Show all timeline layers when a layer is selected")
-                }
-
-                section("PREFERENCES", "Application-level display preferences.") {
+                    divider
+                    Toggle(isOn: $trackpadSnappingEnabled) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Trackpad Snapping")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AstraTheme.primaryText)
+                            Text("Snap Move trackpad values to five-pixel increments. Anchor editing always remains free of snapping.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(AstraTheme.accent)
+                    .accessibilityLabel("Trackpad snapping")
+                    divider
                     settingRow("Interface Language", detail: "English is the currently supported interface language.") {
                         Text("English")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(AstraTheme.secondaryText)
                     }
+                    divider
+                    Toggle(isOn: $taskFeedbackEnabled) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Task Sounds & Haptics")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AstraTheme.primaryText)
+                            Text("Play a short confirmation or error tone and haptic when important tasks finish.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(AstraTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(AstraTheme.accent)
+                    .accessibilityLabel("Task sounds and haptics")
                 }
 
 
@@ -178,7 +221,7 @@ struct SettingsView: View {
                             .foregroundStyle(memoryMonitor.pressureLevel == .normal ? AstraTheme.accent : AstraTheme.primaryText)
                     }
                     divider
-                    settingRow("Available Memory", detail: "Current process memory headroom") {
+                    settingRow("OS-Reported Available Memory", detail: "Live headroom reported by the operating system") {
                         Text(memoryMonitor.availableMemoryBytes.map { formattedSize(Int64($0)) } ?? "Unavailable")
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundStyle(AstraTheme.primaryText)
@@ -196,13 +239,13 @@ struct SettingsView: View {
                             .foregroundStyle(AstraTheme.primaryText)
                     }
                     divider
-                    settingRow("Metal Texture Pool", detail: "Reusable GPU textures") {
+                    settingRow("Tracked Metal Texture Pool", detail: "Engine-reported reusable GPU texture allocations") {
                         Text(formattedSize(Int64(memoryMonitor.cacheUsage.metalTextureBytes)))
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundStyle(AstraTheme.primaryText)
                     }
                     divider
-                    settingRow("Total Cache RAM", detail: "Tracked preview, decoded and Metal memory") {
+                    settingRow("Tracked Engine Cache", detail: "Sum of registered preview, decoded-frame and Metal cache usage") {
                         Text(formattedSize(Int64(memoryMonitor.cacheUsage.totalBytes)))
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(AstraTheme.accent)
@@ -264,7 +307,7 @@ struct SettingsView: View {
                         }
                         .padding(11).background(AstraTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
                     }
-                    Text("Tests use the same radial-blur rendering path as the editor. Results are local estimates, not certified benchmarks.")
+                    Text("Benchmarks execute local editor CPU and Metal render workloads. Memory testing is opt-in and bounded; results are device measurements, not certified hardware scores.")
                         .font(.system(size: 10)).foregroundStyle(AstraTheme.subtleText)
                 }
 
@@ -281,10 +324,6 @@ struct SettingsView: View {
                         actionRow("Device Information", detail: "Hardware, operating system and runtime details", symbol: "iphone")
                     }
                     divider
-                    Link(destination: URL(string: "https://github.com/IamAizen17/Astra_Editor")!) {
-                        actionRow("Project Repository", detail: "Official source repository", symbol: "chevron.left.forwardslash.chevron.right")
-                    }
-                    divider
                     settingRow("License", detail: "Proprietary software · All rights reserved") {
                         Text("CLOSED SOURCE").font(.system(size: 9, weight: .bold)).tracking(0.7).foregroundStyle(AstraTheme.accent)
                     }
@@ -294,7 +333,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("AETHER EDITOR  ·  BUILT FOR CREATORS")
+                Text("ASTRA EDITOR  ·  BUILT FOR CREATORS")
                     .font(.system(size: 9, weight: .semibold)).tracking(1.3)
                     .foregroundStyle(AstraTheme.subtleText).frame(maxWidth: .infinity)
             }
@@ -328,7 +367,7 @@ struct SettingsView: View {
         case "Dark Theme (OLED)": return .black
         case "Eye Protection": return Color(hex: "#DCE6D2")
         case "Custom": return Color(hex: customThemeBackground)
-        default: return Color(hex: "#080B0C")
+        default: return Color(hex: "#090B0F")
         }
     }
 
@@ -338,29 +377,29 @@ struct SettingsView: View {
         case "Dark Theme (OLED)": return "True black surfaces for OLED displays"
         case "Eye Protection": return "Soft green-tinted low-glare surfaces"
         case "Custom": return "Choose your own interface colours"
-        default: return "Astra's signature dark and green appearance"
+        default: return "Astra's technical dark interface with electric-blue accents"
         }
     }
 
     private var divider: some View { Rectangle().fill(AstraTheme.separator).frame(height: 1) }
 
     private func section<Content: View>(_ title: String, _ subtitle: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(AstraTheme.accent)
                 Text(subtitle).font(.system(size: 11)).foregroundStyle(AstraTheme.secondaryText)
             }
-            VStack(alignment: .leading, spacing: 11, content: content)
-                .padding(14).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 17))
-                .overlay(RoundedRectangle(cornerRadius: 17).stroke(AstraTheme.separator, lineWidth: 1))
+            VStack(alignment: .leading, spacing: 8, content: content)
+                .padding(11).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
         }
     }
 
     private func settingRow<Trailing: View>(_ title: String, detail: String, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                Text(detail).font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                Text(detail).font(.system(size: 9)).foregroundStyle(AstraTheme.secondaryText)
             }
             Spacer(minLength: 8)
             trailing()
@@ -370,9 +409,9 @@ struct SettingsView: View {
     private func actionRow(_ title: String, detail: String, symbol: String) -> some View {
         HStack(spacing: 11) {
             Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(AstraTheme.accent)
-                .frame(width: 32, height: 32).background(AstraTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                .frame(width: 28, height: 28).background(AstraTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
                 Text(detail).font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
             }
             Spacer()
@@ -624,12 +663,6 @@ private struct HelpSupportView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     switch selectedTab {
                     case .help:
-                        supportLink("Documentation & Repository", detail: "Visit the official Astra Editor repository.", symbol: "book",
-                                    url: "https://github.com/IamAizen17/Astra_Editor")
-                        supportLink("Report a Bug", detail: "Open a GitHub issue with steps to reproduce.", symbol: "ladybug",
-                                    url: "https://github.com/IamAizen17/Astra_Editor/issues/new")
-                        supportLink("Browse Existing Issues", detail: "Check known issues and support discussions.", symbol: "bubble.left.and.bubble.right",
-                                    url: "https://github.com/IamAizen17/Astra_Editor/issues")
                         NavigationLink {
                             DeviceInformationView()
                         } label: {
@@ -643,8 +676,6 @@ private struct HelpSupportView: View {
                         } label: {
                             supportCard("Open Device Information", detail: "Hardware, OS, memory, graphics and application build details.", symbol: "iphone")
                         }
-                        supportLink("Create Support Issue", detail: "Attach the relevant device details to a GitHub issue.", symbol: "ladybug",
-                                    url: "https://github.com/IamAizen17/Astra_Editor/issues/new")
                     case .donate:
                         VStack(alignment: .leading, spacing: 10) {
                             Image(systemName: "heart").font(.system(size: 28, weight: .light)).foregroundStyle(AstraTheme.accent)
@@ -666,12 +697,6 @@ private struct HelpSupportView: View {
         .navigationTitle("Help & Support").navigationBarTitleDisplayMode(.inline)
     }
 
-    private func supportLink(_ title: String, detail: String, symbol: String, url: String) -> some View {
-        Link(destination: URL(string: url)!) {
-            supportCard(title, detail: detail, symbol: symbol)
-        }
-    }
-
     private func supportCard(_ title: String, detail: String, symbol: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(AstraTheme.accent)
@@ -688,21 +713,61 @@ private struct HelpSupportView: View {
     }
 }
 
+private struct PatchNoteRelease: Identifiable {
+    let version: String
+    let date: String
+    let title: String
+    let changes: [String]
+    var id: String { version }
+}
+
 private struct PatchNotesView: View {
+    private let releases = [
+        PatchNoteRelease(version: "0.2.0", date: "December 2026", title: "Astra identity", changes: [
+            "Rebranded the application, project format and development tooling as Astra.",
+            "Introduced the Astra project format and editor foundation.",
+            "Established the modular preview and multi-layer editing foundations."
+        ]),
+        PatchNoteRelease(version: "0.1.0", date: "Foundation", title: "The first editing workspace", changes: [
+            "Initial Astra workspace and project library.",
+            "Project persistence, media import and composition presets.",
+            "Preview and multi-layer timeline foundations."
+        ])
+    ]
+
     var body: some View {
-        List {
-            Section("0.1.0 · Foundation") {
-                Label("Initial Astra Editor workspace and project library", systemImage: "checkmark")
-                Label("Responsive preview and timeline foundation", systemImage: "checkmark")
-                Label("Project persistence and media import foundation", systemImage: "checkmark")
-                Label("Composition presets and project defaults", systemImage: "checkmark")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("What’s new").font(.system(size: 27, weight: .bold, design: .rounded)).foregroundStyle(AstraTheme.primaryText)
+                    Text("Release history and product changes.").font(.system(size: 12)).foregroundStyle(AstraTheme.secondaryText)
+                }
+                ForEach(releases) { release in
+                    VStack(alignment: .leading, spacing: 13) {
+                        HStack {
+                            Text(release.version).font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundStyle(AstraTheme.background).padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(AstraTheme.accent, in: Capsule())
+                            Spacer()
+                            Text(release.date.uppercased()).font(.system(size: 9, weight: .semibold)).tracking(1)
+                                .foregroundStyle(AstraTheme.subtleText)
+                        }
+                        Text(release.title).font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(AstraTheme.primaryText)
+                        ForEach(release.changes, id: \.self) { change in
+                            HStack(alignment: .top, spacing: 9) {
+                                Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(AstraTheme.accent).padding(.top, 2)
+                                Text(change).font(.system(size: 11)).foregroundStyle(AstraTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(AstraTheme.separator, lineWidth: 1))
+                }
             }
-            Section {
-                Text("Editing tools, nonlinear timeline editing, effects, and export are still in development.")
-                    .font(.footnote).foregroundStyle(AstraTheme.secondaryText)
-            }
+            .padding(18).frame(maxWidth: 760).frame(maxWidth: .infinity)
         }
-        .scrollContentBackground(.hidden).background(AstraTheme.background)
+        .background(AstraTheme.background)
         .navigationTitle("Patch Notes").navigationBarTitleDisplayMode(.inline)
     }
 }

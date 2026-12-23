@@ -288,8 +288,10 @@ enum EffectShaderABIV2 {
         definitions: [EffectPackageTypedParameter],
         baseValues: [String: EffectParameterValue],
         keyframes: [TimelineKeyframe],
-        atFrame frame: Int
+        atFrame frame: Int,
+        compiledEvaluatorProvider: ((String, [Double], Bool) -> TimelineGraphEngine.Evaluator)? = nil
     ) -> [String: EffectParameterValue] {
+        guard !keyframes.isEmpty else { return baseValues }
         var result = baseValues
         for definition in definitions where definition.supportsAnimation && definition.type.isShaderValue {
             guard let base = baseValues[definition.key] ?? definition.defaultValue else { continue }
@@ -310,18 +312,24 @@ enum EffectShaderABIV2 {
                 continue
             }
             guard !fallback.isEmpty else { continue }
-            let propertyFrames = keyframes.filter { $0.property == definition.key }
-            guard !propertyFrames.isEmpty else { continue }
             let discrete = definition.type == .boolean || definition.type == .enumeration
-            let frames = discrete ? propertyFrames.map {
-                TimelineKeyframe(frame: $0.frame, property: $0.property, values: $0.values, interpolation: .hold)
-            } : propertyFrames
-            var values = TimelineGraphEngine.evaluate(
-                keyframes: frames,
+            let evaluator = compiledEvaluatorProvider?(
+                definition.key,
+                fallback,
+                discrete
+            ) ?? TimelineGraphEngine.makeEvaluator(
+                keyframes: discrete
+                    ? keyframes.map {
+                        $0.property == definition.key
+                            ? TimelineKeyframe(frame: $0.frame, property: $0.property, values: $0.values, interpolation: .hold)
+                            : $0
+                    }
+                    : keyframes,
                 property: definition.key,
-                at: max(frame, 0),
                 fallback: fallback
             )
+            guard !evaluator.isEmpty else { continue }
+            var values = evaluator.value(at: Double(max(frame, 0)))
             guard values.count == fallback.count, values.allSatisfy(\.isFinite) else { continue }
             if let minimum = definition.minimum, let maximum = definition.maximum,
                definition.type == .float || definition.type == .angle || definition.type == .integer {

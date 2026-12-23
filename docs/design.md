@@ -1,393 +1,227 @@
-# Astra Editor UI and Interaction Specification
-
-## 1. Product experience
-
-Astra is a touch-first mobile video and motion-graphics editor. Its interaction model takes inspiration from Alight Motion's compact, contextual editing workflow while supporting more advanced compositing, animation, and effect workflows associated with desktop editors.
-
-Astra must maintain its own visual identity, layout decisions, icons, assets, and implementation. References are behavioral and stylistic guidance, not instructions to reproduce proprietary artwork or source code.
-
-## 2. Visual system
-
-### Surfaces and color
-
-- Main canvas: near-black AMOLED surface.
-- Panels: dark charcoal, separated through subtle surface contrast and borders.
-- Main accent: emerald green for active tools, confirmations, and selection states.
-- Precision interaction accent: electric blue may be used for ruler indicators, numeric values, keyframe selection, and transform handles, following the supplied slider reference.
-- Text: high-contrast primary text, muted secondary labels, and clear disabled states.
-- Avoid excessive gradients, large decorative cards, and unnecessary visual chrome in the editor.
-
-Exact tokens should be centralized in the design system after the UI framework is confirmed.
-
-### Layout principles
-
-- Prioritize the composition preview and timeline.
-- Keep primary editing actions reachable near the bottom.
-- Use contextual panels instead of permanently displaying every property.
-- Respect device safe areas, system bars, keyboard, and home indicator.
-- Adapt to portrait and landscape without assuming one fixed screen size.
-- Provide compact, expanded, and dedicated views for complex tools.
-
-## 3. Main editor structure
-
-The editor consists of:
-
-1. Top project bar: back/navigation, project title, undo, redo, project options, and export.
-2. Composition preview: rendered frame, selection bounds, transform handles, guides, and preview controls.
-3. Playback strip: play/pause, previous/next frame or keyframe, time display, and useful editor actions.
-4. Timeline: ruler, playhead, tracks, layer headers, keyframes, markers, and timeline controls.
-5. Bottom contextual dock: primary tool navigation.
-6. Contextual property surface: controls for the selected tool, layer, or property.
-
-The vertical allocation is adaptive. The timeline can grow or shrink; the preview should remain usable and not be pushed into an unusable sliver.
-
-## 4. Layer selection bottom sheet
-
-### Trigger
-
-Tapping a layer row or its visible clip selects that layer and opens the contextual bottom sheet. Selection must be reflected in the timeline and composition preview.
-
-### Appearance
-
-Follow the user's supplied first reference:
-
-- Dark rounded sheet anchored to the bottom edge.
-- Visible drag handle centered at the top.
-- Compact top action row with close/dismiss, timing/speed or layer-level action where applicable, alignment/distribution actions, and audio action where relevant.
-- Grid of large icon-and-label actions.
-- High contrast, simple line icons, compact spacing, and no oversized decorative cards.
-
-### Initial action inventory
-
-- Border and Shadow.
-- Blending and Opacity.
-- Move and Transform.
-- Motion Sculpt (subject to technical feasibility and a clear product definition).
-- Edit Shape (for supported shape layers).
-- Presets.
-- Effects.
-- Additional actions may appear through a More/overflow destination rather than crowding the primary sheet.
-
-The action inventory is layer-type-aware. For example, audio-only actions should not appear as active controls for a shape layer. Unsupported actions must be hidden or clearly disabled with an explanation.
-
-### States and gestures
-
-- Compact: initial contextual action sheet.
-- Expanded: additional properties and controls for the selected action.
-- Dedicated: full workspace for complex tools such as Transform, Graph Editor, or Effects.
-- Drag handle changes sheet height.
-- A downward drag dismisses or collapses according to the current state.
-- Tapping outside may dismiss only when doing so will not lose an active edit.
-- Sheet drag gestures must not conflict with timeline scrolling or preview gestures.
-- Preserve selected layer and playhead when opening/closing the sheet.
-
-## 5. Bottom contextual dock
-
-The dock is the primary tool switcher and stays at the bottom of the editing environment.
-
-Initial tools:
-- Select.
-- Move.
-- Transform.
-- Effects.
-- Text.
-- Layers.
-
-Additional tools may be available through a secondary/scrollable tool area:
-- Media.
-- Shape.
-- Mask.
-- Audio.
-- Camera.
-- Draw.
-- Particles.
-- More.
-
-Behavior:
-- Tapping a dock item changes the active tool/context.
-- Selecting a tool must not reset project state, selection, or playhead.
-- The active tool has a clear selected state.
-- Secondary actions are contextual, not permanently visible.
-- The dock must adapt to narrow widths and larger accessibility text.
-- Tool availability may depend on selected layer type and project capabilities.
-
-## 6. Transform system
-
-Transform has two complementary modes.
-
-### 6.1 Compact transform inspector
-
-Use within the contextual property surface. It exposes the common properties without taking over the editor:
-
-- Position X and Y.
-- Width and height or scale X and Y, with clear distinction between dimensions and scale.
-- Aspect/link toggle.
-- Rotation.
-- Anchor point.
-- Keyframe affordances per animatable property.
-- Reset per property and reset all.
-- Expand-to-dedicated-workspace action.
-
-### 6.2 Dedicated Transform workspace
-
-Provides precise spatial editing:
-
-- Continuous touch position trackpad.
-- Numeric X/Y entry.
-- Linked and independent scale.
-- Rotation ruler and optional dial.
-- Anchor-point editing.
-- Composition-space handles and guides.
-- Snapping and adjustable sensitivity.
-- Fine/coarse movement modes.
-- Keyframe controls for each supported property.
-- Reset and copy/paste transform values.
-
-Trackpad requirements:
-- Continuous drag input, not only four directional buttons.
-- Configurable sensitivity and fine adjustment.
-- Stable coordinate mapping to composition space.
-- Clear behavior for one-finger and multi-finger gestures.
-- No accidental conflict with preview pan/zoom or sheet resizing.
-- Optional directional nudges as an accessible alternative.
-
-## 7. Precision ruler controls
-
-The user's second supplied reference defines the intended property-slider appearance.
-
-### Visual requirements
-
-- Horizontal ruler with evenly spaced minor tick marks and stronger major ticks.
-- Fixed center indicator; the ruler moves beneath it while the value changes.
-- Numeric value shown in a directly editable field.
-- Active indicator and value use a strong accent, with blue as the reference treatment.
-- Optional keyframe diamond, interpolation/curve shortcut, reset, and property-specific actions.
-- No generic default slider track as the primary interaction.
-
-### Interaction requirements
-
-- Dragging the ruler changes the value continuously.
-- Support coarse and fine sensitivity.
-- Use property-specific ranges, units, precision, and clamping rules.
-- Support direct numeric entry and validation.
-- Support snapping where meaningful.
-- Support keyframe-aware editing: changing an animated property at a time with a keyframe updates that keyframe; behavior between keyframes follows the animation model.
-- Clearly distinguish a static value from an animated value.
-- Expose accessibility actions and a non-gesture input alternative.
-
-### Property coverage
-
-Position, scale, width, height, rotation, opacity, blur, glow, audio level, and effect parameters may use the ruler where the unit/range is appropriate. Some properties may require a dial, color control, curve editor, or other specialized input instead.
-
-## 8. Expandable timeline
-
-Three modes:
-
-1. Compact: minimal tracks for preview-focused work.
-2. Expanded: default editing view with multiple tracks and keyframes.
-3. Full-screen: dedicated timeline editing with more visible layers and detailed controls.
-
-Requirements:
-- Adjustable height with a clear drag handle.
-- Horizontal scroll and pinch-to-zoom on the time ruler.
-- Stable playhead and accurate time/frame display.
-- Layer visibility, lock, mute/solo where applicable.
-- Layer reorder, grouping, duplicate, delete, and rename.
-- Keyframe selection, move, copy, paste, and delete.
-- Snapping to playhead, markers, clips, and keyframes.
-- Adjustable track heights.
-- Audio waveform and clip visualization where supported.
-- Markers and work-area range.
-- Safe handling of large projects and many layers.
-- The root/primary visual layer is the first row and has a restrained accent distinction. Additional visual layers follow beneath it; audio tracks are grouped at the bottom.
-- Every clip uses frame-derived duration for its timebar width, visible leading/trailing trim handles, and keyframe diamonds positioned at their actual composition-frame locations on the layer row.
-- An AE-style cache strip sits directly beneath the ruler. Green denotes an in-memory frame; blue denotes a disk-cached frame. Cache coverage is gathered asynchronously and never performs directory scans from the view body.
-- The ruler, cache strip, markers, lanes and playhead share one TimelineCoordinateSpace created from a single parent measurement. The playhead remains center-locked while content scrolls beneath it.
-- Clip-body dragging moves a clip; the leading and trailing handles trim source/destination ranges through the frame-based timeline engine. These gestures must remain distinct from horizontal timeline scrubbing and vertical lane scrolling.
-
-Timeline timebase must be deterministic. Frame/time conversions and rounding behavior must be documented in the architecture and tested. The current mobile playhead model is center-locked/content-scrolls, not the desktop moving-playhead model.
-
-## 9. Keyframe and graph editor
-
-Required workflows:
-- Add, select, move, duplicate, and delete keyframes.
-- Copy/paste keyframes and supported property values.
-- Temporal interpolation controls.
-- Spatial interpolation where meaningful.
-- Value graph and velocity graph.
-- Editable Bezier handles.
-- Ease presets such as Linear, Ease In, Ease Out, and Ease In Out.
-- Per-property graph selection and clear active-property indication.
-
-The UI must not imply a graph mode or interpolation type is supported by the runtime until it is implemented and tested.
-
-## 10. Effects Studio
-
-Three distinct surfaces:
-
-### Effect Browser
-- Search and category browsing.
-- Categories such as blur, color, distortion, glow, time, procedural, stylize, and transform.
-- Installed effects, favorites, and presets.
-- Effect compatibility and requirements.
-
-### Effect Stack
-- Ordered list of applied effects.
-- Reorder, enable/disable, duplicate, remove, and open inspector.
-- Clear indication of unsupported or unavailable effects.
-- Preserve stack order and parameter state in the project.
-
-### Effect Inspector
-- Typed controls for effect parameters.
-- Precision ruler controls when appropriate.
-- Keyframe and interpolation access for animatable parameters.
-- Reset and default values.
-- Advanced parameters and diagnostics when useful.
-
-Imported FFX presets must be mapped through a conversion layer. A parsed preset is not automatically a renderable effect.
-
-## 11. Other workspaces
-
-- Media browser and asset management.
-- Text studio and typography.
-- Shape and path editing.
-- Masking and feathering.
-- Audio editing and mixing.
-- Camera and spatial composition controls.
-- Precompositions/nested compositions.
-- Expression editor, subject to sandboxing and explicit support.
-- Preset manager.
-- Project settings and composition settings.
-- Recovery and autosave.
-- Export queue and export history.
-- Account, subscription, storage, and notifications if the product requires them.
-
-## 12. Export experience
-
-The current Render sheet provides H.264 MP4 output with Original, 480p, 720p, 1080p, 1440p and 2160p resolution presets, frame-rate selection and bitrate quality presets. It displays available storage, an approximate output-size estimate, elapsed time and a progress-derived remaining-time estimate. Scheduled timeline audio is mixed and muxed when present.
-
-The Render Queue persists jobs across app launches and exposes queued/rendering/done/failed/cancelled states, reordering, pause-after-current, cancellation, retry and completed-output sharing. It requeues interrupted jobs after removing partial output; it does not promise background rendering while the app is suspended or terminated. Do not expose hardware/software encoder selection or other controls until the active AVFoundation path supports and validates them.
-
-## 13. Settings
-
-Organize settings into:
-- Interface and accessibility.
-- Editor gestures and timeline.
-- Performance and preview quality.
-- Project defaults.
-- Storage, cache, and recovery.
-- Export defaults.
-- Audio.
-- Account and security.
-- Notifications.
-- About, diagnostics, and version information.
-
-Only the Format and Preview tabs are currently exposed in Project Settings. Editing and import controls remain hidden until each setting is connected to a working engine path; inactive controls must not imply functionality.
-
-### Performance and cache visibility
-
-The Performance settings surface reports current process memory headroom, preview-frame cache RAM, decoded-frame cache RAM, pooled Metal texture bytes and their combined occupancy. It exposes separate **Purge Preview Cache** and **Purge All Caches** actions. Preview purge releases in-memory preview/decoder/GPU resources while retaining disk cache data; all-cache purge additionally removes disposable disk caches. Neither action removes projects or imported source media.
-
-## 14. Accessibility and responsive behavior
-
-- Respect safe areas and system navigation.
-- Support portrait and landscape where the platform allows.
-- Ensure controls have accessible labels and state announcements.
-- Provide alternatives to complex gestures.
-- Support larger text without clipping essential controls.
-- Maintain sufficient touch target sizes.
-- Avoid relying on color alone to communicate selection or errors.
-- Handle keyboard, pointer, and external input when supported.
-
-## 15. Design acceptance criteria
-
-The main editor design is ready for implementation when:
-- The layout is specified at representative phone sizes and orientations.
-- Layer tap, sheet expansion, sheet dismissal, and dock transitions are defined.
-- Transform compact and dedicated modes are fully specified.
-- Trackpad gestures and coordinate mapping are documented.
-- Precision ruler behavior, units, ranges, and numeric entry are specified.
-- Timeline resize, zoom, scroll, selection, and keyframe gestures are defined.
-- Gesture conflicts and accessibility alternatives are addressed.
-- All controls map to a defined application capability or are explicitly marked as future work.
-
-
-## 17. Effects panel and comparison preview
-
-The Effects panel splits one source image vertically at 50% above both the effect stack and selected-effect controls: Original on the left and Effect on the right. Its image source is persisted per project and can be Current Frame, Project Thumbnail or Astra Default, which uses the bundled generated studio still-life test image. Current Frame observes the live composition frame store; Project Thumbnail uses the media-derived project thumbnail service.
-
-All effect controls are live. Custom ruler sliders snap to declared parameter steps, publish values during drag changes and emit a selection haptic when crossing a step. Custom toggles are used for effect enablement and boolean typed parameters. Typed colour parameters use a hue/saturation wheel. Color Balance groups use dedicated Shadows, Midtones and Highlights wheels while preserving the underlying RGB adjustment parameters. ABI v2 path parameters use an interactive curve graph with draggable points, reset, add and remove actions.
-
-The effect stack uses flat dark rows, thin separators, clear ON/OFF states and an explicit Reorder/Done mode that exposes drag handles. The panel preview work is serialized and coalesced so rapid control changes replace stale pending renders instead of queuing an unbounded number of GPU jobs.
-
-Failure isolation is mandatory. Each invalid package is logged and skipped without blocking healthy package discovery. Duplicate package identifiers are detected before dictionary construction. Runtime package execution retries failed batches individually and skips only the effect that fails.
-
-## 16. Shared property-panel shell
-
-All selected-layer property surfaces use the shared `AstraPropertyPanel` layout: persistent numeric readouts across the top, a utility rail on the left, the active gesture/graph surface in the center, and vertical mode tabs on the right. The right rail changes the active mode only. The left rail holds property keyframe toggles, reset, anchor access, and panel utilities.
-
-Rulers keep the center pointer fixed while the tick scale scrolls underneath. The 2D transform trackpad and paired rulers publish bound values during `.onChanged`; drag end is reserved for keyframe insertion/finalization. Graph keyframe and easing-handle drags also publish live preview updates.
-
-Panel mode inventory:
-- Transform: Move, Rotate, Scale, Skew; Anchor Point is a left-rail utility. Skew is disabled until the underlying transform model supports persistent skew values.
-- Appearance: Border, Shadow, Blend. Blend mode and opacity are in the shared panel. Filter/Adjust modes are not currently represented by the existing appearance model.
-- Shape: Geometry, Fill, Stroke, Trim.
-- Text: Text, Style, Animate.
-- Graph: Value, Speed.
-
-The selected-layer action grid uses five columns across three rows, flat dark cells, hairline separators, and no card shadow. Accent is reserved for active states.
-
-Colour selection currently uses the platform colour picker and HEX entry. A dedicated HSL/RGB ruler set, eyedropper, and saved palette are not implemented and remain open design work. These panels replace the bottom contextual dock in place. The panel surface is full-width, edge-to-edge and uses no system sheet chrome.
-
-
-## Graph Editor reference-driven interaction
-
-The graph workspace has two distinct modes in addition to the Value Graph:
-- **Speed Graph (After Effects workflow):** property velocity versus composition time, with a visible zero baseline, current-time indicator, draggable speed handles, horizontal influence drag, zoom and fit controls. Scalar properties use signed velocity. Position uses spatial speed magnitude.
-- **Curve Editor (Alight Motion workflow):** one normalized easing curve per adjacent keyframe interval. The playhead chooses the active interval. The square plot uses original interval time on X and remapped progress on Y. Two handles are directly draggable; the right rail contains compact easing presets; the footer shows the active cubic-bezier parameters and interval navigation.
-- Curve overshoot is an explicit mode. Y control points may leave 0–1 only while enabled; time control points remain ordered and monotonic so frame-to-progress evaluation remains deterministic.
-- Curve copy/paste targets the selected interval. Paste to All applies to outgoing intervals of the selected property only and never mutates another property or layer.
-- Keep Astra's dark surfaces, compact typography, restrained accent, accessible hit targets, and adaptive phone/tablet layout. Do not reproduce reference-app logos or proprietary artwork.
-
-
-## 18. Full timeline redesign
-
-The timeline is one synchronized editing workspace, not independently positioned subviews. Compact, expanded and full-screen modes remain supported. The preview stays docked above the timeline and the bottom contextual dock remains the primary mobile tool switcher.
-
-### Shared time and viewport contract
-- The playhead frame is the sole time source. Playback state owns it while playing; paused editor state owns it otherwise. Every timeline view consumes the same resolved frame.
-- Each rendered frame constructs one immutable viewport containing lane width, points-per-second, zoom, frame rate, playhead frame and content offset. Ruler, lanes, cache strip, markers, keyframes and graph time axis receive that viewport.
-- Horizontal panning preserves the center-locked playhead/content-scrolls model. Zoom changes only the shared viewport scale.
-- Scrubbing coalesces touch updates and uses the existing interactive decoder session/ring buffer; it must not construct a decoder or issue an expensive seek for each drag delta.
-
-### Timeline hierarchy and rows
-- The composition/root track is visually distinguished at the top. Visual layers follow in render-order-consistent rows; audio tracks are grouped below visual layers.
-- Rows show a compact source icon, truncated name, colored duration bar, in/out trim handles and keyframe diamonds positioned through the shared viewport.
-- Green denotes memory-resident frames and blue denotes disk-resident frames. The cache strip is optional in settings and updates only affected ranges.
-
-### Switches and modes
-- A mobile-collapsed switches column exposes Video/Solo, Lock and Shy. Shy hides a layer from the timeline list only and never suppresses rendering.
-- A visible tap control toggles Switches/Modes globally or per row. Modes exposes blend mode and track matte.
-- Switch painting begins only on a switch control and must yield to vertical scrolling.
-- Solo and Shy are persisted per TimelineLayer. Existing visibility and lock state remain backward-compatible and persisted.
-
-### Keyframe navigator and interpolation
-- Each animatable property shows a filled diamond at an exact keyframe, an empty state between keys, and previous/next navigation.
-- Hold is a true outgoing interpolation mode: the value remains constant until the next keyframe.
-- Rove Across Time redistributes roving keys between fixed endpoints using spatial arc length for spatial tracks and value distance for scalar tracks.
-- Keyframe labels use a persisted named color palette; color is not the sole selection indicator.
-
-### Graph workspace
-- Graph mode replaces layer bars in the same timeline workspace, not a detached modal sheet.
-- Position defaults to Speed Graph; Opacity and effect parameters default to Value Graph. Explicit user selection overrides defaults.
-- Multiple selected properties display simultaneously with stable distinct colors and labels.
-- Bezier handles use the existing per-keyframe speed/influence evaluator. Snapping covers keyframe times/values, playhead, clip boundaries, markers and composition/work-area bounds with visible guides.
-- Easy Ease applies a documented default temporal ease to selected keys without discarding unrelated metadata.
-
-### Transform workspace and mobile adaptations
-- Transform controls mutate project state continuously during gestures; drag end groups history rather than applying a staged draft.
-- Composition-space bounds, corner, rotation and anchor handles use compositor transform mapping.
-- Expanded Transform includes a 2D precision trackpad and per-property keyframe navigation.
-- There are no required keyboard shortcuts. Switches/Modes, Position and Parent visibility have explicit tappable controls.
-- Switch-state drag begins on the switch icon only, preventing conflict with vertical scrolling.
-- Desktop AE keyboard shortcuts and hover-only affordances are intentionally replaced by explicit mobile controls and touch targets.
+# Astra UI and Interaction Specification
+
+**Design direction:** Technical, compact, mobile-first, adaptive  
+**Accent:** Electric blue  
+**Platforms:** iPhone and iPad, iOS/iPadOS 16.0 minimum  
+**Implementation:** Native SwiftUI  
+**Normative references:** docs/References/
+
+## 1. Product direction
+
+Astra is a mobile-first motion graphics and video editor. Its interaction model adopts the compact, direct-manipulation ergonomics of Alight Motion while retaining precise compositing and animation workflows associated with professional desktop tools.
+
+Astra must not become a desktop editor compressed onto a phone. The editor should be designed for touch first, with additional workspace density on iPad. The supplied reference images define the intended screen structure, control placement, proportions and interaction patterns. Recreate their layouts at device-relative scale while retaining Astra branding and native iOS behavior.
+
+## 2. Design principles
+
+- Compact controls and high information density without sacrificing touch accuracy.
+- Preview and timeline receive priority over application chrome.
+- Contextual controls appear only when relevant.
+- Menus use compact grids, popovers and bottom sheets rather than persistent bulky sidebars.
+- Adaptive layouts preserve the same editing state when switching between compact, expanded and immersive modes.
+- No decorative gradients, purple styling, oversized cards or unnecessary glass effects.
+- A visible control must either invoke a working engine or be explicitly marked unavailable with a documented reason.
+
+## 3. Color tokens
+
+| Token | Value | Use |
+|---|---|---|
+| Background | #090B0F | Main workspace |
+| Surface 1 | #10141B | Panels and sheets |
+| Surface 2 | #171D26 | Elevated controls |
+| Surface 3 | #202936 | Selected and pressed surfaces |
+| Accent | #3185FF | Active tools, selection, primary actions |
+| Accent pressed | #1768DB | Pressed action |
+| Primary text | #F3F6FA | Main labels |
+| Secondary text | #929CAB | Supporting labels |
+| Muted text | #667181 | Inactive metadata |
+| Separator | #28313D | Hairlines and borders |
+| Success | #36C98B | Successful operations |
+| Warning | #F2B84B | Warnings |
+| Error | #F06464 | Errors |
+
+Blue is a semantic interaction color, not a decorative fill. Use it for selection, active state, key actions, playhead emphasis and numeric focus. Keep all colors in centralized tokens and preserve custom theme support.
+
+## 4. Geometry and typography
+
+- Spacing base: 4 pt; common gaps 8, 12 and 16 pt.
+- Compact controls: 32–38 pt visual height.
+- Minimum interactive target: 44 × 44 pt where practical.
+- Small radius: 6 pt; standard radius: 8–10 pt; sheet radius: 14–18 pt.
+- Use 1 pt subtle separators. Avoid shadows except when they clarify elevation.
+- SF Pro is the primary typeface. Use monospaced digits for timecode, frame numbers, coordinates, values and technical metadata.
+- Screen titles: 22–26 pt; section labels: 9–12 pt; control labels: 11–14 pt.
+- Do not use oversized headings inside editing workspaces.
+
+## 5. Home and project management
+
+### Home
+- Compact Astra identity header.
+- Immediate New Project action.
+- Recent projects with thumbnail, project name, aspect ratio, dimensions and last-edited time.
+- Clear route to the full Projects library.
+- No oversized marketing hero or decorative card stacks.
+- Adapt recent projects to a compact list on iPhone and a denser grid on iPad.
+
+### Projects
+- Compact search and sort controls.
+- Responsive project thumbnail grid/list.
+- Contextual rename, duplicate, export and delete actions.
+- Preserve Astra package import/export and the existing After Effects import limitation messaging.
+- Empty and filtered states must provide a clear next action.
+
+### New Project
+- Project name.
+- Aspect ratio presets: 16:9, 9:16, 4:5, 1:1, 4:3 and Custom.
+- Resolution, frame rate and background.
+- Custom dimensions are validated and bounded.
+- Keep the create action reachable and visible above the home indicator.
+
+## 6. Project settings
+
+Use a compact sheet with horizontally scrollable tabs: Format, Preview & Render, Editing, Import.
+
+Format includes aspect ratio, dimensions/resolution, frame rate, duration and background. Preview & Render includes preview quality and available render preferences. Editing includes snapping, keyframe and timeline behavior. Import includes media proxy preferences.
+
+Do not present stored-but-unimplemented motion blur settings as active functionality. Show them as unavailable until the compositor/export engine consumes them.
+
+## 7. Main editor workspace
+
+Follow the supplied Editor Workspace and Empty Composition references.
+
+### Top bar
+- Back.
+- Project/composition name and compact format metadata.
+- Contextual overflow.
+- Project settings.
+- Export/share.
+
+### Preview
+- Maximize usable preview area.
+- Preserve composition aspect ratio.
+- Preserve the existing Metal-backed preview and sequence/freshness guards.
+- Keep selection bounds and transform handles direct-manipulation friendly.
+- Allow preview expansion without losing editor state.
+
+### Transport
+- Compact frame/time readout.
+- Previous/next frame.
+- Play/pause.
+- Marker and relevant playback actions.
+- Undo/redo remain available from the top/context toolbar.
+
+### Timeline
+- Multi-layer tracks and hierarchy.
+- Root/composition row visually distinct from ordinary tracks.
+- Audio tracks grouped and distinguishable.
+- Shared timeline viewport transform across ruler, clips, keyframes, playhead, cache strip and Graph Editor.
+- Compact layer metadata and direct clip/keyframe manipulation.
+- Resize and zoom gestures must not conflict with playhead scrubbing.
+
+### Bottom tool dock
+- Horizontal, compact, touch-first tool strip.
+- Supported tools include Media, Audio, Shapes, Text, Elements, Presets and Vector Path. Effects remain in the selected-layer action panel. Captions, 3D and Drawing appear disabled until their engines exist.
+- Do not show unsupported Captions, 3D, Drawing, transitions or other engine-less tools as working actions.
+- Selection opens contextual actions instead of permanently expanding all controls.
+
+## 8. Shape and element pickers
+
+### Shapes
+- Compact, scrollable grid with consistent icon scale and labels.
+- Use the reference's first-page catalog and second-page extension. Preset actions are available for selected layers; Captions, 3D and Drawing remain visibly disabled. Supported shapes create layers; Capsule, Slice, Flower, Star 4, Star 6 and Gear remain disabled until generators exist.
+- Selection creates a real shape layer and closes the picker.
+
+### Elements
+- Two-column compact catalog matching the reference.
+- Working items: Null, Empty Group and Project import. Camera, Transitions, 3D Particles and Aurora are disabled. Adjustment Layer is disabled until its compositing engine exists.
+- Camera and Adjustment Layer must be shown as unavailable until their rendering/compositing engines exist.
+- Transitions, 3D Particles and Aurora are unavailable until a corresponding model and renderer exist.
+- Disabled entries must explain the missing engine and cannot mutate the project.
+
+## 9. Vector tools
+
+- Provide a compact tool picker.
+- Draw with Points uses the existing editable vector path workflow.
+- Rectangle, Ellipse, Polygon and Star create supported shape layers.
+- Import SVG and Import Layered PSD remain unavailable until safe parsers/importers and model mappings exist.
+- Do not imply that the current point-path tool is a full vector illustration engine.
+
+## 10. Move & Transform
+
+Recreate the annotated Move & Transform reference:
+
+- Compact title and close/confirm actions.
+- Horizontal Move, Rotate, Scale and Skew mode tabs.
+- Numeric value readouts directly above the control surface.
+- Keyframe and Graph Editor actions in the left utility rail.
+- More options and property utilities in the left rail.
+- Large central direct-manipulation surface.
+- Fine mode remains available on the trackpad surface.
+- Keep anchor-point editing accessible without confusing it with position.
+- All changes use existing transform/keyframe transactions and preserve undo/persistence.
+
+## 11. Graph Editor
+
+The Graph Editor must distinguish three modes:
+
+- Value Graph: property values over composition time.
+- Speed Graph: rate of change over composition time.
+- Easing Curve: normalized interpolation/easing curve.
+
+Use a central graph canvas with compact property selection, a left utility rail and contextual graph/preset controls. Preserve frame-accurate keyframe selection and dragging, multi-select, snapping, Bezier handles, temporal speed/influence, spatial tangents, roving behavior, undo and persistence.
+
+The same graph viewport and time conversion must remain synchronized with the timeline. Do not replace the real graph engine with static curve artwork.
+
+## 12. Effects and precomposition
+
+### Effects
+- Compact effect stack.
+- Clear enable/disable state.
+- Reorder and remove controls.
+- Contextual parameter inspector.
+- Preserve installed package management, parameter definitions and renderer contracts.
+- Do not imply that built-in and package effects can be interleaved if the current project model stores them separately.
+
+### Precomposition
+- Contextual layer actions.
+- Open, create, rename and manage nested compositions using the existing composition engine.
+- Preserve hierarchy, timing, keyframes, media references, mattes and project serialization.
+
+## 13. Export
+
+The video export UI must reflect the actual engine contract. Current supported video output is MP4/H.264 with configured dimensions, frame rate and bitrate. Do not show HEVC as selectable until an HEVC writer path is implemented.
+
+Astra project package export/import is supported through the project package service. PNG stills, image sequences and GIF output must remain listed as unavailable until dedicated export engines exist. Export progress, cancellation, queue behavior, storage checks and audio muxing must remain connected to the current services.
+
+## 14. Adaptive behavior
+
+### iPhone
+- Compact navigation and tool dock.
+- Bottom sheets and popovers.
+- Preview/timeline vertical allocation adapts to device height and orientation.
+- Contextual controls replace the active workspace region when necessary.
+- Minimum touch targets remain usable.
+
+### iPad
+- More timeline tracks and layer metadata visible.
+- Optional expanded inspector and navigation rail.
+- More simultaneous workspace regions where width permits.
+- Pointer and keyboard support.
+- Never scale the iPhone layout uniformly; reflow it.
+
+Compact, expanded and immersive editor modes share selection, viewport, playhead, zoom, playback and edit state.
+
+## 15. Implementation and compatibility contract
+
+- Native Swift and SwiftUI, iOS/iPadOS 16 compatible.
+- Preserve project schema and backwards compatibility.
+- Preserve media import/storage, composition model, timeline commands, history, compositor, Metal preview, effects ABI, audio engine and export engine.
+- Keep presentation code separate from domain and rendering services.
+- Extract reusable components instead of growing monolithic view bodies.
+- Keep existing user work and branch history intact.
+- Add tests for every newly wired action and keep UI state changes undoable/persisted where applicable.
+- Run XcodeGen validation, simulator build and tests through GitHub Actions. Physical-device claims require physical-device testing.
+
+## 16. Normative reference inventory
+
+See docs/References/README.md for descriptive filenames and the screen-by-screen reference list. The annotated Move & Transform image is normative for control placement. See docs/UI-ENGINE-COVERAGE.md for supported and unavailable engine capabilities.

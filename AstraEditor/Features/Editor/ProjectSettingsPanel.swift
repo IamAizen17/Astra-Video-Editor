@@ -2,14 +2,14 @@ import SwiftUI
 
 private enum ProjectSettingsTab: String, CaseIterable, Identifiable {
     case format = "Format"
-    case preview = "Preview"
+    case preview = "Preview & Render"
     case editing = "Editing"
     case mediaImport = "Import"
 
     var id: String { rawValue }
     var symbol: String {
         switch self {
-        case .format: return "rectangle.expand"
+        case .format: return "aspectratio"
         case .preview: return "eye"
         case .editing: return "slider.horizontal.3"
         case .mediaImport: return "square.and.arrow.down"
@@ -25,7 +25,7 @@ struct ProjectSettingsPanel: View {
     @State private var customHeight = ""
     @State private var selectedAspect = "1:1"
 
-    private let backgrounds = ["#080B0C", "#000000", "#FFFFFF", "#202B36", "#163A2B", "#382020"]
+    private let backgrounds = ["#090B0F", "#000000", "#FFFFFF", "#202B36", "#163A2B", "#382020"]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -45,21 +45,26 @@ struct ProjectSettingsPanel: View {
             }
             .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 14)
 
-            HStack(spacing: 5) {
-                ForEach(ProjectSettingsTab.allCases) { tab in
-                    Button { selectedTab = tab } label: {
-                        VStack(spacing: 5) {
-                            Image(systemName: tab.symbol).font(.system(size: 14, weight: .semibold))
-                            Text(tab.rawValue).font(.system(size: 9, weight: .semibold))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(ProjectSettingsTab.allCases) { tab in
+                        Button { selectedTab = tab } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: tab.symbol).font(.system(size: 11, weight: .semibold))
+                                Text(tab.rawValue).font(.system(size: 9, weight: .semibold)).lineLimit(1)
+                            }
+                            .foregroundStyle(selectedTab == tab ? AstraTheme.accent : AstraTheme.secondaryText)
+                            .padding(.horizontal, 10)
+                            .frame(height: 34)
+                            .background(selectedTab == tab ? AstraTheme.accent.opacity(0.12) : AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(selectedTab == tab ? AstraTheme.accent.opacity(0.55) : AstraTheme.separator, lineWidth: 0.7))
                         }
-                        .foregroundStyle(selectedTab == tab ? AstraTheme.accent : AstraTheme.secondaryText)
-                        .frame(maxWidth: .infinity).frame(height: 48)
-                        .background(selectedTab == tab ? AstraTheme.accent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 9)
             }
-            .padding(.horizontal, 14).padding(.bottom, 10)
 
             Rectangle().fill(AstraTheme.separator).frame(height: 1)
 
@@ -84,35 +89,30 @@ struct ProjectSettingsPanel: View {
     }
 
     private var formatContent: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             sectionTitle("COMPOSITION FORMAT")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
-                ForEach(["16:9", "9:16", "4:5", "1:1", "4:3", "Custom"], id: \.self) { aspect in
-                    let ratio = aspectValue(aspect)
-                    let selected = selectedAspect == aspect
-                    Button {
-                        selectedAspect = aspect
-                        applyAspect(aspect)
-                    } label: {
-                        VStack(spacing: 6) {
-                            GeometryReader { proxy in
-                                let w = ratio > 1 ? proxy.size.width : proxy.size.height * ratio
-                                let h = ratio > 1 ? proxy.size.width / ratio : proxy.size.height
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(selected ? AstraTheme.accent.opacity(0.2) : AstraTheme.elevated)
-                                    .frame(width: min(w, proxy.size.width), height: min(h, proxy.size.height))
-                                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(selected ? AstraTheme.accent : AstraTheme.secondaryText.opacity(0.35), lineWidth: selected ? 2 : 1))
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            }
-                            .frame(height: 38)
-                            Text(aspect).font(.system(size: 9, weight: .semibold))
+            HStack(spacing: 12) {
+                CompositionAspectPreview(ratio: aspectValue(selectedAspect)).frame(width: 62, height: 48)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(selectedAspect == "Custom" ? "Custom composition" : "\(selectedAspect) composition").font(.system(size: 12, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                    Text("\(project.width) × \(project.height) pixels").font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
+                }
+                Spacer(minLength: 0)
+                Menu {
+                    ForEach(["16:9", "9:16", "4:5", "1:1", "4:3", "Custom"], id: \.self) { aspect in
+                        Button { selectedAspect = aspect; applyAspect(aspect) } label: {
+                            if selectedAspect == aspect { Label(aspect, systemImage: "checkmark") } else { Text(aspect) }
                         }
-                        .foregroundStyle(selected ? AstraTheme.accent : AstraTheme.secondaryText)
-                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.plain)
+                } label: {
+                    HStack(spacing: 6) { Text("Change"); Image(systemName: "chevron.down") }
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
+                        .padding(.horizontal, 11).frame(height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.8))
                 }
             }
+            .padding(11).background(AstraTheme.elevated.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
             if selectedAspect == "Custom" {
                 VStack(alignment: .leading, spacing: 10) {
                     sectionTitle("CUSTOM DIMENSIONS")
@@ -127,21 +127,19 @@ struct ProjectSettingsPanel: View {
                         .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
                 }
             }
-            sectionTitle("RESOLUTION")
-            Picker("Resolution", selection: Binding(
-                get: { resolutionLabel },
-                set: { applyResolution($0) }
-            )) {
-                ForEach(["480p", "720p", "1080p", "1440p", "4K"], id: \.self) { Text($0).tag($0) }
-            }
-            .pickerStyle(.menu).tint(AstraTheme.accent)
-            HStack {
-                settingLabel("Frame rate")
-                Spacer()
-                Picker("Frame rate", selection: $project.frameRate) {
-                    ForEach([24, 25, 30, 48, 50, 60, 90, 120], id: \.self) { Text("\($0) FPS").tag($0) }
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    sectionTitle("RESOLUTION")
+                    Menu {
+                        ForEach(["480p", "720p", "1080p", "1440p", "4K"], id: \.self) { option in Button(option) { applyResolution(option) } }
+                    } label: { formatSelectionButton(resolutionLabel) }
                 }
-                .pickerStyle(.menu).tint(AstraTheme.accent)
+                VStack(alignment: .leading, spacing: 6) {
+                    sectionTitle("FRAME RATE")
+                    Menu {
+                        ForEach([24, 25, 30, 48, 50, 60, 90, 120], id: \.self) { value in Button("\(value) FPS") { project.frameRate = value } }
+                    } label: { formatSelectionButton("\(project.frameRate) FPS") }
+                }
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -149,8 +147,22 @@ struct ProjectSettingsPanel: View {
                     Spacer()
                     Text(durationLabel).font(.system(size: 12, weight: .semibold, design: .monospaced))
                 }
-                AstraRulerSlider(title: "Duration", value: $project.duration, range: 5...600, step: 1, suffix: "s", tickCount: 25)
-                Text("Duration expands automatically when the timeline contains content beyond this range.")
+                AstraRulerSlider(
+                    title: "Duration",
+                    value: Binding(
+                        get: { project.duration },
+                        set: { seconds in
+                            var updatedProject = project
+                            TimelineGraphEngine.setRootCompositionDuration(project: &updatedProject, seconds: seconds)
+                            project = updatedProject
+                        }
+                    ),
+                    range: 5...600,
+                    step: 1,
+                    suffix: "s",
+                    tickCount: 25
+                )
+                Text("This is the configured minimum duration. Timeline content can extend beyond it, but deleting or trimming content will not reduce your configured duration.")
                     .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
             }
             sectionTitle("BACKGROUND")
@@ -169,7 +181,7 @@ struct ProjectSettingsPanel: View {
     }
 
     private var previewContent: some View {
-        VStack(alignment: .leading, spacing: 17) {
+        VStack(alignment: .leading, spacing: 13) {
             VStack(alignment: .leading, spacing: 5) {
                 sectionTitle("PREVIEW QUALITY")
                 Text("Choose the preview resolution independently of final render quality. Auto adapts the preview scale using measured render cost and device headroom.")
@@ -182,7 +194,7 @@ struct ProjectSettingsPanel: View {
                 previewQualityOption("Half", subtitle: "50% width and height. A balanced choice for most projects.", symbol: "square.resize")
                 previewQualityOption("Quarter", subtitle: "25% width and height. Faster interaction on demanding compositions.", symbol: "square")
                 previewQualityOption("Eighth", subtitle: "12.5% width and height. Lowest preview workload for heavy scenes.", symbol: "square.dashed")
-                previewQualityOption("1/16", subtitle: "6.25% width and height. Lowest preview workload for demanding scenes.", symbol: "square.dashed.inset.filled")
+                previewQualityOption("Sixteenth", subtitle: "6.25% width and height. Lowest preview workload for demanding scenes.", symbol: "square.dashed.inset.filled")
             }
             .padding(10)
             .background(AstraTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
@@ -203,6 +215,12 @@ struct ProjectSettingsPanel: View {
             .padding(12)
             .background(AstraTheme.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
             settingsToggle("Lock Composition Scale", detail: "Disable pinch zoom and double-tap reset in the composition viewer.", value: $project.previewSettings.lockCompositionScale)
+            AstraUnavailableFeatureRow(
+                title: "Motion Blur",
+                detail: "Shutter and sample values are stored, but the preview and export renderers do not apply motion blur yet.",
+                symbol: "circle.dashed",
+                statusLabel: "NO RENDERER"
+            )
         }
     }
 
@@ -284,7 +302,7 @@ struct ProjectSettingsPanel: View {
     }
 
     private func previewQualityOption(_ quality: String, subtitle: String, symbol: String) -> some View {
-        let selected = project.previewSettings.quality == quality
+        let selected = project.previewSettings.quality == quality || (quality == "Sixteenth" && project.previewSettings.quality == "1/16")
         return Button {
             project.previewSettings.quality = quality
         } label: {
@@ -317,6 +335,17 @@ struct ProjectSettingsPanel: View {
         }
     }
 
+    private func formatSelectionButton(_ value: String) -> some View {
+        HStack(spacing: 6) {
+            Text(value).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(AstraTheme.primaryText)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(AstraTheme.secondaryText)
+        }
+        .padding(.horizontal, 10).frame(height: 38)
+        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.8))
+    }
+
     private var resolutionLabel: String {
         let shortSide = min(project.width, project.height)
         switch shortSide {
@@ -339,6 +368,7 @@ struct ProjectSettingsPanel: View {
         case "9:16": return 9.0 / 16.0
         case "4:5": return 4.0 / 5.0
         case "4:3": return 4.0 / 3.0
+        case "Custom": return Double(project.width) / Double(max(project.height, 1))
         default: return 1
         }
     }
@@ -456,5 +486,22 @@ private struct NumericEntry: View {
         let cleaned = text.replacingOccurrences(of: suffix, with: "")
         if let parsed = Double(cleaned) { value = min(max(parsed, range.lowerBound), range.upperBound) }
         syncText()
+    }
+}
+
+
+private struct CompositionAspectPreview: View {
+    let ratio: Double
+    var body: some View {
+        GeometryReader { geometry in
+            let safeRatio = min(max(ratio, 0.25), 4)
+            let width = safeRatio >= 1 ? geometry.size.width : geometry.size.height * safeRatio
+            let height = safeRatio >= 1 ? geometry.size.width / safeRatio : geometry.size.height
+            RoundedRectangle(cornerRadius: 4, style: .continuous).fill(AstraTheme.accent.opacity(0.16))
+                .frame(width: min(width, geometry.size.width), height: min(height, geometry.size.height))
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(AstraTheme.accent, lineWidth: 1.5))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.spring(response: 0.32, dampingFraction: 0.74), value: safeRatio)
+        }
     }
 }

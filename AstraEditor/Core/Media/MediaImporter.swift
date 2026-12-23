@@ -1,5 +1,7 @@
+import AVFoundation
 import CryptoKit
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 enum MediaImportStage: Equatable {
@@ -117,14 +119,50 @@ struct MediaImporter {
             let filename = UUID().uuidString + (source.pathExtension.isEmpty ? "" : ".\(source.pathExtension)")
             let destination = mediaDirectory.appendingPathComponent(filename)
             do {
-                try fileManager.copyItem(at: source, to: destination)
+                try Self.copyCoordinatedFile(from: source, to: destination)
             } catch {
                 try? fileManager.removeItem(at: destination)
                 throw error
             }
 
-            return MediaAsset(originalName: source.lastPathComponent, relativePath: "Media/\(filename)", kind: kind)
+            let dimensions = await Self.pixelDimensions(for: destination, kind: kind)
+            return MediaAsset(
+                originalName: source.lastPathComponent,
+                relativePath: "Media/\(filename)",
+                kind: kind,
+                pixelWidth: dimensions.width,
+                pixelHeight: dimensions.height
+            )
         }.value
+    }
+
+    private static func pixelDimensions(for url: URL, kind: MediaKind) async -> (width: Int?, height: Int?) {
+        switch kind {
+        case .image:
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let rawWidth = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+                  let rawHeight = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+                  rawWidth > 0, rawHeight > 0 else { return (nil, nil) }
+            let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+            return (5...8).contains(orientation) ? (rawHeight, rawWidth) : (rawWidth, rawHeight)
+        case .video:
+            do {
+                let asset = AVURLAsset(url: url)
+                let tracks = try await asset.loadTracks(withMediaType: .video)
+                guard let track = tracks.first else { return (nil, nil) }
+                let naturalSize = try await track.load(.naturalSize)
+                let preferredTransform = try await track.load(.preferredTransform)
+                let transformed = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
+                let width = Int(abs(transformed.width).rounded())
+                let height = Int(abs(transformed.height).rounded())
+                return width > 0 && height > 0 ? (width, height) : (nil, nil)
+            } catch {
+                return (nil, nil)
+            }
+        default:
+            return (nil, nil)
+        }
     }
 
     func duplicateMatch(
@@ -174,6 +212,64 @@ struct MediaImporter {
         }.value
     }
 
+    static func readCoordinatedData(from url: URL) throws -> Data {
+        let hasAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if hasAccess { url.stopAccessingSecurityScopedResource() }
+        }
+
+        let fileManager = FileManager.default
+        var values = try url.resourceValues(forKeys: [
+            .isUbiquitousItemKey,
+            .ubiquitousItemDownloadingStatusKey
+        ])
+        if values.isUbiquitousItem == true && values.ubiquitousItemDownloadingStatus != .current {
+            try fileManager.startDownloadingUbiquitousItem(at: url)
+            let deadline = Date().addingTimeInterval(300)
+            while Date() < deadline {
+                values = try url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+                if values.ubiquitousItemDownloadingStatus == .current { break }
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+            guard values.ubiquitousItemDownloadingStatus == .current else {
+                throw MediaImporterError.iCloudDownloadTimedOut
+            }
+        }
+
+        var coordinationError: NSError?
+        var readResult: Result<Data, Error>?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { coordinatedURL in
+            readResult = Result {
+                let resourceValues = try coordinatedURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard resourceValues.isRegularFile == true, (resourceValues.fileSize ?? 0) > 0 else {
+                    throw MediaImporterError.emptyFile
+                }
+                return try Data(contentsOf: coordinatedURL, options: [])
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let readResult else { throw CocoaError(.fileReadUnknown) }
+        return try readResult.get()
+    }
+
+    private static func copyCoordinatedFile(from source: URL, to destination: URL) throws {
+        var coordinationError: NSError?
+        var copyError: Error?
+        NSFileCoordinator(filePresenter: nil).coordinate(
+            readingItemAt: source,
+            options: .withoutChanges,
+            error: &coordinationError
+        ) { coordinatedURL in
+            do {
+                try FileManager.default.copyItem(at: coordinatedURL, to: destination)
+            } catch {
+                copyError = error
+            }
+        }
+        if let coordinationError { throw coordinationError }
+        if let copyError { throw copyError }
+    }
     private func fingerprint(_ url: URL) async throws -> Data {
         try await Task.detached(priority: .utility) {
             let hasAccess = url.startAccessingSecurityScopedResource()

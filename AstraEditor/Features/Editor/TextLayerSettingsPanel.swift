@@ -7,6 +7,8 @@ struct TextLayerSettingsPanel: View {
     let initialStyle: TimelineTextStyle
     let currentFrame: Int
     let frameRate: Int
+    let layerStartFrame: Int
+    @Binding private var viewport: TimelineViewportModel
     let onSeekFrame: (Int) -> Void
     let onPreviewChange: (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void
     let onCancel: () -> Void
@@ -30,6 +32,8 @@ struct TextLayerSettingsPanel: View {
         animators: [TimelineTextAnimator] = [],
         currentFrame: Int = 0,
         frameRate: Int = 30,
+        layerStartFrame: Int = 0,
+        viewport: Binding<TimelineViewportModel>,
         onSeekFrame: @escaping (Int) -> Void = { _ in },
         onPreviewChange: @escaping (String, TimelineTextStyle, [TimelineTextAnimator]) -> Void = { _, _, _ in },
         onCancel: @escaping () -> Void = {},
@@ -40,6 +44,8 @@ struct TextLayerSettingsPanel: View {
         self.initialStyle = style
         self.currentFrame = max(currentFrame, 0)
         self.frameRate = TimelineTimebase.normalizedFrameRate(frameRate)
+        self.layerStartFrame = max(layerStartFrame, 0)
+        self._viewport = viewport
         self.onSeekFrame = onSeekFrame
         self.onPreviewChange = onPreviewChange
         self.onCancel = onCancel
@@ -182,6 +188,8 @@ struct TextLayerSettingsPanel: View {
                     currentFrame: currentFrame,
                     frameRate: frameRate,
                     initialProperty: animator.keyframes?.first?.property ?? "position",
+                    layerStartFrame: layerStartFrame,
+                    viewport: $viewport,
                     onSeekFrame: onSeekFrame,
                     onPreviewChange: { updated in
                         updateSelectedAnimator { $0.keyframes = updated.isEmpty ? nil : updated }

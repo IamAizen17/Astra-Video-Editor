@@ -50,12 +50,14 @@ final class TimelineAudioMixer {
         soloLayerID: UUID? = nil,
         hiddenLayerID: UUID? = nil
     ) async throws -> TimelineAudioComposition? {
-        let segments = TimelineAudioScheduler.segments(
-            in: composition,
-            project: project,
-            soloLayerID: soloLayerID,
-            hiddenLayerID: hiddenLayerID
-        )
+        let segments = await Task.detached(priority: .utility) {
+            TimelineAudioScheduler.segments(
+                in: composition,
+                project: project,
+                soloLayerID: soloLayerID,
+                hiddenLayerID: hiddenLayerID
+            )
+        }.value
         guard !segments.isEmpty else { return nil }
 
         let output = AVMutableComposition()
@@ -70,7 +72,7 @@ final class TimelineAudioMixer {
             }
             let sourceURL = try repository.mediaURL(for: media, projectID: project.id)
             let activeEffects = segment.effects.filter(\.isEnabled)
-            if !activeEffects.isEmpty {
+            if !activeEffects.isEmpty || segment.isReversed || !segment.timeRemapKeyframes.isEmpty {
                 let processedURL: URL
                 do {
                     processedURL = try await TimelineAudioEffectRenderer.renderSegment(
@@ -124,16 +126,18 @@ final class TimelineAudioMixer {
                 let sourceTimeRange = try await sourceTrack.load(.timeRange)
                 guard CMTIME_IS_NUMERIC(sourceTimeRange.start),
                       CMTIME_IS_NUMERIC(sourceTimeRange.duration) else { continue }
-                let sourceStart = CMTimeAdd(
-                    sourceTimeRange.start,
-                    CMTime(value: Int64(segment.sourceStartFrame), timescale: frameRate)
+                let sourceOffset = CMTime(
+                    seconds: (Double(segment.sourceStartFrame) + segment.sourceStartPhase) / Double(max(segment.sourceFrameRate, 1)),
+                    preferredTimescale: 60_000
                 )
+                let sourceStart = CMTimeAdd(sourceTimeRange.start, sourceOffset)
                 let sourceEnd = CMTimeRangeGetEnd(sourceTimeRange)
                 guard CMTIME_IS_NUMERIC(sourceStart),
                       CMTIME_IS_NUMERIC(sourceEnd),
                       CMTimeCompare(sourceStart, sourceEnd) < 0 else { continue }
 
-                let requestedSourceDuration = CMTime(value: Int64(segment.sourceDurationFrames), timescale: frameRate)
+                let sourceFrameRate = Int32(TimelineTimebase.normalizedFrameRate(segment.sourceFrameRate))
+                let requestedSourceDuration = CMTime(value: Int64(segment.sourceDurationFrames), timescale: sourceFrameRate)
                 let availableSourceDuration = CMTimeSubtract(sourceEnd, sourceStart)
                 let actualSourceDuration = CMTimeMinimum(requestedSourceDuration, availableSourceDuration)
                 guard CMTIME_IS_NUMERIC(actualSourceDuration), CMTimeCompare(actualSourceDuration, .zero) > 0 else {
@@ -141,9 +145,9 @@ final class TimelineAudioMixer {
                 }
 
                 let destinationStart = CMTime(value: Int64(segment.destinationStartFrame), timescale: frameRate)
-                let destinationDuration = CMTimeMultiplyByFloat64(
-                    actualSourceDuration,
-                    multiplier: 1 / segment.playbackRate
+                let destinationDuration = CMTime(
+                    value: Int64(max(segment.durationFrames, 1)),
+                    timescale: frameRate
                 )
                 guard CMTIME_IS_NUMERIC(destinationDuration), CMTimeCompare(destinationDuration, .zero) > 0 else {
                     continue

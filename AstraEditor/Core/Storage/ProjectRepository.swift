@@ -1,18 +1,24 @@
 import Foundation
-import Security
 
 enum ProjectRepositoryError: LocalizedError {
     case invalidMediaPath
     case mediaFileMissing
     case invalidProjectFile
+    case injectedWriteFailure
 
     var errorDescription: String? {
         switch self {
         case .invalidMediaPath: return "The media path is outside this project's storage directory."
         case .mediaFileMissing: return "The imported media file could not be found."
         case .invalidProjectFile: return "The selected file is not a valid Astra project."
+        case .injectedWriteFailure: return "The project manifest write was intentionally interrupted by a persistence test."
         }
     }
+}
+
+enum ProjectRepositoryWriteFailurePoint: Equatable, Sendable {
+    case afterBackupCreation
+    case beforeAtomicReplacement
 }
 
 struct ProjectLoadResult {
@@ -24,11 +30,16 @@ struct ProjectRepository {
     private static let currentSchemaVersion = 1
     private let fileManager = FileManager.default
     private let rootDirectory: URL?
+    private let injectedWriteFailurePoint: ProjectRepositoryWriteFailurePoint?
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
-    init(rootDirectory: URL? = nil) {
+    init(
+        rootDirectory: URL? = nil,
+        injectedWriteFailurePoint: ProjectRepositoryWriteFailurePoint? = nil
+    ) {
         self.rootDirectory = rootDirectory
+        self.injectedWriteFailurePoint = injectedWriteFailurePoint
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
@@ -57,17 +68,22 @@ struct ProjectRepository {
     }
 
     func save(_ project: EditorProject) throws {
-        try Self.writeManifest(project, rootDirectory: rootDirectory)
+        try Self.writeManifest(project, rootDirectory: rootDirectory, failurePoint: injectedWriteFailurePoint)
     }
 
     func save(_ project: EditorProject) async throws {
         let directory = rootDirectory
+        let failurePoint = injectedWriteFailurePoint
         try await Task.detached(priority: .utility) {
-            try Self.writeManifest(project, rootDirectory: directory)
+            try Self.writeManifest(project, rootDirectory: directory, failurePoint: failurePoint)
         }.value
     }
 
-    private static func writeManifest(_ project: EditorProject, rootDirectory: URL?) throws {
+    private static func writeManifest(
+        _ project: EditorProject,
+        rootDirectory: URL?,
+        failurePoint: ProjectRepositoryWriteFailurePoint? = nil
+    ) throws {
         let fileManager = FileManager.default
         let directory: URL
         if let rootDirectory {
@@ -86,6 +102,12 @@ struct ProjectRepository {
         if fileManager.fileExists(atPath: destination.path) {
             if fileManager.fileExists(atPath: backup.path) { try fileManager.removeItem(at: backup) }
             try fileManager.copyItem(at: destination, to: backup)
+            if failurePoint == .afterBackupCreation {
+                throw ProjectRepositoryError.injectedWriteFailure
+            }
+        }
+        if failurePoint == .beforeAtomicReplacement {
+            throw ProjectRepositoryError.injectedWriteFailure
         }
         try data.write(to: destination, options: .atomic)
     }
@@ -103,8 +125,9 @@ struct ProjectRepository {
     }
 
     func exportMediaFiles(for project: EditorProject) throws -> [ProjectPackageMedia] {
-        try project.media.map { asset in
-            ProjectPackageMedia(relativePath: asset.relativePath, sourceURL: try mediaURL(for: asset, projectID: project.id))
+        try project.media.compactMap { asset in
+            guard !asset.relativePath.isEmpty else { return nil }
+            return ProjectPackageMedia(relativePath: asset.relativePath, sourceURL: try mediaURL(for: asset, projectID: project.id))
         }
     }
 
@@ -138,7 +161,9 @@ struct ProjectRepository {
         do {
             try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
             let paths = Set(mediaFiles.map(\.relativePath))
-            guard project.media.allSatisfy({ paths.contains($0.relativePath) }) else {
+            guard project.media.allSatisfy({ asset in
+                asset.relativePath.isEmpty || paths.contains(asset.relativePath)
+            }) else {
                 throw ProjectPackageError.missingMedia
             }
             for item in mediaFiles {
@@ -202,23 +227,13 @@ struct ProjectRepository {
                 continue
             }
             do {
-                let legacyProject = try decoder.decode(EditorProject.self, from: data)
-                projects.append(legacyProject)
-                do {
-                    try save(legacyProject)
-                } catch {
-                    warnings.append("Loaded \(url.lastPathComponent), but could not migrate it: \(error.localizedDescription)")
-                }
+                let recoveryDirectory = directory.appendingPathComponent("Recovery", isDirectory: true)
+                try fileManager.createDirectory(at: recoveryDirectory, withIntermediateDirectories: true)
+                let recoveryURL = recoveryDirectory.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
+                try fileManager.moveItem(at: url, to: recoveryURL)
+                warnings.append("Moved unreadable project manifest \(url.lastPathComponent) into Recovery.")
             } catch {
-                do {
-                    let recoveryDirectory = directory.appendingPathComponent("Recovery", isDirectory: true)
-                    try fileManager.createDirectory(at: recoveryDirectory, withIntermediateDirectories: true)
-                    let recoveryURL = recoveryDirectory.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)")
-                    try fileManager.moveItem(at: url, to: recoveryURL)
-                    warnings.append("Moved unreadable project manifest \(url.lastPathComponent) into Recovery.")
-                } catch {
-                    warnings.append("Could not recover \(url.lastPathComponent): \(error.localizedDescription)")
-                }
+                warnings.append("Could not recover \(url.lastPathComponent): \(error.localizedDescription)")
             }
         }
         projects.sort { $0.modifiedAt > $1.modifiedAt }

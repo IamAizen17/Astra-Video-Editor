@@ -181,3 +181,14 @@ Report briefly and precisely:
 4. **Remaining:** known limitations, skipped checks, and next concrete task.
 
 Never claim access, edits, tests, builds, commits, or deployments that did not happen.
+
+
+## Full UI reference rebuild contract
+
+The user-approved direction is technical, compact, electric blue, mobile-first and adaptive. The 18 supplied screenshots in docs/References are normative visual and interaction specifications. Read docs/References/Must_Follow.txt, docs/References/README.md, docs/design.md and docs/UI-ENGINE-COVERAGE.md before changing presentation.
+
+Recreate each supplied screen at matching device-relative proportions and interaction structure. Compare behavior with official After Effects and Alight Motion documentation where the reference includes graph editing, keyframes, transforms, layers, effects or export. Preserve Astra's identity rather than copying another product's branding.
+
+Every enabled UI control must map to a real model/service/engine. Items without a complete engine must be disabled with a clear explanation and listed in docs/UI-ENGINE-COVERAGE.md. Do not add placeholder actions that appear functional. Keep preview, playback, project persistence, undo/redo and export semantics aligned.
+
+The approved accent is electric blue (#3185FF). Do not reintroduce the previous green accent as the Astra default. New controls must use centralized AstraTheme tokens.

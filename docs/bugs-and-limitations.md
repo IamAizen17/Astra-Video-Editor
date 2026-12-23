@@ -1,16 +1,16 @@
 # Bugs and limitations
 
-This document reflects the current `test-flight` implementation and distinguishes connected behavior from unfinished work.
+This document reflects the current `rebranding` implementation and distinguishes connected behavior from unfinished work.
 
 ## Project storage and packages
 
-- Project manifests use a versioned JSON wrapper, migrate legacy unwrapped manifests and quarantine unreadable manifests. Editing autosaves are debounced, and editor background/close paths flush pending snapshots through a utility task. Pending flushes wait for active writes and serialize newer snapshots after older writes to prevent stale-manifest overwrite.
-- .aetherpjf file reads, package decoding/encoding, media enumeration and import copying run off the Projects UI executor with visible activity feedback. Package data is still assembled in memory by the current package format, so very large bundles can still have high peak memory usage.
+- Project manifests use a versioned JSON wrapper and quarantine unsupported or unreadable manifests. Editing autosaves are debounced, and editor background/close paths flush pending snapshots through a utility task. Pending flushes wait for active writes and serialize newer snapshots after older writes to prevent stale-manifest overwrite.
+- .astrapjf file reads, package decoding/encoding, media enumeration and import copying run off the Projects UI executor with visible activity feedback. Package data is still assembled in memory by the current package format, so very large bundles can still have high peak memory usage.
 - iCloud placeholders are downloaded before duplicate fingerprinting. A failed iCloud download becomes a per-file import failure instead of triggering a second five-minute download attempt.
 - Background project writes preserve one rotating `.json.bak` copy. A corrupt current manifest can be restored from that backup.
 - Some less frequent repository operations, including project creation, duplication, merge and media removal, still use the synchronous repository save path. These should be migrated to the background save path.
-- The current `.aetherpjf` v2 package uses a binary property-list payload, LZFSE compression, Base64 transport encoding, a declared uncompressed size and SHA-256 corruption detection. This is reversible encoding, not encryption, authenticity or anti-tampering protection.
-- Legacy v1 AES-GCM packages remain importable with their original password. New v2 exports do not use passwords.
+- The current `.astrapjf` v1 package uses a binary property-list payload, LZFSE compression, Base64 transport encoding, a declared uncompressed size and SHA-256 corruption detection. This is reversible encoding, not encryption, authenticity or anti-tampering protection.
+- The former Aether AES-GCM package reader and password-import UI have been removed. Astra packages use the current versioned LZFSE/Base64 container without password compatibility.
 - Package media entries are file-backed and read one at a time during property-list encoding. The encoder and compressed package still materialize the complete payload in memory, so very large packages remain memory constrained.
 - Package import validates media paths and checks that referenced media is present. Full semantic validation of every decoded composition, layer and timeline invariant remains incomplete. Frame/time conversion and clip/layer/audio end-frame calculations now saturate instead of overflowing.
 
@@ -27,7 +27,7 @@ This document reflects the current `test-flight` implementation and distinguishe
 - The compositor supports image/video frame decoding, transforms, keyframe evaluation, nested precompositions, mattes, per-layer effects, text, shapes, adjustment effects and blend modes.
 - Multi-track audio scheduling and AVMutableComposition/AVAudioMix playback are connected to the composition clock. Selected-source AVPlayer remains the video decode fallback; synchronized multi-track visual playback is not yet a fully real-time playback engine.
 - Reverse and held-frame video mapping are supported. Reverse/hold audio and pitch-preserving time stretch are not implemented.
-- Solo/hide preview state is transient and is not persisted. It filters both composition rendering and the synchronized audio mix, including nested precomposition audio. Adjustment-layer and group solo semantics remain incomplete.
+- Layer visibility, lock, solo and shy flags are serialized on `TimelineLayer`. The composition frame scheduler resolves visible and soloed group descendants, and the audio scheduler uses the same descendant-aware solo selection. Shy is a timeline-list filter and must not suppress rendering. Temporary source isolation remains transient; nested-precomposition solo edge cases, adjustment-layer behavior and broader group/matte semantics still require dedicated regression coverage.
 - AVAssetImageGenerator instances and their access-order list are protected by a dedicated lock across lookup, cancellation and resource release. The remaining physical-device concurrency and memory-pressure validation is outstanding.
 - Preview-frame and media-frame disk decoding, JPEG encoding/writes, media-frame pruning, explicit full-cache deletion and precomposition cache directory maintenance run in detached tasks. Closing an editor now clears transient memory/index state but preserves project-scoped disk frames; in-flight atomic disk writes are allowed to finish. Cache metadata and NSCache mutations remain main-actor-owned. The SwiftUI preview consumes coalesced @State image results, so its computed property does not synchronously decode or scan the disk.
 - During playback the composition pump is single-flight and newest-pending-frame-wins; paused scrubbing can use up to two in-flight requests. This reduces contention between overlapping full-composition renders but does not itself guarantee 60 FPS on device.

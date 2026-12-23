@@ -137,7 +137,8 @@ final class CompositionExportService: ObservableObject {
         repository: ProjectRepository,
         outputURL: URL,
         settings: CompositionExportSettings? = nil,
-        onProgress: (@MainActor (Double) -> Void)? = nil
+        onProgress: (@MainActor (Double) -> Void)? = nil,
+        framePacingNanoseconds: UInt64 = 0
     ) async throws -> URL {
         guard !isExporting else {
             throw CompositionExportError.writerSetupFailed("Another export is already running.")
@@ -149,8 +150,9 @@ final class CompositionExportService: ObservableObject {
             throw CompositionExportError.writerSetupFailed("The selected composition no longer exists.")
         }
         let exportSettings = settings ?? .recommended(for: composition)
+        let exportDurationFrames = TimelineEngine.timelineDurationFrames(for: composition)
         guard exportSettings.isValid,
-              composition.durationFrames > 0,
+              exportDurationFrames > 0,
               composition.frameRate > 0 else {
             throw CompositionExportError.invalidSettings
         }
@@ -222,6 +224,8 @@ final class CompositionExportService: ObservableObject {
             }
             memoryMonitor.restoreAfterExport(memoryRegistrationIDs)
             memoryMonitor.unregister(exportRegistration)
+            exportCache.clearMemory()
+            exportCompositor.releaseResources()
             isExporting = false
             activeWriter = nil
             activeAudioExportSession = nil
@@ -229,9 +233,10 @@ final class CompositionExportService: ObservableObject {
             backgroundTaskExpired = false
         }
 
-        let hasAudioSegments = !TimelineAudioScheduler.segments(in: composition, project: project).isEmpty
+        let hasAudioSegments = await Task.detached(priority: .utility) {
+            !TimelineAudioScheduler.segments(in: composition, project: project).isEmpty
+        }.value
         let videoProgressWeight = hasAudioSegments ? 0.9 : 1.0
-        let exportDurationFrames = TimelineEngine.timelineDurationFrames(for: composition)
         let frameDuration = Double(exportDurationFrames) / Double(composition.frameRate)
         let frameCount = max(Int(ceil(frameDuration * Double(exportSettings.frameRate))), 1)
         let outputSize = CGSize(width: exportSettings.width, height: exportSettings.height)
@@ -299,15 +304,14 @@ final class CompositionExportService: ObservableObject {
         do {
             for outputFrame in 0..<frameCount {
                 try checkCancellation()
-                try await waitUntilReady(videoInput, writer: writer)
 
                 let outputTime = Double(outputFrame) / Double(exportSettings.frameRate)
                 let compositionFrame = min(
                     TimelineTimebase.frame(for: outputTime, frameRate: composition.frameRate),
-                    composition.durationFrames - 1
+                    exportDurationFrames - 1
                 )
                 let renderStart = DispatchTime.now().uptimeNanoseconds
-                guard let rendered = await compositor.render(
+                guard let rendered = await compositor.renderPreviewCIImage(
                     composition: composition,
                     project: project,
                     repository: repository,
@@ -320,7 +324,7 @@ final class CompositionExportService: ObservableObject {
                     isRealTimePlayback: false,
                     textureQuality: .final,
                     usePreviewProxies: false
-                ), let cgImage = rendered.cgImage else {
+                ), let renderedBuffer = await compositor.previewPixelBuffer(from: rendered) else {
                     try checkCancellation()
                     throw CompositionExportError.frameRenderFailed(outputFrame)
                 }
@@ -328,8 +332,10 @@ final class CompositionExportService: ObservableObject {
                 os_signpost(.event, log: Self.performanceLog, name: "ExportFrameRendered",
                             "frame=%d duration_ms=%.3f", outputFrame, renderDuration)
 
+                try await waitUntilReady(videoInput, writer: writer)
+                try checkCancellation()
                 let appendStart = DispatchTime.now().uptimeNanoseconds
-                let pixelBuffer = try makePixelBuffer(from: cgImage, adaptor: adaptor)
+                let pixelBuffer = renderedBuffer.pixelBuffer
                 let presentationTime = CMTime(value: Int64(outputFrame), timescale: Int32(exportSettings.frameRate))
                 guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
                     throw CompositionExportError.writerAppendFailed(writer.error?.localizedDescription ?? "Unknown append error.")
@@ -340,6 +346,11 @@ final class CompositionExportService: ObservableObject {
 
                 progress = Double(outputFrame + 1) / Double(frameCount) * videoProgressWeight
                 onProgress?(progress)
+                if framePacingNanoseconds > 0 {
+                    try await Task.sleep(nanoseconds: framePacingNanoseconds)
+                } else {
+                    await Task.yield()
+                }
             }
 
             videoInput.markAsFinished()

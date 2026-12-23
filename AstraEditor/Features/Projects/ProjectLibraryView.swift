@@ -113,7 +113,7 @@ struct ProjectLibraryView: View {
                     Image(systemName: "circle.grid.3x3.fill")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(AstraTheme.accent)
-                    Text("AETHER EDITOR")
+                    Text("ASTRA EDITOR")
                         .font(.system(size: 11, weight: .heavy, design: .rounded))
                         .tracking(2.5)
                         .foregroundStyle(AstraTheme.accent)

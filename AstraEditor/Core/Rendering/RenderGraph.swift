@@ -1,19 +1,27 @@
 import CoreImage
 import CoreGraphics
+import Foundation
+import os
 
 struct RenderGraph {
     typealias Operation = (CIImage, RenderContext) -> CIImage
 
+    private static let performanceLog = OSLog(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.aether.editor",
+        category: "RenderGraphPerformance"
+    )
+
     private enum Node {
-        case operation(Operation)
+        case operation(label: String, Operation)
         case package(PackageEffectNode)
+        case astraPackage(AstraEffectInstance)
     }
 
     private(set) var nodeCount = 0
     private var nodes: [Node] = []
 
-    mutating func append(_ operation: @escaping Operation) {
-        nodes.append(.operation(operation))
+    mutating func append(_ operation: @escaping Operation, label: String = "CoreImageEffect") {
+        nodes.append(.operation(label: label, operation))
         nodeCount += 1
     }
 
@@ -38,6 +46,11 @@ struct RenderGraph {
         nodeCount += 1
     }
 
+    mutating func appendAstraPackageEffect(_ effect: AstraEffectInstance) {
+        nodes.append(.astraPackage(effect))
+        nodeCount += 1
+    }
+
     func execute(
         input: CIImage,
         context: RenderContext,
@@ -55,15 +68,41 @@ struct RenderGraph {
         input: CIImage,
         context: RenderContext,
         packageExecutor: MetalPackageEffectExecutor?,
+        astraPackageExecutor: AstraMetalPackageEffectExecutor? = nil,
         requestedOutputBounds: CGRect? = nil
     ) throws -> CIImage {
         var output = input
         var index = 0
         while index < nodes.count {
             switch nodes[index] {
-            case .operation(let operation):
+            case .operation(let label, let operation):
+                let signpostID = OSSignpostID(log: Self.performanceLog)
+                os_signpost(.begin, log: Self.performanceLog, name: "CoreImageEffect", signpostID: signpostID,
+                            "effect=%{public}@ index=%d", label as NSString, index)
                 output = operation(output, context)
+                os_signpost(.end, log: Self.performanceLog, name: "CoreImageEffect", signpostID: signpostID)
                 index += 1
+            case .astraPackage:
+                guard let astraPackageExecutor else { throw MetalExecutionError.deviceUnavailable }
+                var batch: [AstraEffectInstance] = []
+                while index < nodes.count {
+                    guard case .astraPackage(let effect) = nodes[index] else { break }
+                    batch.append(effect)
+                    index += 1
+                }
+                for (effectIndex, effect) in batch.enumerated() {
+                    os_signpost(.event, log: Self.performanceLog, name: "AstraMetalEffectQueued",
+                                "effect=%{public}@ batch_index=%d", effect.package.manifest.id as NSString, effectIndex)
+                }
+                for (effectIndex, effect) in batch.enumerated() {
+                    os_signpost(.event, log: Self.performanceLog, name: "AstraMetalEffectQueued",
+                                "effect=%{public}@ batch_index=%d", effect.package.manifest.id as NSString, effectIndex)
+                }
+                let signpostID = OSSignpostID(log: Self.performanceLog)
+                os_signpost(.begin, log: Self.performanceLog, name: "AstraMetalEffectBatch", signpostID: signpostID,
+                            "count=%d first=%{public}@", batch.count, (batch.first?.package.manifest.id ?? "none") as NSString)
+                output = try astraPackageExecutor.apply(output, packages: batch, context: context, requestedOutputBounds: requestedOutputBounds)
+                os_signpost(.end, log: Self.performanceLog, name: "AstraMetalEffectBatch", signpostID: signpostID)
             case .package:
                 guard let packageExecutor else { throw MetalExecutionError.deviceUnavailable }
                 var batch: [PackageEffectNode] = []
@@ -72,12 +111,24 @@ struct RenderGraph {
                     batch.append(effect)
                     index += 1
                 }
+                for (effectIndex, effect) in batch.enumerated() {
+                    os_signpost(.event, log: Self.performanceLog, name: "LegacyMetalEffectQueued",
+                                "effect=%{public}@ batch_index=%d", effect.package.manifest.id as NSString, effectIndex)
+                }
+                for (effectIndex, effect) in batch.enumerated() {
+                    os_signpost(.event, log: Self.performanceLog, name: "LegacyMetalEffectQueued",
+                                "effect=%{public}@ batch_index=%d", effect.package.manifest.id as NSString, effectIndex)
+                }
+                let signpostID = OSSignpostID(log: Self.performanceLog)
+                os_signpost(.begin, log: Self.performanceLog, name: "LegacyMetalEffectBatch", signpostID: signpostID,
+                            "count=%d first=%{public}@", batch.count, (batch.first?.package.manifest.id ?? "none") as NSString)
                 output = try packageExecutor.apply(
                     output,
                     packages: batch,
                     context: context,
                     requestedOutputBounds: requestedOutputBounds
                 )
+                os_signpost(.end, log: Self.performanceLog, name: "LegacyMetalEffectBatch", signpostID: signpostID)
             }
         }
         return output
@@ -87,15 +138,33 @@ struct RenderGraph {
         input: CIImage,
         context: RenderContext,
         packageExecutor: MetalPackageEffectExecutor,
+        astraPackageExecutor: AstraMetalPackageEffectExecutor? = nil,
         requestedOutputBounds: CGRect? = nil
     ) async throws -> CIImage {
         var output = input
         var index = 0
         while index < nodes.count {
             switch nodes[index] {
-            case .operation(let operation):
+            case .operation(let label, let operation):
+                let signpostID = OSSignpostID(log: Self.performanceLog)
+                os_signpost(.begin, log: Self.performanceLog, name: "CoreImageEffect", signpostID: signpostID,
+                            "effect=%{public}@ index=%d", label as NSString, index)
                 output = operation(output, context)
+                os_signpost(.end, log: Self.performanceLog, name: "CoreImageEffect", signpostID: signpostID)
                 index += 1
+            case .astraPackage:
+                guard let astraPackageExecutor else { throw MetalExecutionError.deviceUnavailable }
+                var batch: [AstraEffectInstance] = []
+                while index < nodes.count {
+                    guard case .astraPackage(let effect) = nodes[index] else { break }
+                    batch.append(effect)
+                    index += 1
+                }
+                let signpostID = OSSignpostID(log: Self.performanceLog)
+                os_signpost(.begin, log: Self.performanceLog, name: "AstraMetalEffectBatch", signpostID: signpostID,
+                            "count=%d first=%{public}@", batch.count, (batch.first?.package.manifest.id ?? "none") as NSString)
+                output = try await astraPackageExecutor.applyAsync(output, packages: batch, context: context, requestedOutputBounds: requestedOutputBounds)
+                os_signpost(.end, log: Self.performanceLog, name: "AstraMetalEffectBatch", signpostID: signpostID)
             case .package:
                 var batch: [PackageEffectNode] = []
                 while index < nodes.count {
@@ -103,12 +172,16 @@ struct RenderGraph {
                     batch.append(effect)
                     index += 1
                 }
+                let signpostID = OSSignpostID(log: Self.performanceLog)
+                os_signpost(.begin, log: Self.performanceLog, name: "LegacyMetalEffectBatch", signpostID: signpostID,
+                            "count=%d first=%{public}@", batch.count, (batch.first?.package.manifest.id ?? "none") as NSString)
                 output = try await packageExecutor.applyAsync(
                     output,
                     packages: batch,
                     context: context,
                     requestedOutputBounds: requestedOutputBounds
                 )
+                os_signpost(.end, log: Self.performanceLog, name: "LegacyMetalEffectBatch", signpostID: signpostID)
             }
         }
         return output
@@ -117,6 +190,7 @@ struct RenderGraph {
 
 final class AstraRenderEngine {
     private let packageExecutor = MetalPackageEffectExecutor()
+    private let astraPackageExecutor = AstraMetalPackageEffectExecutor()
 
     func render(
         input: CIImage,
@@ -142,6 +216,7 @@ final class AstraRenderEngine {
             input: input,
             context: context,
             packageExecutor: packageExecutor,
+            astraPackageExecutor: astraPackageExecutor,
             requestedOutputBounds: requestedOutputBounds
         )
     }
@@ -156,6 +231,7 @@ final class AstraRenderEngine {
             input: input,
             context: context,
             packageExecutor: packageExecutor,
+            astraPackageExecutor: astraPackageExecutor,
             requestedOutputBounds: requestedOutputBounds
         )
         let extent = output.extent.integral

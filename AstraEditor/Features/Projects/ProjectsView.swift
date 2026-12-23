@@ -5,6 +5,9 @@ private enum ProjectSort: String, CaseIterable {
     case recent = "Recently Modified"
     case oldest = "Date Created"
     case alphabetical = "Name"
+    case pinned = "Pinned First"
+    case favorites = "Favorites First"
+    case tags = "Tags"
 }
 
 struct ProjectsView: View {
@@ -14,7 +17,8 @@ struct ProjectsView: View {
     @State private var searchText = ""
     @FocusState private var isSearchFocused: Bool
     @State private var sort: ProjectSort = .recent
-    @State private var showingImporter = false
+    @State private var showingAstraImporter = false
+    @State private var showingAEPImporter = false
     @State private var selectedProject: EditorProject?
     @State private var renameText = ""
     @State private var showingRename = false
@@ -25,28 +29,44 @@ struct ProjectsView: View {
     @State private var showingPackageImport = false
     @State private var pendingImportData: Data?
     @State private var pendingImportFileName = ""
-    @State private var requiresLegacyPackagePassword = false
+    @State private var pendingImportProject: EditorProject?
+    @State private var pendingImportMediaCount = 0
     @State private var packageActivity: String?
+    @State private var tagInput = ""
+    @State private var showingTagEditor = false
 
     private var visibleProjects: [EditorProject] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let filtered = store.projects.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+        let filtered = store.projects.filter { project in
+            query.isEmpty || project.name.localizedCaseInsensitiveContains(query) || project.tags.contains(where: { $0.localizedCaseInsensitiveContains(query) })
+        }
         switch sort {
         case .recent: return filtered.sorted { $0.modifiedAt > $1.modifiedAt }
         case .oldest: return filtered.sorted { $0.createdAt < $1.createdAt }
         case .alphabetical: return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case .pinned: return filtered.sorted { $0.isPinned == $1.isPinned ? $0.modifiedAt > $1.modifiedAt : $0.isPinned }
+        case .favorites: return filtered.sorted { $0.isFavorite == $1.isFavorite ? $0.modifiedAt > $1.modifiedAt : $0.isFavorite }
+        case .tags:
+            return filtered.sorted {
+                let left = $0.tags.first ?? String(UnicodeScalar(0x10FFFF)!)
+                let right = $1.tags.first ?? String(UnicodeScalar(0x10FFFF)!)
+                let order = left.localizedCaseInsensitiveCompare(right)
+                return order == .orderedSame
+                    ? $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+                    : order == .orderedAscending
+            }
         }
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 19) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(selectedProjectIDs.isEmpty ? "Projects" : "Select Projects")
-                            .font(.system(size: 27, weight: .bold, design: .rounded))
-                        Text(selectedProjectIDs.isEmpty ? "\(store.projects.count) saved project\(store.projects.count == 1 ? "" : "s")" : "\(selectedProjectIDs.count) selected")
-                            .font(.system(size: 12)).foregroundStyle(AstraTheme.secondaryText)
+                            .font(.system(size: 19, weight: .semibold))
+                        Text(selectedProjectIDs.isEmpty ? "\(store.projects.count) projects · Sorted by \(sort.rawValue)" : "\(selectedProjectIDs.count) selected")
+                            .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
                     }
                     Spacer()
                     Menu {
@@ -57,21 +77,25 @@ struct ProjectsView: View {
                             }
                         }
                     } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: "arrow.up.arrow.down.circle").font(.system(size: 15, weight: .semibold))
-                            Text(sort.rawValue).font(.system(size: 11, weight: .semibold))
-                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-                        }
-                        .foregroundStyle(AstraTheme.primaryText).padding(.horizontal, 12).padding(.vertical, 11)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(AstraTheme.separator, lineWidth: 1))
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                            .frame(width: 36, height: 36)
+                            .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 1))
                     }
-                    Button { showingImporter = true } label: {
-                        Image(systemName: "square.and.arrow.down").font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(AstraTheme.background).frame(width: 40, height: 40)
-                            .background(AstraTheme.accent, in: Circle())
+                    .accessibilityLabel("Sort projects: \(sort.rawValue)")
+                    Menu {
+                        Button { showingAstraImporter = true } label: { Label("Import Astra Project (.astrapjf)", systemImage: "square.stack.3d.up") }
+                        Button { showingAEPImporter = true } label: { Label("Import After Effects Project (.aep)", systemImage: "film") }
+                    } label: {
+                        Image(systemName: "square.and.arrow.down")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 8))
                     }
-                    .accessibilityLabel("Import project file")
+                    .accessibilityLabel("Import project")
                 }
 
                 HStack(spacing: 9) {
@@ -94,21 +118,18 @@ struct ProjectsView: View {
                             .accessibilityLabel("Dismiss keyboard")
                     }
                 }
-                .padding(13).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 13))
+                .padding(.horizontal, 10).frame(height: 38).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 13).stroke(AstraTheme.separator, lineWidth: 1))
 
-                HStack(spacing: 8) {
-                    Image(systemName: "doc.badge.arrow.up").foregroundStyle(AstraTheme.accent)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Import project file").font(.system(size: 12, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                        Text("Astra Project Files (.astrapjf) are supported for project import and export.")
-                            .font(.system(size: 10)).foregroundStyle(AstraTheme.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                HStack(spacing: 6) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(AstraTheme.subtleText)
+                    Text("Astra packages supported · AEP conversion unavailable")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(AstraTheme.secondaryText)
                     Spacer(minLength: 0)
                 }
-                .padding(12).background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 13))
-                .overlay(RoundedRectangle(cornerRadius: 13).stroke(AstraTheme.separator, lineWidth: 1))
 
                 if visibleProjects.isEmpty {
                     VStack(spacing: 10) {
@@ -120,15 +141,24 @@ struct ProjectsView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 38)
                     .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 18))
                 } else {
-                    ForEach(visibleProjects) { project in projectRow(project) }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
+                        ForEach(visibleProjects) { project in projectRow(project) }
+                    }
                 }
                 if let error = store.lastError { Text(error).font(.footnote).foregroundStyle(.orange) }
             }
-            .padding(.horizontal, 18).padding(.top, 25).padding(.bottom, 25)
+            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 18)
             .frame(maxWidth: 850).frame(maxWidth: .infinity)
         }
         .background(AstraTheme.background)
         .scrollDismissesKeyboard(.interactively)
+        .alert("Edit Project Tags", isPresented: $showingTagEditor) {
+            TextField("Tags separated by commas", text: $tagInput)
+            Button("Save", action: saveProjectTags)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Add searchable tags such as client, social, draft or campaign.")
+        }
         .overlay {
             if let packageActivity {
                 VStack(spacing: 10) {
@@ -142,34 +172,15 @@ struct ProjectsView: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AstraTheme.separator, lineWidth: 1))
             }
         }
-        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [
-            UTType(filenameExtension: "astrapjf") ?? .data,
-            UTType(filenameExtension: "aetherpjf") ?? .data
+        .fileImporter(isPresented: $showingAstraImporter, allowedContentTypes: [
+            UTType(filenameExtension: "astrapjf", conformingTo: .data) ?? .data
         ], allowsMultipleSelection: false) { result in
-            switch result {
-            case .success(let urls):
-                guard let url = urls.first else { return }
-                let fileName = url.lastPathComponent
-                packageActivity = "Reading project package…"
-                Task { @MainActor in
-                    do {
-                        let data = try await Task.detached(priority: .userInitiated) {
-                            let access = url.startAccessingSecurityScopedResource()
-                            defer { if access { url.stopAccessingSecurityScopedResource() } }
-                            return try Data(contentsOf: url, options: .mappedIfSafe)
-                        }.value
-                        pendingImportData = data
-                        pendingImportFileName = fileName
-                        requiresLegacyPackagePassword = ProjectPackageService.requiresLegacyPassword(data)
-                        showingPackageImport = true
-                    } catch {
-                        store.lastError = "Project import failed: \(error.localizedDescription)"
-                    }
-                    packageActivity = nil
-                }
-            case .failure(let error):
-                store.lastError = "Project import failed: \(error.localizedDescription)"
-            }
+            handleProjectImport(result)
+        }
+        .fileImporter(isPresented: $showingAEPImporter, allowedContentTypes: [
+            UTType(filenameExtension: "aep", conformingTo: .data) ?? .data
+        ], allowsMultipleSelection: false) { result in
+            handleProjectImport(result)
         }
         .alert("Rename Project", isPresented: $showingRename) {
             TextField("Project name", text: $renameText)
@@ -190,7 +201,13 @@ struct ProjectsView: View {
         }
         .fileExporter(isPresented: $showingExporter, document: exportDocument, contentType: .data,
                       defaultFilename: (selectedProject?.name.replacingOccurrences(of: " ", with: "-") ?? "Astra-Project") + ".astrapjf") { result in
-            if case .failure(let error) = result { store.lastError = "Project export failed: \(error.localizedDescription)" }
+            switch result {
+            case .success:
+                AppFeedbackCenter.shared.presentSuccess("Project exported", "The Astra project package was saved successfully.")
+            case .failure(let error):
+                store.lastError = "Project export failed: \(error.localizedDescription)"
+                AppFeedbackCenter.shared.presentError("Project export failed", error.localizedDescription)
+            }
         }
         .sheet(isPresented: $showingPackageExport) {
             if let project = selectedProject {
@@ -199,7 +216,12 @@ struct ProjectsView: View {
                     Task { @MainActor in
                         let data = await store.exportProject(project, includeMedia: includeMedia)
                         packageActivity = nil
-                        guard let data else { return }
+                        guard let data else {
+                            if let error = store.lastError {
+                                AppFeedbackCenter.shared.presentError("Project export failed", error)
+                            }
+                            return
+                        }
                         exportDocument = AstraProjectDocument(data: data)
                         showingExporter = true
                     }
@@ -207,70 +229,129 @@ struct ProjectsView: View {
             }
         }
         .sheet(isPresented: $showingPackageImport) {
-            ProjectPackageImportSheet(requiresLegacyPassword: requiresLegacyPackagePassword) { legacyPassword in
-                guard let data = pendingImportData else { return }
-                let fileName = pendingImportFileName
-                packageActivity = "Importing project…"
-                Task { @MainActor in
-                    await store.importProject(data: data, fileName: fileName, password: legacyPassword)
-                    pendingImportData = nil
-                    pendingImportFileName = ""
-                    packageActivity = nil
+            if let project = pendingImportProject {
+                ProjectPackageImportSheet(project: project, packagedMediaCount: pendingImportMediaCount) {
+                    guard let data = pendingImportData else { return }
+                    let fileName = pendingImportFileName
+                    packageActivity = "Importing project…"
+                    Task { @MainActor in
+                        let message = await store.importProject(data: data, fileName: fileName)
+                        if let message {
+                            AppFeedbackCenter.shared.presentSuccess("Project imported", message)
+                        } else if let error = store.lastError {
+                            AppFeedbackCenter.shared.presentError("Project import failed", error)
+                        }
+                        pendingImportData = nil
+                        pendingImportFileName = ""
+                        pendingImportProject = nil
+                        pendingImportMediaCount = 0
+                        packageActivity = nil
+                    }
                 }
             }
         }
     }
 
+    private func handleProjectImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let fileName = url.lastPathComponent
+            packageActivity = "Reading project file…"
+            Task { @MainActor in
+                do {
+                    let data = try await Task.detached(priority: .userInitiated) {
+                        try MediaImporter.readCoordinatedData(from: url)
+                    }.value
+                    if fileName.lowercased().hasSuffix(".aep") {
+                        _ = await store.importProject(data: data, fileName: fileName)
+                        if let error = store.lastError {
+                            AppFeedbackCenter.shared.presentError("Project import unavailable", error)
+                        }
+                    } else {
+                        let package = try await Task.detached(priority: .userInitiated) {
+                            try ProjectPackageService.decode(data)
+                        }.value
+                        pendingImportData = data
+                        pendingImportFileName = fileName
+                        pendingImportProject = package.project
+                        pendingImportMediaCount = package.mediaFiles.count
+                        showingPackageImport = true
+                    }
+                } catch {
+                    store.lastError = "Project import failed: \\(error.localizedDescription)"
+                    AppFeedbackCenter.shared.presentError("Project import failed", error.localizedDescription)
+                }
+                packageActivity = nil
+            }
+        case .failure(let error):
+            store.lastError = "Project import failed: \\(error.localizedDescription)"
+            AppFeedbackCenter.shared.presentError("Project import failed", error.localizedDescription)
+        }
+    }
     private func projectRow(_ project: EditorProject) -> some View {
         let isSelected = selectedProjectIDs.contains(project.id)
-        return HStack(spacing: 0) {
+        return HStack(spacing: 12) {
             Button {
                 if selectedProjectIDs.isEmpty { onOpen(project) }
                 else { toggleSelection(project) }
             } label: {
                 HStack(spacing: 12) {
-                    ProjectThumbnail(project: project, height: 86).frame(width: 94)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(project.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(AstraTheme.primaryText).lineLimit(1)
-                        Text("\(project.aspectRatioLabel)  ·  \(project.width) × \(project.height)")
-                            .font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(AstraTheme.secondaryText)
-                        HStack(spacing: 9) {
-                            Text("\(project.frameRate) FPS")
-                            Text("·")
-                            Text(project.modifiedAt, style: .date)
-                        }
-                        .font(.system(size: 10)).foregroundStyle(AstraTheme.subtleText)
-                        Text(projectSize(project)).font(.system(size: 9, weight: .medium, design: .monospaced))
+                    ProjectThumbnail(project: project, height: 52)
+                        .frame(width: 78, height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(project.name)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AstraTheme.primaryText)
+                            .lineLimit(1)
+                        Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
                             .foregroundStyle(AstraTheme.secondaryText)
+                        Label("\(project.media.count) assets", systemImage: "square.stack.3d.up")
+                            .font(.system(size: 10))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                        Text(project.modifiedAt, style: .relative)
+                            .font(.system(size: 9))
+                            .foregroundStyle(AstraTheme.subtleText)
+                        if !project.tags.isEmpty {
+                            Text(project.tags.prefix(3).joined(separator: " · ")).font(.system(size: 8, weight: .medium)).foregroundStyle(AstraTheme.accent).lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 0)
+                    if project.isPinned { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(AstraTheme.accent) }
+                    if project.isFavorite { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(AstraTheme.accent) }
                     if isSelected {
-                        Image(systemName: "checkmark.circle.fill").font(.system(size: 22)).foregroundStyle(AstraTheme.accent)
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 20))
+                            .foregroundStyle(AstraTheme.accent)
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .contextMenu { projectContextMenu(project, isSelected: isSelected) }
-
-            if !isSelected {
-                Menu {
-                    projectActionMenu(project)
-                } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(AstraTheme.secondaryText).frame(width: 40, height: 54)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("Project actions for \(project.name)")
+            Menu { projectActionMenu(project) } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .frame(width: 36, height: 44)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("Project actions for \(project.name)")
         }
-        .padding(10)
-        .background(isSelected ? AstraTheme.accent.opacity(0.09) : AstraTheme.surface, in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).stroke(isSelected ? AstraTheme.accent.opacity(0.65) : AstraTheme.separator, lineWidth: 1))
+        .padding(8)
+        .background(isSelected ? AstraTheme.accent.opacity(0.09) : AstraTheme.surface,
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .stroke(isSelected ? AstraTheme.accent.opacity(0.65) : AstraTheme.separator, lineWidth: 0.8))
+        .contextMenu { projectContextMenu(project, isSelected: isSelected) }
     }
-
+    
     @ViewBuilder
     private func projectActionMenu(_ project: EditorProject) -> some View {
+        Button { updateProjectMetadata(project) { $0.isFavorite.toggle() } } label: { Label(project.isFavorite ? "Remove Favorite" : "Add to Favorites", systemImage: project.isFavorite ? "star.slash" : "star") }
+        Button { updateProjectMetadata(project) { $0.isPinned.toggle() } } label: { Label(project.isPinned ? "Unpin Project" : "Pin Project", systemImage: project.isPinned ? "pin.slash" : "pin") }
+        Button { selectedProject = project; tagInput = project.tags.joined(separator: ", "); showingTagEditor = true } label: { Label("Edit Tags…", systemImage: "tag") }
         Button { toggleSelection(project) } label: { Label("Select", systemImage: "checkmark.circle") }
         Button {
             selectedProject = project
@@ -290,6 +371,9 @@ struct ProjectsView: View {
 
     @ViewBuilder
     private func projectContextMenu(_ project: EditorProject, isSelected: Bool) -> some View {
+        Button { updateProjectMetadata(project) { $0.isFavorite.toggle() } } label: { Label(project.isFavorite ? "Remove Favorite" : "Add to Favorites", systemImage: project.isFavorite ? "star.slash" : "star") }
+        Button { updateProjectMetadata(project) { $0.isPinned.toggle() } } label: { Label(project.isPinned ? "Unpin Project" : "Pin Project", systemImage: project.isPinned ? "pin.slash" : "pin") }
+        Button { selectedProject = project; tagInput = project.tags.joined(separator: ", "); showingTagEditor = true } label: { Label("Edit Tags…", systemImage: "tag") }
         Button { toggleSelection(project) } label: {
             Label(isSelected ? "Deselect" : "Select", systemImage: isSelected ? "checkmark.circle.fill" : "checkmark.circle")
         }
@@ -308,6 +392,19 @@ struct ProjectsView: View {
             selectedProject = project
             showingDelete = true
         } label: { Label("Delete", systemImage: "trash") }
+    }
+
+    private func updateProjectMetadata(_ project: EditorProject, _ update: (inout EditorProject) -> Void) {
+        var updated = project
+        update(&updated)
+        store.save(updated)
+    }
+
+    private func saveProjectTags() {
+        guard let selectedProject else { return }
+        var updated = selectedProject
+        updated.tags = Array(Set(tagInput.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })).sorted()
+        store.save(updated)
     }
 
     private func toggleSelection(_ project: EditorProject) {

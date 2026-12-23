@@ -7,6 +7,76 @@ import XCTest
 @testable import AstraEditor
 
 final class PreviewMediaPipelineTests: XCTestCase {
+
+    private func renderedPixel(_ image: CIImage) throws -> [Double] {
+        let extent = image.extent.integral
+        let width = max(Int(extent.width), 1)
+        let height = max(Int(extent.height), 1)
+        let attributes: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [:]
+        ]
+        var pixelBuffer: CVPixelBuffer?
+        let status = CVPixelBufferCreate(
+            kCFAllocatorDefault,
+            width,
+            height,
+            kCVPixelFormatType_32BGRA,
+            attributes as CFDictionary,
+            &pixelBuffer
+        )
+        XCTAssertEqual(status, kCVReturnSuccess)
+        guard let pixelBuffer else { throw NSError(domain: "PreviewMediaPipelineTests", code: Int(status)) }
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        CIContext(options: [.workingColorSpace: colorSpace]).render(
+            image,
+            to: pixelBuffer,
+            bounds: extent,
+            colorSpace: colorSpace
+        )
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+            throw NSError(domain: "PreviewMediaPipelineTests", code: 2)
+        }
+        let bytes = baseAddress.assumingMemoryBound(to: UInt8.self)
+        return [
+            Double(bytes[2]) / 255,
+            Double(bytes[1]) / 255,
+            Double(bytes[0]) / 255,
+            Double(bytes[3]) / 255
+        ]
+    }
+    func testVideoDecoderMapsPresentationTimesRelativeToTrackStart() {
+        let trackStart = CMTime(seconds: 1.5, preferredTimescale: 600)
+        let presentationTime = CMTime(seconds: 2.0, preferredTimescale: 600)
+
+        XCTAssertEqual(
+            PreviewVideoFrameDecoder.sourceFrameIndex(
+                for: presentationTime,
+                trackStartTime: trackStart,
+                frameRate: 30
+            ),
+            15
+        )
+        XCTAssertNil(
+            PreviewVideoFrameDecoder.sourceFrameIndex(
+                for: .invalid,
+                trackStartTime: trackStart,
+                frameRate: 30
+            )
+        )
+        XCTAssertNil(
+            PreviewVideoFrameDecoder.sourceFrameIndex(
+                for: presentationTime,
+                trackStartTime: trackStart,
+                frameRate: 0
+            )
+        )
+    }
+
     @MainActor
     func testClosingProjectPreservesDiskBackedMediaFrames() async throws {
         let cache = PreviewFrameCache()
@@ -411,6 +481,163 @@ final class PreviewMediaPipelineTests: XCTestCase {
             mediaFiles: [ProjectPackageMedia(relativePath: "Media/source.mov", data: Data([1, 2, 3]))]
         )
         XCTAssertNil(try ProjectPackageService.decode(package).project.media.first?.previewProxyPath)
+    }
+
+    @MainActor
+    func testNestedPrecompositionCacheSeparatesCompositionAndRevisionIdentity() async {
+        let cache = PreviewFrameCache()
+        let projectID = UUID()
+        let nestedCompositionID = UUID()
+        let siblingCompositionID = UUID()
+        func image(_ size: CGFloat, color: UIColor) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { context in
+                color.setFill()
+                context.cgContext.fill(CGRect(x: 0, y: 0, width: size, height: size))
+            }
+        }
+
+        await cache.cachePrecompositionFrame(
+            image(24, color: .red),
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )
+        await cache.cachePrecompositionFrame(
+            image(16, color: .green),
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 2,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )
+        await cache.cachePrecompositionFrame(
+            image(8, color: .blue),
+            projectID: projectID,
+            compositionID: siblingCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )
+
+        XCTAssertEqual(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )?.size.width, 24)
+        XCTAssertEqual(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 2,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )?.size.width, 16)
+        XCTAssertEqual(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: siblingCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        )?.size.width, 8)
+
+        await cache.retainPrecompositionFrames(
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 2,
+            keeping: 0...12,
+            cacheVariant: "nested-identity",
+            pruneDisk: false
+        )
+        XCTAssertNil(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        ))
+        XCTAssertNotNil(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: nestedCompositionID,
+            revision: 2,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        ))
+        XCTAssertNotNil(cache.cachedPrecompositionFrame(
+            projectID: projectID,
+            compositionID: siblingCompositionID,
+            revision: 1,
+            frame: 6,
+            cacheVariant: "nested-identity"
+        ))
+    }
+
+    func testExplicitExportScaleIsIndependentOfPreviewQuality() {
+        let compositionSize = CGSize(width: 1920, height: 1080)
+        let outputSize = CGSize(width: 1920, height: 1080)
+
+        let lowPreviewScale = TimelineFrameCompositor.resolvedRenderScale(
+            compositionSize: compositionSize,
+            outputSize: outputSize,
+            renderScaleOverride: 1,
+            previewDimension: 67.5
+        )
+        let highPreviewScale = TimelineFrameCompositor.resolvedRenderScale(
+            compositionSize: compositionSize,
+            outputSize: outputSize,
+            renderScaleOverride: 1,
+            previewDimension: 1920
+        )
+
+        XCTAssertEqual(lowPreviewScale, 1, accuracy: 0.0001)
+        XCTAssertEqual(highPreviewScale, 1, accuracy: 0.0001)
+        XCTAssertEqual(lowPreviewScale, highPreviewScale, accuracy: 0.0001)
+    }
+
+    func testBlendModesProduceDistinctExpectedPixelRelationships() throws {
+        let compositor = TimelineFrameCompositor()
+        let bounds = CGRect(x: 0, y: 0, width: 2, height: 2)
+        let foreground = CIImage(color: CIColor(red: 0.8, green: 0.4, blue: 0.2, alpha: 1)).cropped(to: bounds)
+        let background = CIImage(color: CIColor(red: 0.4, green: 0.5, blue: 0.6, alpha: 1)).cropped(to: bounds)
+
+        for mode in TimelineBlendMode.allCases {
+            let output = try renderedPixel(compositor.blendLayer(foreground, over: background, mode: mode, bounds: bounds))
+            XCTAssertEqual(output.count, 4, "mode: \(mode)")
+            XCTAssertTrue(output.allSatisfy(\.isFinite), "mode: \(mode)")
+        }
+
+        let normal = try renderedPixel(compositor.blendLayer(foreground, over: background, mode: .normal, bounds: bounds))
+        let multiply = try renderedPixel(compositor.blendLayer(foreground, over: background, mode: .multiply, bounds: bounds))
+        let screen = try renderedPixel(compositor.blendLayer(foreground, over: background, mode: .screen, bounds: bounds))
+        let overlay = try renderedPixel(compositor.blendLayer(foreground, over: background, mode: .overlay, bounds: bounds))
+        let difference = try renderedPixel(compositor.blendLayer(foreground, over: background, mode: .difference, bounds: bounds))
+
+        for channel in 0..<3 {
+            XCTAssertLessThan(multiply[channel], normal[channel])
+            XCTAssertGreaterThan(screen[channel], normal[channel])
+        }
+        XCTAssertNotEqual(overlay, normal)
+        XCTAssertNotEqual(difference, normal)
+    }
+
+    func testAlphaAndLumaMattesApplyInvertedAndNonInvertedModes() throws {
+        let compositor = TimelineFrameCompositor()
+        let bounds = CGRect(x: 0, y: 0, width: 2, height: 2)
+        let foreground = CIImage(color: CIColor(red: 1, green: 0, blue: 0, alpha: 1)).cropped(to: bounds)
+        let alphaMatte = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 0.25)).cropped(to: bounds)
+        let blackLumaMatte = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 1)).cropped(to: bounds)
+
+        let alpha = try renderedPixel(compositor.applyMatte(foreground, matte: alphaMatte, mode: .alpha, bounds: bounds))
+        let alphaInverted = try renderedPixel(compositor.applyMatte(foreground, matte: alphaMatte, mode: .alphaInverted, bounds: bounds))
+        let luma = try renderedPixel(compositor.applyMatte(foreground, matte: blackLumaMatte, mode: .luma, bounds: bounds))
+        let lumaInverted = try renderedPixel(compositor.applyMatte(foreground, matte: blackLumaMatte, mode: .lumaInverted, bounds: bounds))
+
+        XCTAssertGreaterThan(alpha[3], 0)
+        XCTAssertLessThan(alpha[3], alphaInverted[3])
+        XCTAssertLessThan(luma[3], lumaInverted[3])
+        XCTAssertGreaterThan(lumaInverted[3], 0.9)
     }
 
 }

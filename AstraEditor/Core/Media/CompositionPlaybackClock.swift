@@ -20,12 +20,14 @@ struct CompositionPlaybackClock: Equatable {
     mutating func play(at hostTime: TimeInterval) {
         guard anchorHostTime == nil, hostTime.isFinite else { return }
         anchorHostTime = hostTime
+        AstraTimelineDiagnostics.event("PlaybackStart", detail: "frame=\(anchorFrame) fps=\(frameRate)")
     }
 
     @discardableResult
     mutating func pause(at hostTime: TimeInterval) -> Int {
         anchorFrame = frame(at: hostTime)
         anchorHostTime = nil
+        AstraTimelineDiagnostics.event("PlaybackPause", detail: "frame=\(anchorFrame)")
         return anchorFrame
     }
 
@@ -34,11 +36,13 @@ struct CompositionPlaybackClock: Equatable {
         if anchorHostTime != nil, hostTime.isFinite {
             anchorHostTime = hostTime
         }
+        AstraTimelineDiagnostics.event("PlaybackSeek", detail: "frame=\(anchorFrame)")
     }
 
     mutating func stop() {
         anchorFrame = 0
         anchorHostTime = nil
+        AstraTimelineDiagnostics.event("PlaybackStop", detail: "frame=0")
     }
 
     func frame(at hostTime: TimeInterval) -> Int {

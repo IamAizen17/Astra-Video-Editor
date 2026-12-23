@@ -10,7 +10,7 @@ struct EditorPreviewSettings: Codable, Equatable {
     var adaptiveLimits = 1.0
     var lockCompositionScale = false
     var useVideoProxies = true
-    var effectPreviewSource = "Project Thumbnail"
+    var effectPreviewSource = "Astra Default"
 
     private enum CodingKeys: String, CodingKey {
         case quality, motionBlurEnabled, shutterAngle, shutterPhase, centerExposure
@@ -27,7 +27,7 @@ struct EditorPreviewSettings: Codable, Equatable {
         adaptiveLimits: Double = 1,
         lockCompositionScale: Bool = false,
         useVideoProxies: Bool = true,
-        effectPreviewSource: String = "Project Thumbnail"
+        effectPreviewSource: String = "Astra Default"
     ) {
         self.quality = quality
         self.motionBlurEnabled = motionBlurEnabled
@@ -52,7 +52,7 @@ struct EditorPreviewSettings: Codable, Equatable {
         adaptiveLimits = try values.decodeIfPresent(Double.self, forKey: .adaptiveLimits) ?? 1
         lockCompositionScale = try values.decodeIfPresent(Bool.self, forKey: .lockCompositionScale) ?? false
         useVideoProxies = try values.decodeIfPresent(Bool.self, forKey: .useVideoProxies) ?? true
-        effectPreviewSource = try values.decodeIfPresent(String.self, forKey: .effectPreviewSource) ?? "Project Thumbnail"
+        effectPreviewSource = try values.decodeIfPresent(String.self, forKey: .effectPreviewSource) ?? "Astra Default"
     }
 }
 
@@ -71,6 +71,9 @@ struct EditorProject: Codable, Identifiable, Equatable {
     var width: Int
     var height: Int
     var aspectPreset: String
+    var isFavorite: Bool
+    var isPinned: Bool
+    var tags: [String]
     var frameRate: Int
     var duration: Double
     var media: [MediaAsset]
@@ -81,6 +84,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
     var backgroundHex: String
     var previewSettings: EditorPreviewSettings
     var editingSettings: EditorEditingSettings
+    var timelineSchemaVersion: Int
 
     var aspectRatioLabel: String {
         let divisor = Self.gcd(width, height)
@@ -92,7 +96,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         width: Int = 1080,
         height: Int = 1080,
         frameRate: Int = 30,
-        backgroundHex: String = "#080B0C",
+        backgroundHex: String = "#090B0F",
         aspectPreset: String? = nil
     ) -> EditorProject {
         let now = Date()
@@ -125,8 +129,11 @@ struct EditorProject: Codable, Identifiable, Equatable {
         media: [MediaAsset],
         clips: [TimelineClip] = [],
         markers: [TimelineMarker] = [],
-        backgroundHex: String = "#080B0C",
+        backgroundHex: String = "#090B0F",
         aspectPreset: String? = nil,
+        isFavorite: Bool = false,
+        isPinned: Bool = false,
+        tags: [String] = [],
         previewSettings: EditorPreviewSettings = EditorPreviewSettings(),
         editingSettings: EditorEditingSettings = EditorEditingSettings(),
         compositions: [TimelineComposition] = [],
@@ -139,6 +146,9 @@ struct EditorProject: Codable, Identifiable, Equatable {
         self.width = width
         self.height = height
         self.aspectPreset = aspectPreset ?? Self.inferredAspectPreset(width: width, height: height)
+        self.isFavorite = isFavorite
+        self.isPinned = isPinned
+        self.tags = Array(Set(tags.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })).sorted()
         self.frameRate = frameRate
         self.duration = duration
         self.media = media
@@ -147,18 +157,27 @@ struct EditorProject: Codable, Identifiable, Equatable {
         self.backgroundHex = backgroundHex
         self.previewSettings = previewSettings
         self.editingSettings = editingSettings
+        self.timelineSchemaVersion = 1
         let resolvedRootID = rootCompositionID ?? compositions.first?.id ?? UUID()
         self.rootCompositionID = resolvedRootID
         if compositions.isEmpty {
-            self.compositions = [TimelineComposition(id: resolvedRootID, name: name, width: width, height: height, frameRate: frameRate, durationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate))]
+            self.compositions = [TimelineComposition(
+                id: resolvedRootID,
+                name: name,
+                width: width,
+                height: height,
+                frameRate: frameRate,
+                durationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate),
+                userDurationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate)
+            )]
         } else {
             self.compositions = compositions
         }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, createdAt, modifiedAt, width, height, aspectPreset, frameRate, duration, media, backgroundHex
-        case previewSettings, editingSettings, clips, markers, compositions, rootCompositionID
+        case id, name, createdAt, modifiedAt, width, height, aspectPreset, isFavorite, isPinned, tags, frameRate, duration, media, backgroundHex
+        case previewSettings, editingSettings, clips, markers, compositions, rootCompositionID, timelineSchemaVersion
     }
 
     init(from decoder: Decoder) throws {
@@ -170,19 +189,31 @@ struct EditorProject: Codable, Identifiable, Equatable {
         width = try values.decodeIfPresent(Int.self, forKey: .width) ?? 1080
         height = try values.decodeIfPresent(Int.self, forKey: .height) ?? 1920
         aspectPreset = try values.decodeIfPresent(String.self, forKey: .aspectPreset) ?? Self.inferredAspectPreset(width: width, height: height)
+        isFavorite = try values.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        isPinned = try values.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        tags = try values.decodeIfPresent([String].self, forKey: .tags) ?? []
         frameRate = try values.decodeIfPresent(Int.self, forKey: .frameRate) ?? 30
         duration = try values.decodeIfPresent(Double.self, forKey: .duration) ?? 30
         media = try values.decodeIfPresent([MediaAsset].self, forKey: .media) ?? []
         clips = try values.decodeIfPresent([TimelineClip].self, forKey: .clips) ?? []
         markers = try values.decodeIfPresent([TimelineMarker].self, forKey: .markers) ?? []
-        backgroundHex = try values.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#080B0C"
+        backgroundHex = try values.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#090B0F"
         previewSettings = try values.decodeIfPresent(EditorPreviewSettings.self, forKey: .previewSettings) ?? EditorPreviewSettings()
         editingSettings = try values.decodeIfPresent(EditorEditingSettings.self, forKey: .editingSettings) ?? EditorEditingSettings()
+        timelineSchemaVersion = try values.decodeIfPresent(Int.self, forKey: .timelineSchemaVersion) ?? 0
         let decodedCompositions = try values.decodeIfPresent([TimelineComposition].self, forKey: .compositions) ?? []
         let resolvedRootID = try values.decodeIfPresent(UUID.self, forKey: .rootCompositionID) ?? decodedCompositions.first?.id ?? UUID()
         rootCompositionID = resolvedRootID
         if decodedCompositions.isEmpty {
-            compositions = [TimelineComposition(id: resolvedRootID, name: name, width: width, height: height, frameRate: frameRate, durationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate))]
+            compositions = [TimelineComposition(
+                id: resolvedRootID,
+                name: name,
+                width: width,
+                height: height,
+                frameRate: frameRate,
+                durationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate),
+                userDurationFrames: TimelineTimebase.frame(for: duration, frameRate: frameRate)
+            )]
         } else {
             compositions = decodedCompositions
         }
@@ -197,6 +228,9 @@ struct EditorProject: Codable, Identifiable, Equatable {
         try values.encode(width, forKey: .width)
         try values.encode(height, forKey: .height)
         try values.encode(aspectPreset, forKey: .aspectPreset)
+        try values.encode(isFavorite, forKey: .isFavorite)
+        try values.encode(isPinned, forKey: .isPinned)
+        try values.encode(tags, forKey: .tags)
         try values.encode(frameRate, forKey: .frameRate)
         try values.encode(duration, forKey: .duration)
         try values.encode(media, forKey: .media)
@@ -207,6 +241,7 @@ struct EditorProject: Codable, Identifiable, Equatable {
         try values.encode(backgroundHex, forKey: .backgroundHex)
         try values.encode(previewSettings, forKey: .previewSettings)
         try values.encode(editingSettings, forKey: .editingSettings)
+        try values.encode(max(timelineSchemaVersion, 0), forKey: .timelineSchemaVersion)
     }
 
     private static func inferredAspectPreset(width: Int, height: Int) -> String {

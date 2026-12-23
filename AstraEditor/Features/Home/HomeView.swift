@@ -5,93 +5,100 @@ struct HomeView: View {
     @EnvironmentObject private var store: ProjectStore
     let onCreate: () -> Void
     let onOpen: (EditorProject) -> Void
+    var onOpenAI: () -> Void = {}
+    var onOpenProjects: () -> Void = {}
+    @State private var welcomeEmphasis = false
 
     private var recentProjects: [EditorProject] {
         Array(store.projects.sorted { $0.modifiedAt > $1.modifiedAt }.prefix(3))
     }
 
+    private let columns = [GridItem(.adaptive(minimum: 300), spacing: 12)]
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 25) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack(spacing: 7) {
-                            Image(systemName: "circle.grid.3x3.fill").foregroundStyle(AstraTheme.accent)
-                            Text("AETHER EDITOR")
-                                .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                .tracking(2.2)
-                                .foregroundStyle(AstraTheme.accent)
-                        }
-                        Text("Make something\ngreat.")
-                            .font(.system(size: 31, weight: .bold, design: .rounded))
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("WELCOME TO ASTRA EDITOR").font(.custom("AvenirNext-DemiBold", size: 11)).tracking(1.1)
+                            .foregroundStyle(welcomeEmphasis ? AstraTheme.primaryText : AstraTheme.accent)
+                        Text("Your next composition starts here.").font(.system(size: 10, weight: .medium)).foregroundStyle(AstraTheme.secondaryText)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "sparkles").font(.system(size: 21, weight: .medium)).foregroundStyle(AstraTheme.accent)
+                }
+                .padding(.horizontal, 14).frame(height: 66)
+                .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(AstraTheme.accent).frame(width: 3).padding(.vertical, 10) }
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(AstraTheme.separator, lineWidth: 0.8))
+                .onAppear { withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) { welcomeEmphasis = true } }
+
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Your workspace")
+                            .font(.system(size: 19, weight: .bold))
                             .foregroundStyle(AstraTheme.primaryText)
-                        Text("Your creative space, ready when you are.")
-                            .font(.system(size: 13))
+                        Text("\(store.projects.count) project\(store.projects.count == 1 ? "" : "s")")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
                             .foregroundStyle(AstraTheme.secondaryText)
                     }
                     Spacer()
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 27, weight: .ultraLight))
-                        .foregroundStyle(AstraTheme.accent.opacity(0.8))
-                }
-
-                Button(action: onCreate) {
-                    HStack(spacing: 14) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 20, weight: .bold))
-                            .frame(width: 48, height: 48)
-                            .background(AstraTheme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 15))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("New Project").font(.system(size: 16, weight: .semibold))
-                            Text("Start with a fresh composition").font(.system(size: 12)).foregroundStyle(AstraTheme.secondaryText)
+                    Button(action: onCreate) {
+                        HStack(spacing: 7) {
+                            Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                            Text("New Project").font(.system(size: 11, weight: .bold))
                         }
-                        Spacer()
-                        Image(systemName: "arrow.up.right").foregroundStyle(AstraTheme.accent)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 13)
+                        .frame(height: 38)
+                        .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 8))
                     }
-                    .foregroundStyle(AstraTheme.primaryText)
-                    .padding(17)
-                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 20))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(AstraTheme.separator, lineWidth: 1))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Create new project")
                 }
-                .buttonStyle(.plain)
 
-                HStack {
-                    Text("RECENT PROJECTS")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(1.7)
-                        .foregroundStyle(AstraTheme.secondaryText)
-                    Spacer()
-                    Text("LATEST 3")
-                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(AstraTheme.subtleText)
+                HStack(alignment: .center) {
+                    AstraSectionLabel(title: "Recent Projects", trailing: "LATEST 3")
+                    Button(action: onOpenProjects) {
+                        HStack(spacing: 4) {
+                            Text("ALL PROJECTS")
+                            Image(systemName: "arrow.up.right")
+                        }
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundStyle(AstraTheme.accent)
+                        .padding(.leading, 8)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("View all projects")
                 }
 
                 if recentProjects.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "rectangle.stack.badge.plus")
-                            .font(.system(size: 31, weight: .ultraLight))
-                            .foregroundStyle(AstraTheme.accent)
-                        Text("Make your first project")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(AstraTheme.primaryText)
-                        Text("Your latest work will show up here.")
-                            .font(.system(size: 12))
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 9) {
+                            Image(systemName: "rectangle.stack.badge.plus")
+                                .font(.system(size: 19, weight: .medium))
+                                .foregroundStyle(AstraTheme.accent)
+                            Text("No projects yet")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(AstraTheme.primaryText)
+                        }
+                        Text("Create a project to start editing.")
+                            .font(.system(size: 10))
                             .foregroundStyle(AstraTheme.secondaryText)
                         Button(action: onCreate) {
-                            Text("Create your first project")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(AstraTheme.background)
-                                .padding(.horizontal, 18)
-                                .padding(.vertical, 11)
-                                .background(AstraTheme.accent, in: Capsule())
+                            Text("Create project")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(AstraTheme.accent)
                         }
-                        .padding(.top, 4)
+                        .buttonStyle(.plain)
+                        .padding(.top, 3)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 32)
-                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 20))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
                 } else {
-                    VStack(spacing: 10) {
+                    LazyVGrid(columns: columns, spacing: 10) {
                         ForEach(recentProjects) { project in
                             Button { onOpen(project) } label: {
                                 HomeProjectRow(project: project)
@@ -103,14 +110,14 @@ struct HomeView: View {
 
                 if let error = store.lastError {
                     Text(error)
-                        .font(.footnote)
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.orange)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 25)
-            .padding(.bottom, 25)
-            .frame(maxWidth: 760)
+            .padding(.horizontal, 16)
+            .padding(.top, 18)
+            .padding(.bottom, 20)
+            .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
         }
         .background(AstraTheme.background)
@@ -123,9 +130,9 @@ private struct HomeProjectRow: View {
     private func relativeLabel(referenceDate: Date) -> String {
         let seconds = max(0, Int(referenceDate.timeIntervalSince(project.modifiedAt)))
         if seconds < 60 { return "just now" }
-        if seconds < 3_600 { return "\(seconds / 60) min ago" }
-        if seconds < 86_400 { return "\(seconds / 3_600) hr ago" }
-        if seconds < 604_800 { return "\(seconds / 86_400) day ago" }
+        if seconds < 3_600 { return "\(seconds / 60)m ago" }
+        if seconds < 86_400 { return "\(seconds / 3_600)h ago" }
+        if seconds < 604_800 { return "\(seconds / 86_400)d ago" }
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
@@ -133,31 +140,32 @@ private struct HomeProjectRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 13) {
-            ProjectThumbnail(project: project, height: 62)
-                .frame(width: 76)
-            VStack(alignment: .leading, spacing: 5) {
+        HStack(spacing: 10) {
+            ProjectThumbnail(project: project, height: 60)
+                .frame(width: 82)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(project.name)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AstraTheme.primaryText)
                     .lineLimit(1)
-                Text("\(project.aspectRatioLabel)  ·  \(project.width) × \(project.height)")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                Text("\(project.aspectRatioLabel) · \(project.width) × \(project.height)")
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
                     .foregroundStyle(AstraTheme.secondaryText)
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     Text(relativeLabel(referenceDate: context.date))
-                        .font(.system(size: 10))
+                        .font(.system(size: 9))
                         .foregroundStyle(AstraTheme.subtleText)
                 }
             }
-            Spacer()
+            Spacer(minLength: 4)
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AstraTheme.secondaryText)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(AstraTheme.subtleText)
         }
-        .padding(10)
-        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).stroke(AstraTheme.separator, lineWidth: 1))
+        .padding(8)
+        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.8))
+        .contentShape(Rectangle())
     }
 }
 
@@ -175,22 +183,23 @@ struct ProjectThumbnail: View {
             if let thumbnail {
                 Image(uiImage: thumbnail)
                     .resizable()
-                    .scaledToFill()
+                    .scaledToFit()
             } else {
                 Color(hex: project.backgroundHex)
                 Image(systemName: "play.rectangle")
                     .font(.system(size: 18, weight: .ultraLight))
                     .foregroundStyle(AstraTheme.accent.opacity(0.75))
             }
-            RoundedRectangle(cornerRadius: 5)
+            RoundedRectangle(cornerRadius: 4)
                 .stroke(AstraTheme.accent.opacity(0.55), lineWidth: 1)
-                .padding(10)
+                .padding(8)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: height)
+        .aspectRatio(CGFloat(project.width) / CGFloat(max(project.height, 1)), contentMode: .fit)
+        .frame(maxHeight: height)
         .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AstraTheme.separator, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(AstraTheme.separator, lineWidth: 0.8))
         .task(id: thumbnailAssetID) {
             thumbnail = nil
             guard thumbnailAssetID != nil,

@@ -13,7 +13,7 @@ private enum TimelineGraphMode: String, CaseIterable, Identifiable {
         switch self {
         case .value: return "Value"
         case .speed: return "Speed"
-        case .curve: return "Curve"
+        case .curve: return "Easing"
         }
     }
 }
@@ -26,11 +26,18 @@ struct TimelineGraphEditorPanel: View {
 
     private let onApply: ([TimelineKeyframe]) -> Void
     private let onPreviewChange: ([TimelineKeyframe]) -> Void
+    private let onSelectionChange: (String, Set<UUID>) -> Void
     private let onClose: (() -> Void)?
     private let onSeekFrame: ((Int) -> Void)?
     private let currentFrame: Int
     private let frameRate: Int
+    private let compositionDurationFrames: Int
     private let initialKeyframes: [TimelineKeyframe]
+    private let layerStartFrame: Int
+    @Binding private var viewport: TimelineViewportModel
+    private var currentGraphFrame: Int {
+        viewport.isConfigured ? TimelineKeyframeEditing.localFrame(compositionFrame: viewport.playheadFrame, layerStartFrame: layerStartFrame) : currentFrame
+    }
     @Environment(\.dismiss) private var dismiss
     @State private var keyframes: [TimelineKeyframe]
     @State private var selectedProperty: String
@@ -38,10 +45,14 @@ struct TimelineGraphEditorPanel: View {
     @State private var graphMode: TimelineGraphMode = .value
     @State private var allowCurveOvershoot = false
     @State private var showingVelocityEditor = false
-    @State private var graphZoom = 1.0
-    @State private var graphPanFrames = 0.0
     @State private var selectedKeyframeID: UUID?
     @State private var selectedKeyframeIDs: Set<UUID> = []
+    @State private var gestureArbiter = TimelineInteractionController()
+    @State private var keyframeGestureSnapshot: [TimelineKeyframe]?
+    @State private var viewportGestureSnapshot: TimelineViewportModel?
+    @State private var selectedKeyframeIDBeforeDrag: UUID?
+    @State private var selectedKeyframeIDsBeforeDrag: Set<UUID> = []
+    @GestureState private var isKeyframeGestureActive = false
     @State private var isMultiSelectEnabled = false
     @State private var keyframeDragBaselines: [UUID: TimelineKeyframe] = [:]
     @State private var keyframeDragAnchorID: UUID?
@@ -53,28 +64,46 @@ struct TimelineGraphEditorPanel: View {
         keyframes: [TimelineKeyframe],
         currentFrame: Int = 0,
         frameRate: Int = 30,
+        compositionDurationFrames: Int = 0,
         initialProperty: String? = nil,
+        initialSelectedKeyframeIDs: Set<UUID> = [],
+        layerStartFrame: Int = 0,
+        viewport: Binding<TimelineViewportModel>,
         onSeekFrame: ((Int) -> Void)? = nil,
         onPreviewChange: @escaping ([TimelineKeyframe]) -> Void = { _ in },
+        onSelectionChange: @escaping (String, Set<UUID>) -> Void = { _, _ in },
         onClose: (() -> Void)? = nil,
         onApply: @escaping ([TimelineKeyframe]) -> Void
     ) {
         self.onApply = onApply
         self.onPreviewChange = onPreviewChange
+        self.onSelectionChange = onSelectionChange
         self.onClose = onClose
         self.onSeekFrame = onSeekFrame
         self.currentFrame = max(currentFrame, 0)
         self.frameRate = min(max(frameRate, 1), 240)
-        let sortedKeyframes = keyframes.sorted { $0.frame < $1.frame }
-        let resolvedProperty = initialProperty?.isEmpty == false ? initialProperty! : (sortedKeyframes.first?.property ?? "")
+        self.compositionDurationFrames = max(compositionDurationFrames, 0)
+        let sortedKeyframes = keyframes.sorted {
+            if $0.frame != $1.frame { return $0.frame < $1.frame }
+            if $0.property != $1.property { return $0.property < $1.property }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+        let resolvedProperty = initialProperty.flatMap { requested in
+            sortedKeyframes.contains(where: { $0.property == requested }) ? requested : nil
+        } ?? (sortedKeyframes.first?.property ?? "")
         let selectedTrackKeyframe = sortedKeyframes.first { $0.property == resolvedProperty }
-        let firstID = selectedTrackKeyframe?.id
+        let initialSelection = sortedKeyframes.filter {
+            $0.property == resolvedProperty && initialSelectedKeyframeIDs.contains($0.id)
+        }.map(\.id)
+        let firstID = initialSelection.first ?? selectedTrackKeyframe?.id
         self.initialKeyframes = sortedKeyframes
+        self.layerStartFrame = max(layerStartFrame, 0)
+        self._viewport = viewport
         _keyframes = State(initialValue: sortedKeyframes)
         _selectedProperty = State(initialValue: resolvedProperty)
         _graphMode = State(initialValue: isSpatialTimelineProperty(resolvedProperty) ? .speed : .value)
         _selectedKeyframeID = State(initialValue: firstID)
-        _selectedKeyframeIDs = State(initialValue: firstID.map { Set([$0]) } ?? [])
+        _selectedKeyframeIDs = State(initialValue: initialSelection.isEmpty ? (firstID.map { Set([$0]) } ?? []) : Set(initialSelection))
     }
 
     private var propertyNames: [String] {
@@ -82,7 +111,7 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var propertyKeyframes: [TimelineKeyframe] {
-        keyframes.filter { $0.property == selectedProperty }.sorted { $0.frame < $1.frame }
+        TimelineKeyframeEditing.canonicalized(keyframes.filter { $0.property == selectedProperty })
     }
 
     private var dimensionCount: Int {
@@ -122,20 +151,35 @@ struct TimelineGraphEditorPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Capsule()
+                .fill(AstraTheme.secondaryText.opacity(0.45))
+                .frame(width: 38, height: 4)
+                .padding(.top, 7)
+                .padding(.bottom, 4)
             header
             Rectangle().fill(AstraTheme.separator).frame(height: 1)
             if propertyNames.isEmpty {
                 emptyState
             } else {
-                propertyToolbar
-                graphToolbar
-                graph
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .layoutPriority(1)
-                graphFooter
+                HStack(spacing: 0) {
+                    graphUtilityRail
+                    Rectangle().fill(AstraTheme.separator).frame(width: 0.7)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 4) {
+                            propertyToolbar.frame(maxWidth: .infinity)
+                            graphToolbar
+                        }
+                        .padding(.trailing, 8)
+                        graph
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .layoutPriority(1)
+                        graphFooter
+                    }
+                }
             }
         }
         .background(AstraTheme.background.ignoresSafeArea())
+        .onAppear { onSelectionChange(selectedProperty, selectedKeyframeIDs) }
         .onChange(of: keyframes, perform: onPreviewChange)
         .onChange(of: selectedProperty) { _ in
             selectedDimension = 0
@@ -144,6 +188,14 @@ struct TimelineGraphEditorPanel: View {
             selectedKeyframeIDs = selectedKeyframeID.map { Set([$0]) } ?? []
             isMultiSelectEnabled = false
             finishKeyframeDrag()
+            onSelectionChange(selectedProperty, selectedKeyframeIDs)
+        }
+        .onChange(of: selectedKeyframeIDs) { ids in
+            onSelectionChange(selectedProperty, ids)
+        }
+        .onChange(of: isKeyframeGestureActive) { active in
+            guard !active, keyframeGestureSnapshot != nil else { return }
+            cancelKeyframeGesture()
         }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingVelocityEditor) {
@@ -169,21 +221,10 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Button {
-                onPreviewChange(initialKeyframes)
-                closePanel()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 34, height: 34)
-                    .background(AstraTheme.elevated, in: Circle())
-            }
-            .accessibilityLabel("Cancel graph edits")
+        HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("GRAPH EDITOR")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .tracking(1.1)
+                Text(graphMode == .curve ? "Easing curve" : "Graph Editor")
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(AstraTheme.primaryText)
                 Text(selectedProperty.isEmpty ? "Animation curves" : propertyDisplayName(selectedProperty))
                     .font(.system(size: 10, weight: .medium))
@@ -198,13 +239,13 @@ struct TimelineGraphEditorPanel: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(AstraTheme.background)
                     .padding(.horizontal, 18)
-                    .frame(height: 34)
+                    .frame(height: 32)
                     .background(AstraTheme.accent, in: Capsule())
             }
         }
         .foregroundStyle(AstraTheme.primaryText)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 7)
     }
 
     private var emptyState: some View {
@@ -260,7 +301,7 @@ struct TimelineGraphEditorPanel: View {
                 .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
             }
             Spacer(minLength: 0)
-            Text(graphTargetKeyframe.map { "F\($0.frame)" } ?? "—")
+            Text(graphTargetKeyframe.map { "F\(TimelineKeyframeEditing.compositionFrame(localFrame: $0.frame, layerStartFrame: layerStartFrame))" } ?? "—")
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(AstraTheme.accent)
         }
@@ -268,82 +309,116 @@ struct TimelineGraphEditorPanel: View {
         .padding(.vertical, 8)
     }
 
+    private func fitGraphToComposition() {
+        let durationFrames = max(compositionDurationFrames, propertyKeyframes.last?.frame ?? 1)
+        let duration = TimelineTimebase.seconds(for: durationFrames, frameRate: frameRate)
+        viewport.fitComposition(duration: duration, laneWidth: viewport.laneWidth)
+    }
+
     private var graphToolbar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                HStack(spacing: 2) {
-                    graphModeButton(.value, symbol: "waveform.path")
-                    graphModeButton(.speed, symbol: "speedometer")
-                    graphModeButton(.curve, symbol: "point.3.connected.trianglepath.dotted")
-                }
-                .padding(3)
-                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-
-                graphToolButton("minus.magnifyingglass", action: { graphZoom = max(graphZoom / 1.25, 0.5) }, enabled: graphZoom > 0.5 && graphMode != .curve)
-                graphToolButton("plus.magnifyingglass", action: { graphZoom = min(graphZoom * 1.25, 8) }, enabled: graphZoom < 8 && graphMode != .curve)
-                Button {
-                    graphZoom = 1
-                    graphPanFrames = 0
-                } label: {
-                    Text("Fit to Project")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(AstraTheme.primaryText)
-                        .padding(.horizontal, 9)
-                        .frame(height: 32)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
-                }
-                .disabled(graphMode == .curve)
-                .opacity(graphMode == .curve ? 0.4 : 1)
-
-                graphToolButton("chevron.left", action: { selectNeighbor(-1) }, enabled: !propertyKeyframes.isEmpty)
-                graphToolButton("chevron.right", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
-                graphToolButton(isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square", action: toggleMultiSelect, enabled: !propertyKeyframes.isEmpty && graphMode != .curve)
-                graphToolButton("plus", action: addKeyframeAtPlayhead, enabled: true)
-                Menu {
-                    Button("Pan Earlier") { graphPanFrames -= max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
-                        .disabled(graphMode == .curve)
-                    Button("Pan Later") { graphPanFrames += max((frameRange.upperBound - frameRange.lowerBound) * 0.15, 1) }
-                        .disabled(graphMode == .curve)
-                    if graphMode == .curve {
-                        Divider()
-                        Button(allowCurveOvershoot ? "Clamp Curve to 0–100%" : "Allow Overshoot") {
-                            allowCurveOvershoot.toggle()
-                        }
-                    }
-                    if graphMode != .curve {
-                        Divider()
-                        Button(isMultiSelectEnabled ? "Finish Multi-Select" : "Select Multiple") { toggleMultiSelect() }
-                        Button("Select All Keyframes") { selectAllKeyframes() }
-                            .disabled(propertyKeyframes.isEmpty)
-                        Divider()
-                        Button("Copy Selected Keyframes") { copySelectedKeyframes() }
-                            .disabled(selectedKeyframeIDs.isEmpty)
-                        Button("Paste Selected at Playhead") { pasteSelectedKeyframesAtPlayhead() }
-                            .disabled(copiedKeyframes.isEmpty)
-                        Divider()
-                        Button("Keyframe Velocity…") { showingVelocityEditor = true }
-                            .disabled(graphTargetKeyframe == nil)
-                        Divider()
-                        Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
-                        Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
-                        Divider()
-                        Button("Delete Selected Keyframes", role: .destructive) { deleteSelectedKeyframes() }
-                            .disabled(selectedKeyframeIDs.isEmpty && selectedKeyframeID == nil)
-                    }
-                    Button("Copy Curve") { copiedCurve = graphMode == .curve ? selectedCurveSegment?.start : selectedKeyframe }
-                    Button("Paste Curve") { pasteCurve(toAll: false) }
-                    Button("Paste Curve to All") { pasteCurve(toAll: true) }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 13, weight: .bold))
-                        .frame(width: 32, height: 32)
-                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
-                }
-                .foregroundStyle(AstraTheme.primaryText)
+        HStack(spacing: 5) {
+            graphToolButton(
+                "minus.magnifyingglass",
+                action: { viewport.zoom(by: 1 / 1.25, anchorX: viewport.laneWidth / 2) },
+                enabled: viewport.zoomScale > TimelineViewportModel.minimumZoomScale && graphMode != .curve
+            )
+            graphToolButton(
+                "plus.magnifyingglass",
+                action: { viewport.zoom(by: 1.25, anchorX: viewport.laneWidth / 2) },
+                enabled: viewport.zoomScale < TimelineViewportModel.maximumZoomScale && graphMode != .curve
+            )
+            Button {
+                fitGraphToComposition()
+            } label: {
+                Text("Fit to project")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AstraTheme.accent)
+                    .padding(.horizontal, 7)
+                    .frame(height: 30)
             }
-            .padding(.horizontal, 12)
+            .disabled(graphMode == .curve)
+            .opacity(graphMode == .curve ? 0.4 : 1)
         }
-        .padding(.bottom, 8)
+        .padding(.vertical, 4)
+    }
+
+    private var graphUtilityRail: some View {
+        VStack(spacing: 9) {
+            Button { closePanel() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(width: 31, height: 31)
+                    .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+            }
+            .accessibilityLabel("Close Graph Editor")
+
+            if graphMode != .curve {
+                graphToolButton("diamond.fill", action: addKeyframeAtPlayhead, enabled: true)
+                    .accessibilityLabel("Add keyframe at playhead")
+                graphToolButton("chevron.up", action: { selectNeighbor(-1) }, enabled: !propertyKeyframes.isEmpty)
+                    .accessibilityLabel("Select previous keyframe")
+                graphToolButton("chevron.down", action: { selectNeighbor(1) }, enabled: !propertyKeyframes.isEmpty)
+                    .accessibilityLabel("Select next keyframe")
+                graphToolButton(
+                    isMultiSelectEnabled ? "checkmark.circle.fill" : "square.on.square",
+                    action: toggleMultiSelect,
+                    enabled: !propertyKeyframes.isEmpty
+                )
+                .accessibilityLabel(isMultiSelectEnabled ? "Finish multi-select" : "Select multiple keyframes")
+            }
+
+            graphMoreMenu
+            Spacer(minLength: 0)
+        }
+        .frame(width: 42)
+        .padding(.top, 7)
+        .padding(.bottom, 6)
+        .background(AstraTheme.surface)
+    }
+
+    private var graphMoreMenu: some View {
+        Menu {
+            Button("Pan Earlier") { viewport.pan(horizontalPoints: viewport.laneWidth * 0.15) }
+                .disabled(graphMode == .curve)
+            Button("Pan Later") { viewport.pan(horizontalPoints: -viewport.laneWidth * 0.15) }
+                .disabled(graphMode == .curve)
+            if graphMode == .curve {
+                Divider()
+                Button(allowCurveOvershoot ? "Clamp Curve to 0–100%" : "Allow Overshoot") {
+                    allowCurveOvershoot.toggle()
+                }
+            } else {
+                Divider()
+                Button(isMultiSelectEnabled ? "Finish Multi-Select" : "Select Multiple") { toggleMultiSelect() }
+                Button("Select All Keyframes") { selectAllKeyframes() }
+                    .disabled(propertyKeyframes.isEmpty)
+                Divider()
+                Button("Copy Selected Keyframes") { copySelectedKeyframes() }
+                    .disabled(selectedKeyframeIDs.isEmpty)
+                Button("Paste Selected at Playhead") { pasteSelectedKeyframesAtPlayhead() }
+                    .disabled(copiedKeyframes.isEmpty)
+                Divider()
+                Button("Keyframe Velocity…") { showingVelocityEditor = true }
+                    .disabled(graphTargetKeyframe == nil)
+                Divider()
+                Button("Copy Keyframe") { copiedKeyframe = selectedKeyframe }
+                Button("Paste at Playhead") { pasteKeyframeAtPlayhead() }
+                    .disabled(copiedKeyframe == nil)
+                Button("Delete Selected Keyframes", role: .destructive) { deleteSelectedKeyframes() }
+                    .disabled(selectedKeyframeIDs.isEmpty && selectedKeyframeID == nil)
+            }
+            Divider()
+            Button("Copy Curve") { copiedCurve = graphMode == .curve ? selectedCurveSegment?.start : selectedKeyframe }
+            Button("Paste Curve") { pasteCurve(toAll: false) }
+            Button("Paste Curve to All") { pasteCurve(toAll: true) }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(AstraTheme.primaryText)
+                .frame(width: 31, height: 31)
+                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
+        }
+        .accessibilityLabel("More Graph Editor actions")
     }
 
     private func graphModeButton(_ mode: TimelineGraphMode, symbol: String) -> some View {
@@ -375,128 +450,61 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var graphFooter: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text(graphMode == .curve ? "CURVE EDITOR" : (graphMode == .speed ? "SPEED GRAPH" : "EASING PRESETS"))
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .tracking(0.9)
+        HStack(spacing: 12) {
+            Button { cycleGraphMode(-1) } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(AstraTheme.secondaryText)
-                Spacer()
-                Menu {
-                    ForEach(TimelineTemporalBezierMode.allCases) { mode in
-                        Button(mode.title) { applyTemporalMode(mode) }
-                    }
-                } label: {
-                    Label((graphTargetKeyframe?.temporalBezierMode ?? .independent).title, systemImage: "point.3.connected.trianglepath.dotted")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(AstraTheme.accent)
-                }
-                .disabled(graphTargetKeyframe == nil)
-                if isSpatialTimelineProperty(selectedProperty) {
-                    Menu {
-                        ForEach(TimelineSpatialBezierMode.allCases) { mode in
-                            Button(mode.title) { applySpatialMode(mode) }
-                        }
-                        Button(graphTargetKeyframe?.isRoving == true ? "Disable Roving" : "Enable Roving") { toggleRoving() }
-                    } label: {
-                        Label("Spatial", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(AstraTheme.accent)
-                    }
-                }
+                    .frame(width: 34, height: 36)
             }
+            .accessibilityLabel("Previous graph mode")
 
-            if graphMode == .value {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
-                        ForEach(TimelineEasingPreset.allCases) { preset in
-                            Button { applyPreset(preset) } label: {
-                                VStack(spacing: 5) {
-                                    presetGlyph(preset)
-                                        .frame(width: 38, height: 24)
-                                    Text(preset.title)
-                                        .font(.system(size: 9, weight: .medium))
-                                        .lineLimit(1)
-                                }
-                                .foregroundStyle(isPresetSelected(preset) ? AstraTheme.accent : AstraTheme.secondaryText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 7)
-                                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-                            }
-                        }
-                    }
-                }
-            } else if graphMode == .curve {
-                HStack(spacing: 12) {
-                    Button { cycleCurvePreset(-1) } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 11, weight: .bold))
-                    }
-                    .accessibilityLabel("Previous easing preset")
-                    Spacer(minLength: 4)
-                    Text(curveBezierDescription)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(AstraTheme.secondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Spacer(minLength: 4)
-                    Button { cycleCurvePreset(1) } label: {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .bold))
-                    }
-                    .accessibilityLabel("Next easing preset")
-                    Menu {
-                        Button("Copy Curve") { copiedCurve = selectedCurveSegment?.start }
-                            .disabled(selectedCurveSegment == nil)
-                        Button("Paste Curve") { pasteCurve(toAll: false) }
-                            .disabled(copiedCurve == nil || selectedCurveSegment == nil)
-                        Button("Paste Curve to All Keyframes") { pasteCurve(toAll: true) }
-                            .disabled(copiedCurve == nil || propertyKeyframes.count < 2)
-                        Divider()
-                        Button(allowCurveOvershoot ? "Clamp Curve to 0–100%" : "Allow Overshoot") {
-                            allowCurveOvershoot.toggle()
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 30, height: 30)
-                            .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Curve editor options")
-                }
-                .foregroundStyle(AstraTheme.primaryText)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 7)
-                .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9))
-            } else {
-                HStack(spacing: 10) {
-                    Text(graphTargetKeyframe.map { "FRAME \($0.frame)" } ?? "NO KEY SELECTED")
-                    Spacer()
-                    if let target = graphTargetKeyframe {
-                        Text(String(format: "%.4f → %.4f", temporalSpeed(for: target, incoming: true), temporalSpeed(for: target, incoming: false)))
-                    } else {
-                        Text("—")
-                    }
-                    Text("UNITS / SEC")
-                }
-                .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                .foregroundStyle(AstraTheme.secondaryText)
+            VStack(spacing: 2) {
+                Text(graphMode == .curve ? "EASING CURVE" : graphMode.title.uppercased())
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(1)
+                    .foregroundStyle(AstraTheme.primaryText)
+                Text(graphReadout)
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .lineLimit(1)
             }
+            .frame(maxWidth: .infinity)
 
-            if graphMode == .value {
-                HStack(spacing: 10) {
-                    Text(graphTargetKeyframe.map { "FRAME \($0.frame)" } ?? "NO KEY SELECTED")
-                    Spacer()
-                    Text(graphTargetKeyframe?.values.indices.contains(selectedDimension) == true
-                         ? graphTargetKeyframe!.values[selectedDimension].formatted(.number.precision(.fractionLength(0...2)))
-                         : "—")
-                    Text("VALUE")
-                }
-                .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                .foregroundStyle(AstraTheme.secondaryText)
+            Button { cycleGraphMode(1) } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .frame(width: 34, height: 36)
             }
+            .accessibilityLabel("Next graph mode")
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(AstraTheme.surface)
+    }
+
+    private var graphReadout: String {
+        guard let target = graphTargetKeyframe else { return "Select a keyframe" }
+        let compositionFrame = TimelineKeyframeEditing.compositionFrame(
+            localFrame: target.frame,
+            layerStartFrame: layerStartFrame
+        )
+        switch graphMode {
+        case .value:
+            let value = target.values.indices.contains(selectedDimension) ? target.values[selectedDimension] : 0
+            return "F\(compositionFrame)  ·  \(value.formatted(.number.precision(.fractionLength(0...2))))"
+        case .speed:
+            return "F\(compositionFrame)  ·  \(String(format: "%.3g", speedAtFrame(target.frame))) /s"
+        case .curve:
+            return curveBezierDescription
+        }
+    }
+
+    private func cycleGraphMode(_ direction: Int) {
+        let modes = TimelineGraphMode.allCases
+        guard let index = modes.firstIndex(of: graphMode), !modes.isEmpty else { return }
+        graphMode = modes[(index + direction + modes.count) % modes.count]
     }
 
     private func activePreset(for keyframe: TimelineKeyframe) -> TimelineEasingPreset {
@@ -717,17 +725,17 @@ struct TimelineGraphEditorPanel: View {
         let values = TimelineGraphEngine.evaluate(
             keyframes: keyframes,
             property: selectedProperty,
-            at: currentFrame,
+            at: currentGraphFrame,
             fallback: fallback
         )
         keyframes = TimelineGraphEngine.addKeyframe(
             keyframes,
             property: selectedProperty,
-            frame: currentFrame,
+            frame: currentGraphFrame,
             values: values,
             interpolation: .easeInOut
         )
-        selectedKeyframeID = propertyKeyframes.first(where: { $0.frame == currentFrame })?.id
+        selectedKeyframeID = propertyKeyframes.first(where: { $0.frame == currentGraphFrame })?.id
         selectedKeyframeIDs = selectedKeyframeID.map { Set([$0]) } ?? []
         isMultiSelectEnabled = false
     }
@@ -735,7 +743,7 @@ struct TimelineGraphEditorPanel: View {
     private func pasteKeyframeAtPlayhead() {
         guard let copiedKeyframe else { return }
         let pasted = TimelineKeyframe(
-            frame: currentFrame,
+            frame: currentGraphFrame,
             property: selectedProperty,
             values: copiedKeyframe.values,
             interpolation: copiedKeyframe.interpolation,
@@ -755,7 +763,7 @@ struct TimelineGraphEditorPanel: View {
             spatialEaseOutSpeed: copiedKeyframe.spatialEaseOutSpeed,
             spatialEaseOutInfluence: copiedKeyframe.spatialEaseOutInfluence
         )
-        keyframes.removeAll { $0.property == selectedProperty && $0.frame == currentFrame }
+        keyframes.removeAll { $0.property == selectedProperty && $0.frame == currentGraphFrame }
         keyframes.append(pasted)
         keyframes.sort { $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame }
         selectedKeyframeID = pasted.id
@@ -981,7 +989,7 @@ struct TimelineGraphEditorPanel: View {
         let pasted = copiedKeyframes.map { source -> TimelineKeyframe in
             var copy = source
             copy.id = UUID()
-            copy.frame = max(currentFrame + source.frame - origin, 0)
+            copy.frame = max(currentGraphFrame + source.frame - origin, 0)
             copy.property = selectedProperty
             return copy
         }
@@ -995,9 +1003,45 @@ struct TimelineGraphEditorPanel: View {
         refreshTemporalModes(for: selectedProperty)
     }
 
+    private func beginKeyframeGesture() -> Bool {
+        if gestureArbiter.owner == nil {
+            guard gestureArbiter.begin(.keyframeMove) else { return false }
+            keyframeGestureSnapshot = keyframes
+            viewportGestureSnapshot = viewport
+            selectedKeyframeIDBeforeDrag = selectedKeyframeID
+            selectedKeyframeIDsBeforeDrag = selectedKeyframeIDs
+        }
+        return gestureArbiter.owner == .keyframeMove
+    }
+
     private func finishKeyframeDrag() {
         keyframeDragBaselines.removeAll()
         keyframeDragAnchorID = nil
+        if gestureArbiter.commit(.keyframeMove) {
+            keyframeGestureSnapshot = nil
+            viewportGestureSnapshot = nil
+            selectedKeyframeIDBeforeDrag = nil
+            selectedKeyframeIDsBeforeDrag.removeAll()
+        }
+    }
+
+    private func cancelKeyframeGesture() {
+        if let snapshot = keyframeGestureSnapshot {
+            keyframes = snapshot
+            onPreviewChange(snapshot)
+        }
+        if let viewportSnapshot = viewportGestureSnapshot {
+            viewport = viewportSnapshot
+        }
+        selectedKeyframeID = selectedKeyframeIDBeforeDrag
+        selectedKeyframeIDs = selectedKeyframeIDsBeforeDrag
+        keyframeDragBaselines.removeAll()
+        keyframeDragAnchorID = nil
+        keyframeGestureSnapshot = nil
+        viewportGestureSnapshot = nil
+        selectedKeyframeIDBeforeDrag = nil
+        selectedKeyframeIDsBeforeDrag.removeAll()
+        _ = gestureArbiter.cancel(.keyframeMove)
     }
 
     private func updateKeyframeSelection(
@@ -1023,36 +1067,21 @@ struct TimelineGraphEditorPanel: View {
         guard let anchor = keyframeDragBaselines[anchorID] else { return }
 
         let mapped = coordinates(for: location, in: rect, frames: frames, values: values)
-        let desiredFrame = max(Int(mapped.time.rounded()), 0)
-        let minimumFrame = keyframeDragBaselines.values.map(\.frame).min() ?? 0
-        var frameDelta = max(desiredFrame - anchor.frame, -minimumFrame)
+        let desiredFrame = safeRoundedFrame(mapped.time)
         let movedIDs = Set(keyframeDragBaselines.keys)
-        let occupied = Set(keyframes.filter {
-            !movedIDs.contains($0.id) && $0.property == anchor.property
-        }.map(\.frame))
-        let moving = keyframeDragBaselines.values.filter { $0.property == anchor.property }
-        var direction = frameDelta >= 0 ? 1 : -1
-        func collides(_ delta: Int) -> Bool {
-            moving.contains { occupied.contains(max($0.frame + delta, 0)) }
-        }
-        while collides(frameDelta) {
-            let candidate = frameDelta + direction
-            if candidate < -minimumFrame {
-                frameDelta = -minimumFrame
-                direction = 1
-            } else {
-                frameDelta = candidate
-            }
-        }
-
-        let valueDelta = graphMode == .value && anchor.values.indices.contains(selectedDimension)
-            ? mapped.value - anchor.values[selectedDimension] : 0
         var baselineKeyframes = keyframes
         for baseline in keyframeDragBaselines.values {
             if let index = baselineKeyframes.firstIndex(where: { $0.id == baseline.id }) {
                 baselineKeyframes[index] = baseline
             }
         }
+        let frameDelta = TimelineKeyframeEditing.resolvedFrameDelta(
+            baselineKeyframes,
+            ids: movedIDs,
+            requestedDelta: desiredFrame - anchor.frame
+        )
+        let valueDelta = graphMode == .value && anchor.values.indices.contains(selectedDimension)
+            ? mapped.value - anchor.values[selectedDimension] : 0
         keyframes = TimelineGraphEngine.offsetKeyframes(
             baselineKeyframes,
             ids: movedIDs,
@@ -1060,7 +1089,15 @@ struct TimelineGraphEditorPanel: View {
             valueDelta: valueDelta,
             dimension: selectedDimension
         )
-        refreshTemporalModes(for: selectedProperty)
+        if graphMode == .value && abs(valueDelta) > 0.0000001 {
+            refreshTemporalModes(for: selectedProperty)
+        } else {
+            refreshRovingKeyframes(for: selectedProperty)
+        }
+    }
+
+    private func refreshRovingKeyframes(for property: String) {
+        keyframes = TimelineGraphEngine.reflowRovingKeyframes(keyframes, property: property)
     }
 
     private func refreshTemporalModes(for property: String) {
@@ -1099,21 +1136,22 @@ struct TimelineGraphEditorPanel: View {
 
     private var graph: some View {
         GeometryReader { geometry in
-            let availableWidth = max(geometry.size.width - 52, 1)
-            let availableHeight = max(geometry.size.height - 38, 1)
-            let curvePlotSide = min(max(geometry.size.width - 160, 1), availableHeight)
-            let curveGroupWidth = curvePlotSide + 100
-            let curveOriginX = max((geometry.size.width - curveGroupWidth) / 2, 32)
+            let availableWidth = max(geometry.size.width - 42, 1)
+            let availableHeight = max(geometry.size.height - 30, 1)
+            let curvePlotSide = min(max(geometry.size.width - 150, 1), availableHeight)
+            let curveGroupWidth = curvePlotSide + 92
+            let curveOriginX = max((geometry.size.width - curveGroupWidth) / 2, 22)
             let rect = graphMode == .curve
-                ? CGRect(x: curveOriginX, y: 12, width: curvePlotSide, height: curvePlotSide)
-                : CGRect(x: 38, y: 12, width: availableWidth, height: availableHeight)
-            let curvePanelCenterX = curveOriginX + curvePlotSide + 50
+                ? CGRect(x: curveOriginX, y: 10, width: curvePlotSide, height: curvePlotSide)
+                : CGRect(x: 34, y: 10, width: availableWidth, height: availableHeight)
+            let curvePanelCenterX = curveOriginX + curvePlotSide + 46
             let range = graphValueRange
             let frames = frameRange
             ZStack(alignment: .topLeading) {
                 graphGrid(in: rect)
-                let playheadTime = graphMode == .curve ? curvePlayheadProgress : Double(currentFrame)
-                let playheadX = point(time: playheadTime, value: range.upperBound, in: rect, frames: frames, values: range).x
+                let playheadX: CGFloat = graphMode == .curve
+                    ? point(time: curvePlayheadProgress, value: range.upperBound, in: rect, frames: frames, values: range).x
+                    : rect.minX + CGFloat((Double(viewport.playheadFrame) - frames.lowerBound) / max(frames.upperBound - frames.lowerBound, 1)) * rect.width
                 Path { path in
                     path.move(to: CGPoint(x: playheadX, y: rect.minY))
                     path.addLine(to: CGPoint(x: playheadX, y: rect.maxY))
@@ -1226,7 +1264,12 @@ struct TimelineGraphEditorPanel: View {
                         .contentShape(Rectangle().inset(by: -14))
                         .gesture(
                             DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineGraph"))
+                                .updating($isKeyframeGestureActive) { _, state, _ in state = true }
                                 .onChanged { gesture in
+                                    guard beginKeyframeGesture() else { return }
+                                    viewport.autoScroll(
+                                        pointerX: Double((gesture.location.x - rect.minX) / max(rect.width, 1)) * viewport.laneWidth
+                                    )
                                     updateKeyframeSelection(anchorID: keyframe.id, location: gesture.location, rect: rect, frames: frames, values: range)
                                 }
                                 .onEnded { _ in finishKeyframeDrag() }
@@ -1237,16 +1280,7 @@ struct TimelineGraphEditorPanel: View {
                 }
                 }
 
-                Text(graphMode == .value ? "VALUE" : (graphMode == .speed ? "SPEED" : "PROGRESS"))
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .foregroundStyle(AstraTheme.secondaryText)
-                    .rotationEffect(.degrees(-90))
-                    .position(x: 10, y: rect.midY)
-                Text(graphMode == .curve ? "INTERVAL TIME" : "FRAME")
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .foregroundStyle(AstraTheme.secondaryText)
-                    .position(x: rect.midX, y: geometry.size.height - 7)
-                if graphMode == .curve {
+if graphMode == .curve {
                     curvePresetPanel
                         .frame(height: rect.height)
                         .position(x: curvePanelCenterX, y: rect.midY)
@@ -1254,8 +1288,8 @@ struct TimelineGraphEditorPanel: View {
             }
             .coordinateSpace(name: "timelineGraph")
         }
-        .frame(minHeight: 280)
-        .padding(.horizontal, 8)
+        .frame(minHeight: 180)
+        .padding(.horizontal, 5)
         .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal, 8)
         .padding(.bottom, 8)
@@ -1269,11 +1303,17 @@ struct TimelineGraphEditorPanel: View {
                 line.move(to: CGPoint(x: rect.minX, y: y))
                 line.addLine(to: CGPoint(x: rect.maxX, y: y))
                 context.stroke(line, with: .color(AstraTheme.separator.opacity(0.7)), lineWidth: 0.7)
-                let value = graphValueRange.upperBound - (graphValueRange.upperBound - graphValueRange.lowerBound) * Double(step) / 4
-                context.draw(
-                    Text(String(format: "%.2f", value)).font(.system(size: 8, design: .monospaced)).foregroundColor(AstraTheme.secondaryText),
-                    at: CGPoint(x: 18, y: y)
-                )
+                if step == 0 || step == 4 {
+                    let value = step == 0 ? graphValueRange.upperBound : graphValueRange.lowerBound
+                    let suffix = graphMode == .speed ? "/s" : (graphMode == .curve ? "%" : "")
+                    let displayValue = graphMode == .curve ? value * 100 : value
+                    context.draw(
+                        Text(String(format: "%.3g%@", displayValue, suffix))
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundColor(AstraTheme.secondaryText),
+                        at: CGPoint(x: 18, y: y)
+                    )
+                }
             }
             if graphMode == .speed, graphValueRange.contains(0) {
                 let zeroY = rect.maxY - CGFloat((0 - graphValueRange.lowerBound) / max(graphValueRange.upperBound - graphValueRange.lowerBound, 0.0001)) * rect.height
@@ -1289,14 +1329,16 @@ struct TimelineGraphEditorPanel: View {
                 line.move(to: CGPoint(x: x, y: rect.minY))
                 line.addLine(to: CGPoint(x: x, y: rect.maxY))
                 context.stroke(line, with: .color(AstraTheme.separator.opacity(0.45)), lineWidth: 0.7)
-                let frame = frameRange.lowerBound + (frameRange.upperBound - frameRange.lowerBound) * Double(step) / 4
-                let label = graphMode == .curve ? "\(Int((Double(step) / 4 * 100).rounded()))%" : "F\(Int(frame.rounded()))"
-                context.draw(
-                    Text(label)
-                        .font(.system(size: 8, weight: .medium, design: .monospaced))
-                        .foregroundColor(AstraTheme.secondaryText),
-                    at: CGPoint(x: x, y: rect.maxY + 12)
-                )
+                if step == 0 || step == 4 {
+                    let frame = frameRange.lowerBound + (frameRange.upperBound - frameRange.lowerBound) * Double(step) / 4
+                    let label = graphMode == .curve ? (step == 0 ? "0%" : "100%") : "\(safeRoundedFrame(frame))f"
+                    context.draw(
+                        Text(label)
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundColor(AstraTheme.secondaryText),
+                        at: CGPoint(x: step == 0 ? rect.minX + 12 : rect.maxX - 12, y: rect.maxY + 12)
+                    )
+                }
             }
         }
     }
@@ -1310,7 +1352,12 @@ struct TimelineGraphEditorPanel: View {
             .contentShape(Rectangle().inset(by: -12))
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named("timelineGraph"))
-                    .onChanged { onDrag($0.location) }
+                    .updating($isKeyframeGestureActive) { _, state, _ in state = true }
+                    .onChanged {
+                        guard beginKeyframeGesture() else { return }
+                        onDrag($0.location)
+                    }
+                    .onEnded { _ in finishKeyframeDrag() }
             )
     }
 
@@ -1319,7 +1366,7 @@ struct TimelineGraphEditorPanel: View {
         let mapped = coordinates(for: location, in: rect, frames: frames, values: values)
         var keyframe = keyframes[index]
         let previousFrame = keyframe.frame
-        var targetFrame = max(Int(mapped.time.rounded()), 0)
+        var targetFrame = safeRoundedFrame(mapped.time)
         let occupiedFrames = Set(keyframes.enumerated().compactMap { offset, candidate in
             offset != index && candidate.property == keyframe.property ? candidate.frame : nil
         })
@@ -1445,7 +1492,7 @@ struct TimelineGraphEditorPanel: View {
         let points = propertyKeyframes
         guard points.count > 1 else { return nil }
         let playheadIndex = (0..<(points.count - 1)).first {
-            currentFrame > points[$0].frame && currentFrame < points[$0 + 1].frame
+            currentGraphFrame > points[$0].frame && currentGraphFrame < points[$0 + 1].frame
         }
         let selectedIndex = points.firstIndex(where: { $0.id == selectedKeyframeID })
         let selectedSegmentIndex = selectedIndex.map { $0 < points.count - 1 ? $0 : $0 - 1 }
@@ -1457,7 +1504,7 @@ struct TimelineGraphEditorPanel: View {
     private var curvePlayheadProgress: Double {
         guard let segment = selectedCurveSegment else { return 0 }
         let span = Double(max(segment.end.frame - segment.start.frame, 1))
-        return min(max((Double(currentFrame - segment.start.frame)) / span, 0), 1)
+        return min(max((Double(currentGraphFrame - segment.start.frame)) / span, 0), 1)
     }
 
     @ViewBuilder
@@ -1678,25 +1725,23 @@ struct TimelineGraphEditorPanel: View {
         frames: ClosedRange<Double>,
         values: ClosedRange<Double>
     ) -> [CGPoint] {
-        let span = max(end.frame - start.frame, 1)
-        return (0...64).map { sampleIndex in
-            let frame = Double(start.frame) + Double(span) * Double(sampleIndex) / 64
-            let evaluated = TimelineGraphEngine.evaluate(
-                keyframes: keyframes,
-                property: selectedProperty,
-                at: frame,
-                fallback: start.values
-            )
-            let value = evaluated.indices.contains(selectedDimension) ? evaluated[selectedDimension] : 0
-            return point(time: frame, value: value, in: rect, frames: frames, values: values)
+        TimelineGraphEngine.valueGraphSamples(
+            keyframes: keyframes,
+            property: selectedProperty,
+            dimension: selectedDimension,
+            frameRange: Double(start.frame)...Double(end.frame),
+            sampleCount: 64
+        ).map { sample in
+            point(time: sample.frame, value: sample.value, in: rect, frames: frames, values: values)
         }
     }
 
     private func point(time: Double, value: Double, in rect: CGRect, frames: ClosedRange<Double>, values: ClosedRange<Double>) -> CGPoint {
         let frameSpan = max(frames.upperBound - frames.lowerBound, 1)
         let valueSpan = max(values.upperBound - values.lowerBound, 0.0001)
+        let displayTime = graphMode == .curve ? time : time + Double(layerStartFrame)
         return CGPoint(
-            x: rect.minX + CGFloat((time - frames.lowerBound) / frameSpan) * rect.width,
+            x: rect.minX + CGFloat((displayTime - frames.lowerBound) / frameSpan) * rect.width,
             y: rect.maxY - CGFloat((value - values.lowerBound) / valueSpan) * rect.height
         )
     }
@@ -1704,38 +1749,43 @@ struct TimelineGraphEditorPanel: View {
     private func coordinates(for point: CGPoint, in rect: CGRect, frames: ClosedRange<Double>, values: ClosedRange<Double>) -> (time: Double, value: Double) {
         let x = min(max((point.x - rect.minX) / max(rect.width, 1), 0), 1)
         let y = min(max((rect.maxY - point.y) / max(rect.height, 1), 0), 1)
+        let displayFrame = frames.lowerBound + Double(x) * (frames.upperBound - frames.lowerBound)
+        let localFrame = graphMode == .curve ? displayFrame : displayFrame - Double(layerStartFrame)
         return (
-            frames.lowerBound + Double(x) * (frames.upperBound - frames.lowerBound),
+            localFrame,
             values.lowerBound + Double(y) * (values.upperBound - values.lowerBound)
         )
     }
 
+    private func safeRoundedFrame(_ value: Double) -> Int {
+        guard value.isFinite else { return value == .infinity ? Int.max : 0 }
+        let rounded = value.rounded()
+        if rounded >= Double(Int.max) { return Int.max }
+        if rounded <= 0 { return 0 }
+        return Int(rounded)
+    }
+
+    private var localFrameRange: ClosedRange<Double> {
+        viewport.makeTransform(frameRate: frameRate).localFrameRange(relativeTo: layerStartFrame)
+    }
+
     private var frameRange: ClosedRange<Double> {
-        if graphMode == .curve { return 0...1 }
-        let frames = propertyKeyframes.map { Double($0.frame) }
-        let contentLower = max((frames.min() ?? 0) - 8, 0)
-        let contentUpper = max((frames.max() ?? 1) + 8, contentLower + 16)
-        let baseSpan = max(contentUpper - contentLower, 16)
-        let visibleSpan = max(baseSpan / graphZoom, 8)
-        let center = min(max(Double(currentFrame) + graphPanFrames, contentLower), contentUpper)
-        let lower = max(center - visibleSpan * 0.5, 0)
-        return lower...(lower + visibleSpan)
+        guard graphMode != .curve else { return 0...1 }
+        let transform = viewport.makeTransform(frameRate: frameRate)
+        let lower = TimelineTimebase.frame(for: transform.visibleTimeRange.lowerBound, frameRate: frameRate)
+        let upper = TimelineTimebase.frame(for: transform.visibleTimeRange.upperBound, frameRate: frameRate)
+        return Double(lower)...Double(max(upper, lower + 1))
     }
 
     private var speedSamples: [(frame: Double, speed: Double)] {
-        guard let first = propertyKeyframes.first, let last = propertyKeyframes.last,
-              last.frame > first.frame else { return [] }
-        let lower = Double(first.frame)
-        let upper = Double(last.frame)
-        let step = max((upper - lower) / 320, 0.125)
-        var result: [(frame: Double, speed: Double)] = []
-        var frame = lower
-        while frame < upper {
-            result.append((frame, speedAtTime(frame)))
-            frame += step
-        }
-        result.append((upper, speedAtTime(upper)))
-        return result
+        TimelineGraphEngine.speedGraphSamples(
+            keyframes: keyframes,
+            property: selectedProperty,
+            dimension: selectedDimension,
+            frameRange: localFrameRange,
+            frameRate: frameRate,
+            sampleCount: 320
+        ).map { (frame: $0.frame, speed: $0.value) }
     }
 
     private func speedAtFrame(_ frame: Int) -> Double {
@@ -1821,15 +1871,36 @@ struct TimelineGraphEditorPanel: View {
     }
 
     private var valueRange: ClosedRange<Double> {
-        let values = propertyKeyframes.compactMap { $0.values.indices.contains(selectedDimension) ? $0.values[selectedDimension] : nil }
-        let minimum = values.min() ?? 0
-        let maximum = values.max() ?? 1
+        var plottedValues = propertyKeyframes.compactMap {
+            $0.values.indices.contains(selectedDimension) ? $0.values[selectedDimension] : nil
+        }
+        for pair in zip(propertyKeyframes, propertyKeyframes.dropFirst()) {
+            let segment = TimelineGraphEngine.bezierSegment(
+                from: pair.0,
+                to: pair.1,
+                dimension: selectedDimension,
+                includeSpatialTangents: false
+            )
+            plottedValues.append(segment.control1.value)
+            plottedValues.append(segment.control2.value)
+        }
+        let minimum = plottedValues.min() ?? 0
+        let maximum = plottedValues.max() ?? 1
         let padding = max((maximum - minimum) * 0.15, 1)
         return (minimum - padding)...(maximum + padding)
     }
 
     private func propertyDisplayName(_ property: String) -> String {
-        property.split(separator: ":").last.map(String.init)?.replacingOccurrences(of: "_", with: " ").capitalized ?? property.capitalized
+        let parts = property.split(separator: ":", omittingEmptySubsequences: false)
+        let value = parts.last.map(String.init)?.replacingOccurrences(of: "_", with: " ").capitalized ?? property.capitalized
+        switch parts.first {
+        case "audio": return "Audio Volume"
+        case "timeRemap": return "Time Remap"
+        case "effect": return "\(value) Effect"
+        case "textAnimator": return "Text Animator · \(value)"
+        case "shapeOperator": return "Shape · \(value)"
+        default: return value
+        }
     }
 
     private func dimensionName(_ index: Int) -> String {

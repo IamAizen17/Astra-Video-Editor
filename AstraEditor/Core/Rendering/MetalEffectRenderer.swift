@@ -6,13 +6,11 @@ import UIKit
 final class MetalEffectRenderer {
     private let deviceManager: MetalDeviceManager
     private let renderEngine = AstraRenderEngine()
-    private let packageService: EffectPackageService?
     private let packageCacheLock = NSLock()
-    private var bundledEffectPackages: [String: CompiledEffectPackage]?
+    private var bundledEffectPackages: [String: AstraCompiledEffectPackage]?
 
     init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         deviceManager = MetalDeviceManager(device: device)
-        packageService = try? EffectPackageService(device: device)
     }
 
     var isGPUAvailable: Bool { deviceManager.isGPUAvailable }
@@ -37,17 +35,19 @@ final class MetalEffectRenderer {
         image: UIImage,
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
+        astraPackageEffects: [AstraEffectInstance] = [],
         atFrame: Int = 0,
         backend: RenderingBackend = .automatic,
         textureQuality: MetalTextureQuality = .preview
     ) -> UIImage? {
-        try? renderThrowing(image: image, effects: effects, packageEffects: packageEffects, atFrame: atFrame, backend: backend, textureQuality: textureQuality)
+        try? renderThrowing(image: image, effects: effects, packageEffects: packageEffects, astraPackageEffects: astraPackageEffects, atFrame: atFrame, backend: backend, textureQuality: textureQuality)
     }
 
     func renderThrowing(
         image: UIImage,
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
+        astraPackageEffects: [AstraEffectInstance] = [],
         atFrame: Int = 0,
         backend: RenderingBackend = .automatic,
         textureQuality: MetalTextureQuality = .preview,
@@ -55,7 +55,7 @@ final class MetalEffectRenderer {
     ) throws -> UIImage? {
         guard let cgImage = image.cgImage else { return nil }
         let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
-        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context, atFrame: atFrame)
+        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, astraPackageEffects: astraPackageEffects, context: context, atFrame: atFrame)
         guard let rendered = try renderEngine.renderThrowing(
             input: CIImage(cgImage: cgImage),
             graph: graph,
@@ -69,13 +69,14 @@ final class MetalEffectRenderer {
         image: CIImage,
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode] = [],
+        astraPackageEffects: [AstraEffectInstance] = [],
         atFrame: Int = 0,
         backend: RenderingBackend = .automatic,
         textureQuality: MetalTextureQuality = .preview,
         requestedOutputBounds: CGRect? = nil
     ) async throws -> CIImage {
         let context = try deviceManager.makeRenderContext(backend: backend, textureQuality: textureQuality)
-        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, context: context, atFrame: atFrame)
+        let graph = try makeGraph(effects: effects, packageEffects: packageEffects, astraPackageEffects: astraPackageEffects, context: context, atFrame: atFrame)
         return try await renderEngine.renderImageThrowing(
             input: image,
             graph: graph,
@@ -87,6 +88,7 @@ final class MetalEffectRenderer {
     private func makeGraph(
         effects: [TimelineEffect],
         packageEffects: [PackageEffectNode],
+        astraPackageEffects: [AstraEffectInstance] = [],
         context: RenderContext,
         atFrame: Int
     ) throws -> RenderGraph {
@@ -97,17 +99,21 @@ final class MetalEffectRenderer {
             if !enabledEffects.isEmpty {
                 let packages = try builtInEffectPackages()
                 for effect in enabledEffects {
-                    let packageID = effect.kind.builtInPackageID
+                    let packageID = effect.kind.builtInPackageID.replacingOccurrences(of: "com.aether.", with: "com.astra.")
                     guard let package = packages[packageID] else {
                         NSLog("Astra skipped unavailable built-in effect package %@", packageID)
                         continue
                     }
-                    let typedOverrides: [String: EffectParameterValue] =
-                        effect.kind == .radialBlur ? ["type": .enumeration("zoom")] : [:]
-                    graph.appendPackageEffect(
-                        package,
-                        overrides: normalizedParameters(for: effect, manifest: package.manifest, atFrame: atFrame),
-                        typedOverrides: typedOverrides
+                    var typedOverrides = normalizedAstraParameters(for: effect, manifest: package.manifest, atFrame: atFrame)
+                    if effect.kind == .radialBlur {
+                        typedOverrides["type"] = .enumeration("zoom")
+                    }
+                    graph.appendAstraPackageEffect(
+                        AstraEffectInstance(
+                            package: package,
+                            parameterOverrides: typedOverrides,
+                            frame: atFrame
+                        )
                     )
                 }
             }
@@ -121,58 +127,67 @@ final class MetalEffectRenderer {
             for packageEffect in packageEffects {
                 graph.appendPackageEffect(packageEffect)
             }
+            for packageEffect in astraPackageEffects {
+                graph.appendAstraPackageEffect(packageEffect)
+            }
         }
         return graph
     }
 
-    private func builtInEffectPackages() throws -> [String: CompiledEffectPackage] {
+    private func builtInEffectPackages() throws -> [String: AstraCompiledEffectPackage] {
         packageCacheLock.lock()
         let cached = bundledEffectPackages
         packageCacheLock.unlock()
         if let cached { return cached }
 
-        guard let packageService else {
-            throw EffectPackageError.fileOperation("Bundled effect storage is unavailable.")
+        guard let resourceURL = Bundle.main.resourceURL?.appendingPathComponent("AstraEffects", isDirectory: true) else {
+            throw EffectPackageError.fileOperation("Bundled Astra effect resources are unavailable.")
         }
-        let loaded = try packageService.bundledPackages()
-            .filter { $0.manifest.id.hasPrefix("com.aether.builtin.") }
-        var packages: [String: CompiledEffectPackage] = [:]
-        for package in loaded {
-            let identifier = package.manifest.id
-            guard packages[identifier] == nil else {
-                NSLog("Astra ignored duplicate bundled effect identifier %@", identifier)
+        let service = AstraEffectPackageArchiveService()
+        let compiledPackages = try service.installBundledPackages(from: resourceURL)
+        var packages: [String: AstraCompiledEffectPackage] = [:]
+        for package in compiledPackages where package.manifest.id.hasPrefix("com.astra.") {
+            guard packages[package.manifest.id] == nil else {
+                NSLog("Astra ignored duplicate native effect identifier %@", package.manifest.id)
                 continue
             }
-            packages[identifier] = package
+            packages[package.manifest.id] = package
         }
 
         packageCacheLock.lock()
-        if bundledEffectPackages == nil {
-            bundledEffectPackages = packages
-        }
+        if bundledEffectPackages == nil { bundledEffectPackages = packages }
         let result = bundledEffectPackages ?? packages
         packageCacheLock.unlock()
         return result
     }
 
-    private func normalizedParameters(
+    private func normalizedAstraParameters(
         for effect: TimelineEffect,
-        manifest: EffectPackageManifest,
+        manifest: AstraEffectPackageManifest,
         atFrame frame: Int
-    ) -> [String: Double] {
-        let animatedParameters = effect.evaluatedParameters(atFrame: frame)
-        return Dictionary(uniqueKeysWithValues: manifest.parameters.map { parameter in
-            let supplied = animatedParameters[parameter.key] ?? parameter.defaultValue
-            let value = supplied.isFinite ? supplied : parameter.defaultValue
-            return (parameter.key, min(max(value, parameter.minimum), parameter.maximum))
-        })
+    ) -> [String: AstraEffectParameterValue] {
+        let animated = effect.evaluatedParameters(atFrame: frame)
+        var result: [String: AstraEffectParameterValue] = [:]
+        for definition in AstraEffectParameterPacker.flatten(manifest.parameters) {
+            guard let number = animated[definition.key], number.isFinite else { continue }
+            let bounded = min(max(number, definition.minimum ?? -Double.greatestFiniteMagnitude),
+                              definition.maximum ?? Double.greatestFiniteMagnitude)
+            switch definition.type {
+            case .float: result[definition.key] = .float(bounded)
+            case .angle: result[definition.key] = .angle(bounded)
+            case .integer: result[definition.key] = .integer(Int(bounded.rounded()))
+            case .boolean: result[definition.key] = .boolean(bounded >= 0.5)
+            default: break
+            }
+        }
+        return result
     }
 
     private func appendLegacyCoreImageEffects(_ effects: [TimelineEffect], atFrame frame: Int, to graph: inout RenderGraph) {
         for sourceEffect in effects where sourceEffect.isEnabled {
             var effect = sourceEffect
             effect.parameters = effect.evaluatedParameters(atFrame: frame)
-            graph.append { input, _ in
+            graph.append({ input, _ in
                 switch effect.kind {
                 case .radialBlur:
                     let filter = CIFilter.zoomBlur()
@@ -212,7 +227,7 @@ final class MetalEffectRenderer {
                     filter.inputImage = input
                     return filter.outputImage?.cropped(to: input.extent) ?? input
                 }
-            }
+            }, label: effect.kind.rawValue)
         }
     }
 }

@@ -12,6 +12,26 @@ import UniformTypeIdentifiers
 
 private enum ImportMode { case media, audio }
 
+private enum TimelineWorkspaceMode: String, CaseIterable {
+    case compact = "Compact"
+    case expanded = "Expanded"
+    case fullScreen = "Full Screen"
+}
+
+private enum CompositionPreviewFullscreenMode: String, CaseIterable {
+    case off = "Off"
+    case landscape = "Landscape"
+    case portrait = "Portrait"
+
+    var orientationMask: UIInterfaceOrientationMask? {
+        switch self {
+        case .off: return nil
+        case .landscape: return .landscape
+        case .portrait: return .portrait
+        }
+    }
+}
+
 @MainActor
 private struct CompositionPlaybackObserverView: View {
     @ObservedObject var state: CompositionPlaybackState
@@ -73,6 +93,11 @@ struct EditorWorkspaceView: View {
     @State private var timelineHistory = TimelineProjectHistory()
     @State private var lastHistoryProject: EditorProject
     @State private var isApplyingHistory = false
+    @State private var pendingHistorySnapshot: EditorProject?
+    @State private var historyCommitTask: Task<Void, Never>?
+    @State private var audioUnsupportedWarningSignature: String?
+    @State private var isPreviewingGraphKeyframeEdit = false
+    @State private var graphKeyframeEditSnapshot: EditorProject?
     @State private var activeCompositionID: UUID?
     @State private var player: AVPlayer?
     @State private var videoOutput: AVPlayerItemVideoOutput?
@@ -99,7 +124,13 @@ struct EditorWorkspaceView: View {
     @AppStorage("aether.animation.autoKeyframe") private var autoKeyframeEnabled = false
     @AppStorage("aether.editing.showAllLayersWhenSelected") private var showAllLayersWhenSelected = true
     @State private var layerDockExpanded = false
+    @State private var compactTimelineHeight: CGFloat?
+    @State private var timelineWorkspaceMode: TimelineWorkspaceMode = .compact
     @State private var selectedAssetID: UUID?
+    @State private var selectedTimelineClipID: UUID?
+    @State private var selectedTimelineKeyframeIDs: Set<UUID> = []
+    @State private var selectedTimelineKeyframeProperty = ""
+    @State private var copiedTimelineKeyframes: [TimelineKeyframe] = []
     @State private var selectedAssetIDs: Set<UUID> = []
     @State private var isSelectionMode = false
     @State private var selectedTool: EditorTool = .select
@@ -114,13 +145,14 @@ struct EditorWorkspaceView: View {
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showingPhotosPicker = false
     @State private var showingFullscreenComposition = false
+    @State private var previewFullscreenMode: CompositionPreviewFullscreenMode = .off
     @State private var isRenamingLayer = false
     @State private var copiedAsset: MediaAsset?
     @State private var copiedStyleColor: String?
+    @State private var editingMarker: TimelineMarker?
+    @State private var markerClipboard: TimelineMarker?
 
-    @State private var layerLocked = false
     @State private var layerHidden = false
-    @State private var layerSolo = false
     @State private var showKeyframeTracks = false
     @State private var replaceTargetID: UUID?
     @State private var showingImportSourceDialog = false
@@ -132,6 +164,7 @@ struct EditorWorkspaceView: View {
     @State private var showingElementsPanel = false
     @State private var showingVectorDrawing = false
     @State private var showingEffectsPanel = false
+    @State private var anchorPointCrosshair: CGPoint?
     @State private var showingGraphEditor = false
     @State private var showingTimeRemapEditor = false
     @State private var showingAudioSettings = false
@@ -144,6 +177,8 @@ struct EditorWorkspaceView: View {
     @State private var showingBlendSettings = false
     @State private var mediaInformationAsset: MediaAsset?
     @State private var showingExportSheet = false
+    @State private var projectAutosaveTask: Task<Void, Never>?
+    @State private var compositionSideEffectTask: Task<Void, Never>?
     @State private var notice = ""
     @State private var renameValue = ""
     @State private var importMode: ImportMode = .media
@@ -151,12 +186,12 @@ struct EditorWorkspaceView: View {
     @State private var playbackClipID: UUID?
     @State private var playbackDriver = CompositionPlaybackDriver()
     @State private var currentTime: Double = 0
+    @State private var timelineViewport = TimelineViewportModel()
     @State private var selectedAssetHasAudio = false
     @State private var loopEnabled = false
     @State private var showGrid = false
     @State private var compositionScale = 1.0
-    @State private var timelineExpanded = false
-    @State private var previewQuality = "Auto"
+        @State private var previewQuality = "Auto"
     @State private var previousPreviewScrubFrame: Int?
     @State private var previewScrubDirection = "forward-scrub"
     @State private var isScrubbingPreview = false
@@ -204,11 +239,60 @@ struct EditorWorkspaceView: View {
         })?.id
     }
 
+    private var timelineLayerStartFrames: [UUID: Int] {
+        (activeComposition?.layers ?? []).reduce(into: [:]) { result, layer in
+            result[layer.id] = layer.startFrame
+            if let mediaID = layer.sourceMediaID { result[mediaID] = layer.startFrame }
+        }
+    }
+
+    private var timelineVisibleAssetIDs: Set<UUID> {
+        guard let activeComposition else { return Set(timelineMedia.map(\.id)) }
+        return Set(activeComposition.layers.filter(\.isVisible).map { $0.sourceMediaID ?? $0.id })
+    }
+
+    private var timelineSoloAssetIDs: Set<UUID> {
+        Set((activeComposition?.layers ?? []).filter { $0.isSolo == true }.map { $0.sourceMediaID ?? $0.id })
+    }
+
+    private var timelineMutedAudioAssetIDs: Set<UUID> {
+        Set((activeComposition?.layers ?? []).filter { $0.audioSettings?.isMuted == true }.map { $0.sourceMediaID ?? $0.id })
+    }
+
+    private var timelineLayerParentIDs: [UUID: UUID] {
+        guard let activeComposition else { return [:] }
+        let layersByID = Dictionary(uniqueKeysWithValues: activeComposition.layers.map { ($0.id, $0) })
+        return activeComposition.layers.reduce(into: [:]) { result, layer in
+            guard let parentID = layer.parentLayerID,
+                  let parent = layersByID[parentID] else { return }
+            result[layer.sourceMediaID ?? layer.id] = parent.sourceMediaID ?? parent.id
+        }
+    }
+
+    private var timelineLockedAssetIDs: Set<UUID> {
+        guard let activeComposition else { return [] }
+        let lockedLayerIDs = TimelineFrameScheduler.lockedLayerIDs(in: activeComposition)
+        return Set(activeComposition.layers
+            .filter { lockedLayerIDs.contains($0.id) }
+            .map { $0.sourceMediaID ?? $0.id })
+    }
+
+    private var layerLocked: Bool {
+        guard let activeComposition, let layer = selectedTimelineLayer else { return false }
+        return TimelineFrameScheduler.lockedLayerIDs(in: activeComposition).contains(layer.id)
+    }
+
     private var timelineMedia: [MediaAsset] {
         guard let activeComposition else { return project.media }
         let mediaByID = Dictionary(uniqueKeysWithValues: project.media.map { ($0.id, $0) })
-        let visibleLayers = activeComposition.layers
-            .sorted { $0.trackIndex > $1.trackIndex }
+        let visibleLayers = activeComposition.layers.enumerated()
+            .sorted {
+                if $0.element.trackIndex != $1.element.trackIndex {
+                    return $0.element.trackIndex > $1.element.trackIndex
+                }
+                return $0.offset < $1.offset
+            }
+            .map(\.element)
             .compactMap { layer -> MediaAsset? in
                 switch layer.source {
                 case .media:
@@ -242,7 +326,15 @@ struct EditorWorkspaceView: View {
     }
 
     private var selectedAsset: MediaAsset? { timelineMedia.first { $0.id == selectedAssetID } }
+    private var selectedTimelineLayer: TimelineLayer? {
+        guard let selectedAssetID, let activeComposition else { return nil }
+        return activeComposition.layers.first { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }
+    }
     private var selectedAssets: [MediaAsset] { timelineMedia.filter { selectedAssetIDs.contains($0.id) } }
+    private var primarySelectedAssetID: UUID? {
+        if let selectedAssetID, selectedAssetIDs.contains(selectedAssetID) { return selectedAssetID }
+        return timelineMedia.first(where: { selectedAssetIDs.contains($0.id) })?.id
+    }
     private var playheadSeconds: Double {
         playbackDriver.isPlaying
             ? TimelineTimebase.seconds(for: playbackDriver.frame, frameRate: activeComposition?.frameRate ?? project.frameRate)
@@ -322,7 +414,7 @@ struct EditorWorkspaceView: View {
               let layerID = selectedAssetID,
               let layer = composition.layers.first(where: { $0.id == layerID }),
               selectedMotionPathPoints.count > 1 else { return nil }
-        let localFrame = max(currentFrame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame)
         let position = TimelineGraphEngine.evaluate(
             keyframes: layer.keyframes,
             property: "position",
@@ -344,7 +436,8 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerID = selectedAssetID,
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID || $0.sourceMediaID == layerID }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]),
               let keyframeIndex = project.compositions[compositionIndex].layers[layerIndex].keyframes.firstIndex(where: {
                   $0.id == id && $0.property == "position"
               }) else { return }
@@ -390,7 +483,8 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerID = selectedAssetID,
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID || $0.sourceMediaID == layerID }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]),
               let keyframeIndex = project.compositions[compositionIndex].layers[layerIndex].keyframes.firstIndex(where: {
                   $0.id == id && $0.property == "position"
               }) else { return }
@@ -410,9 +504,23 @@ struct EditorWorkspaceView: View {
     }
 
 
-    private var soloLayerID: UUID? { layerSolo ? selectedAssetID : nil }
+    private var selectedLayerCanEdit: Bool {
+        guard let composition = activeComposition,
+              let selectedID = selectedAssetID,
+              let layer = composition.layers.first(where: { $0.id == selectedID || $0.sourceMediaID == selectedID }) else { return false }
+        return TimelineFrameScheduler.canEditLayer(layer.id, in: composition)
+    }
+
+    private var soloLayerID: UUID? { nil }
     private var hiddenLayerID: UUID? { layerHidden ? selectedAssetID : nil }
     private var hasMarkerAtPlayhead: Bool { project.markers.contains { $0.frame == currentFrame } }
+    private var previewQualityDisplayName: String {
+        if previewQuality == "Auto", let frame = previewFrameStore.frame {
+            let longestEdge = max(CVPixelBufferGetWidth(frame.pixelBuffer), CVPixelBufferGetHeight(frame.pixelBuffer))
+            return "AUTO · \(longestEdge)P"
+        }
+        return previewQuality == "1/16" ? "SIXTEENTH" : previewQuality.uppercased()
+    }
     private var timelineDuration: Double {
         let minimumFrames = activeComposition?.id == project.rootCompositionID
             ? TimelineTimebase.frame(for: project.duration, frameRate: activeComposition?.frameRate ?? project.frameRate)
@@ -425,8 +533,7 @@ struct EditorWorkspaceView: View {
 
     private var selectedTimelineClips: [TimelineClip] {
         guard let selectedAssetID else { return [] }
-        if let activeComposition,
-           let layer = activeComposition.layers.first(where: { $0.id == selectedAssetID }) {
+        if let layer = selectedTimelineLayer {
             return layer.clips
         }
         return project.clips.filter { $0.mediaID == selectedAssetID }
@@ -445,18 +552,28 @@ struct EditorWorkspaceView: View {
 
     private var workspaceBase: some View {
         GeometryReader { geometry in
-            workspaceLayout(geometry: geometry)
+            AnyView(workspaceLayout(geometry: geometry))
         }
         .background(AstraTheme.background.ignoresSafeArea())
         .modifier(EditorProjectChangeObserver(project: project, action: handleProjectHistoryChange))
+        .onChange(of: showingGraphEditor) { isShowing in
+            if isShowing {
+                beginGraphKeyframeEdit()
+            } else {
+                cancelGraphKeyframeEdit()
+            }
+        }
         .task(id: activeCompositionPreviewRequestKey) {
             scheduleActiveCompositionPreviewFrameLoad()
         }
     }
 
     private var workspaceSheetGroupOne: some View {
-        workspaceBase
-        .fullScreenCover(isPresented: $showingFullscreenComposition) {
+        AnyView(workspaceBase
+        .fullScreenCover(isPresented: $showingFullscreenComposition, onDismiss: {
+            previewFullscreenMode = .off
+            requestPreviewOrientation(UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait)
+        }) {
             fullscreenCompositionPreview
         }
         .sheet(isPresented: $showingSettings, onDismiss: { store.save(project) }) {
@@ -473,60 +590,12 @@ struct EditorWorkspaceView: View {
         .sheet(isPresented: $showingVectorDrawing) {
             vectorDrawingSheet
         }
-        .sheet(isPresented: $showingEffectsPanel) {
-            effectsSheet
-        }
-        .sheet(isPresented: $showingTimeRemapEditor) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-                let orderedClips = layer.clips.sorted { $0.startFrame < $1.startFrame }
-                let firstClip = orderedClips.first
-                let lastClip = orderedClips.last
-                let sourceDuration = orderedClips.compactMap(\.sourceDurationFrames).max() ?? layer.durationFrames
-                let startOffset = max(layer.startFrame - (firstClip?.startFrame ?? layer.startFrame), 0)
-                let endOffset = lastClip.map { clip in
-                    let finalFrame = min(max(layer.endFrame - 1, clip.startFrame), clip.endFrame - 1)
-                    return max(finalFrame - clip.startFrame, 0)
-                } ?? max(layer.durationFrames - 1, 0)
-                TimelineTimeRemapPanel(
-                    durationFrames: max(layer.endFrame - layer.startFrame, layer.durationFrames),
-                    frameRate: activeComposition?.frameRate ?? project.frameRate,
-                    onSeekFrame: { localFrame in
-                        let fps = activeComposition?.frameRate ?? project.frameRate
-                        seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
-                    },
-                    currentOutputFrame: max(currentFrame - layer.startFrame, 0),
-                    currentSourceFrame: TimelineFrameScheduler.sourceFrame(for: layer, at: currentFrame) ?? 0,
-                    sourceDurationFrames: sourceDuration,
-                    defaultStartSourceFrame: firstClip?.sourceFrame(atDestinationOffset: startOffset) ?? 0,
-                    defaultEndSourceFrame: lastClip?.sourceFrame(atDestinationOffset: endOffset) ?? max(sourceDuration - 1, 0),
-                    keyframes: layer.timeRemapKeyframes,
-                    interpolation: layer.timeRemapInterpolation,
-                    onApply: updateSelectedTimeRemap
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
+        )
     }
 
     private var workspaceSheetGroupTwo: some View {
-        workspaceSheetGroupOne
-        .sheet(isPresented: $showingAudioSettings) {
-            AudioLayerSettingsPanel(
-            settings: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.audioSettings ?? TimelineAudioSettings(),
-            frameRate: activeComposition?.frameRate ?? project.frameRate,
-            currentFrame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0),
-            onSeekFrame: { localFrame in
-                let layerStart = activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0
-                let fps = activeComposition?.frameRate ?? project.frameRate
-                seekTimeline(to: TimelineTimebase.seconds(for: layerStart + localFrame, frameRate: fps))
-            },
-            onChange: updateSelectedLayerAudioSettings
-            )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $mediaInformationAsset) { asset in
+        AnyView(workspaceSheetGroupOne
+.sheet(item: $mediaInformationAsset) { asset in
             MediaInformationPanel(
             asset: asset,
             url: project.media.first(where: { $0.id == asset.id })
@@ -536,25 +605,18 @@ struct EditorWorkspaceView: View {
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingPresetSettings) {
-            if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+            if let layer = selectedTimelineLayer {
                 LayerPresetPanel(layer: layer, onApply: applyLayerPreset)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
         }
-        }
+        )
+    }
 
     private var workspaceSheetGroupThree: some View {
-        workspaceSheetGroupTwo
-        .sheet(isPresented: $showingSpeedSettings) {
-            if let clip = selectedTimelineClips.first(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
-            ?? selectedTimelineClips.first {
-                TimelineClipSpeedPanel(initialRate: clip.playbackRate, onChange: updateSelectedClipSpeed)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
-        }
-        .sheet(isPresented: $showingExportSheet) {
+        AnyView(workspaceSheetGroupTwo
+.sheet(isPresented: $showingExportSheet) {
             if let composition = activeComposition {
                 CompositionExportPanel(
                 project: project,
@@ -569,7 +631,7 @@ struct EditorWorkspaceView: View {
         }
         .sheet(isPresented: $showingMore) {
             moreToolsSheet
-        }
+        })
     }
     private var importStatusOverlay: some View {
         Group {
@@ -600,7 +662,8 @@ struct EditorWorkspaceView: View {
     }
 
     var body: some View {
-        workspaceSheetGroupThree
+        AnyView(
+        AnyView(workspaceSheetGroupThree
         .overlay(alignment: .top) { importStatusOverlay }
         .confirmationDialog("Duplicate media detected", isPresented: $showingDuplicateImportDialog, titleVisibility: .visible) {
             Button("Reuse existing asset") { resolveNextDuplicate(.reuse) }
@@ -616,7 +679,20 @@ struct EditorWorkspaceView: View {
                 Text("\(duplicate.sourceURL.lastPathComponent) matches existing asset \(duplicate.existingAsset.originalName).")
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar))
+        .sheet(item: $editingMarker) { marker in
+            TimelineMarkerEditorPanel(
+                marker: marker,
+                frameRate: activeComposition?.frameRate ?? project.frameRate,
+                currentFrame: currentFrame,
+                onSave: saveMarker,
+                onCopy: { markerClipboard = $0 },
+                onPaste: pasteMarker,
+                canPaste: markerClipboard != nil
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
 
         .alert(Text(isRenamingLayer ? "Rename Layer" : "Rename Project"), isPresented: $showingRename) {
             TextField(isRenamingLayer ? "Layer name" : "Project name", text: $renameValue)
@@ -630,17 +706,19 @@ struct EditorWorkspaceView: View {
         } message: {
             Text(notice)
         }
+        )
     }
 
 
     private func workspaceLayout(geometry: GeometryProxy) -> some View {
-        let wide = geometry.size.width >= 760
+        let panelHeight = editorPanelHeight(for: geometry)
         return ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
-                header.transition(.move(edge: .top).combined(with: .opacity))
-                if wide {
-                    wideWorkspace(geometry: geometry)
+                if timelineWorkspaceMode == .fullScreen {
+                    timelineHeader
+                    timelinePanel
                 } else {
+                    header.transition(.move(edge: .top).combined(with: .opacity))
                     compactWorkspace(geometry: geometry)
                 }
             }
@@ -656,28 +734,24 @@ struct EditorWorkspaceView: View {
 
             if isPropertyPanelPresented {
                 propertyPanelOverlay
+                    .frame(maxWidth: min(geometry.size.width, 760))
                     .frame(maxWidth: .infinity)
-                    .frame(height: min(max(geometry.size.height * 0.44, 320), 470))
+                    .frame(height: panelHeight, alignment: .top)
                     .background(AstraTheme.background)
-                    .ignoresSafeArea(edges: .bottom)
+                    .clipped()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(20)
             }
         }
         .background(AstraTheme.background)
-        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: selectedAssetIDs)
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: timelineExpanded)
-        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: isPropertyPanelPresented)
+        .animation(.easeOut(duration: 0.18), value: isPropertyPanelPresented)
+        .animation(.easeInOut(duration: 0.2), value: timelineWorkspaceMode)
         .onAppear {
             prepareWorkspace()
             refreshTimelineCacheCoverage()
             if project.previewSettings.useVideoProxies { generateMissingPreviewProxies(for: project.media) }
         }
         .onChange(of: selectedAssetID, perform: handleSelectionChange)
-        .onChange(of: layerSolo) { _ in
-            refreshCompositionPreview(idle: false)
-            refreshAudioMix()
-        }
         .onChange(of: layerHidden) { _ in
             refreshCompositionPreview(idle: false)
             refreshAudioMix()
@@ -707,13 +781,44 @@ struct EditorWorkspaceView: View {
              )
          }
         .onChange(of: loopEnabled) { playbackDriver.setLoopEnabled($0) }
+        .onChange(of: timelineViewport.centerTime) { centerTime in
+            guard !isPlaying, !isScrubbingPreview, timelineViewport.followMode == .off else { return }
+            let frameRate = activeComposition?.frameRate ?? project.frameRate
+            currentTime = TimelineTimebase.seconds(
+                for: TimelineTimebase.frame(for: centerTime, frameRate: frameRate),
+                frameRate: frameRate
+            )
+        }
+        .onChange(of: project) { updatedProject in
+            projectAutosaveTask?.cancel()
+            projectAutosaveTask = Task { @MainActor in
+                do {
+                    try await Task.sleep(nanoseconds: 350_000_000)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                store.save(updatedProject)
+                projectAutosaveTask = nil
+            }
+        }
         .onChange(of: project.media) { media in
             handleMediaChange(media)
             refreshAudioMix()
         }
         .onChange(of: project.compositions) { _ in
-            refreshAudioMix()
-            refreshTimelineCacheCoverage()
+            compositionSideEffectTask?.cancel()
+            compositionSideEffectTask = Task { @MainActor in
+                do {
+                    try await Task.sleep(nanoseconds: 180_000_000)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                refreshAudioMix()
+                refreshTimelineCacheCoverage()
+                compositionSideEffectTask = nil
+            }
         }
         .onChange(of: playbackClockConfiguration) { _ in configurePlaybackClock() }
         .onChange(of: activeCompositionID) { _ in
@@ -726,7 +831,13 @@ struct EditorWorkspaceView: View {
             MemoryPressureMonitor.shared.handleUIKitMemoryWarning()
         }
         .onAppear { loadAudioWaveforms() }
-        .onChange(of: project.media.map(\.id)) { _ in loadAudioWaveforms() }
+        .onChange(of: project.media) { _ in
+            for task in waveformTasks.values { task.cancel() }
+            waveformTasks.removeAll()
+            waveformTaskTokens.removeAll()
+            audioWaveforms.removeAll()
+            loadAudioWaveforms()
+        }
         .onChange(of: activeCompositionID) { _ in loadAudioWaveforms() }
         .onChange(of: scenePhase, perform: handleScenePhase)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification), perform: handleAudioSessionInterruption)
@@ -747,38 +858,48 @@ struct EditorWorkspaceView: View {
         )
     }
 
-    private func wideWorkspace(geometry: GeometryProxy) -> some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                preview.frame(maxWidth: .infinity, maxHeight: .infinity)
-                transport
-            }
-            Rectangle().fill(AstraTheme.separator).frame(width: 1)
-            VStack(spacing: 0) {
-                timelineHeader
-                timelinePanel
-            }
-            .frame(width: min(geometry.size.width * 0.4, 460))
+    private func timelineHeight(for geometry: GeometryProxy) -> CGFloat {
+        let viewportHeight = max(geometry.size.height, 0)
+        let isCompactViewport = viewportHeight < 500
+        let previewMinimumHeight: CGFloat = isCompactViewport ? 88 : 150
+        let fixedChromeHeight: CGFloat = 44 + 16 + 44 + previewMinimumHeight + 8
+        let availableMaximum = max(viewportHeight - 44 - fixedChromeHeight, 96)
+        let minimumTimelineHeight: CGFloat = isCompactViewport ? 104 : 128
+        let preferred: CGFloat
+
+        switch timelineWorkspaceMode {
+        case .compact:
+            preferred = min(max(viewportHeight * 0.20, minimumTimelineHeight), isCompactViewport ? 144 : 220)
+        case .expanded:
+            preferred = min(max(viewportHeight * 0.34, isCompactViewport ? 128 : 180), isCompactViewport ? 220 : 320)
+        case .fullScreen:
+            return viewportHeight
         }
+
+        return min(max(compactTimelineHeight ?? preferred, minimumTimelineHeight), availableMaximum)
     }
 
     private func compactWorkspace(geometry: GeometryProxy) -> some View {
-        VStack(spacing: 0) {
-            preview.frame(maxWidth: .infinity, maxHeight: .infinity)
+        let isCompactViewport = geometry.size.height < 500
+        let minimumHeight: CGFloat = isCompactViewport ? 104 : 128
+        let previewMinimumHeight: CGFloat = isCompactViewport ? 88 : 150
+        let fixedChromeHeight: CGFloat = 44 + 16 + 44 + previewMinimumHeight + 8
+        let maximumTimelineHeight = max(geometry.size.height - 44 - fixedChromeHeight, minimumHeight)
+
+        return TimelineResizableWorkspace(
+            initialHeight: timelineHeight(for: geometry),
+            minimumHeight: minimumHeight,
+            maximumHeight: maximumTimelineHeight,
+            previewMinimumHeight: previewMinimumHeight,
+            onHeightCommit: { compactTimelineHeight = $0 }
+        ) {
+            preview
+        } transport: {
             transport
+        } header: {
             timelineHeader
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 18)
-                        .onEnded { value in
-                            if value.translation.height < -35 {
-                                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded = true }
-                            } else if value.translation.height > 35 {
-                                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded = false }
-                            }
-                        }
-                )
+        } timeline: {
             timelinePanel
-                .frame(height: timelineExpanded ? min(geometry.size.height * 0.62, 360) : 184)
         }
     }
 
@@ -868,10 +989,58 @@ struct EditorWorkspaceView: View {
     private func handleSelectionChange(_ selectedID: UUID?) {
         configurePlayer()
         layerHidden = false
-        layerSolo = false
-        layerLocked = false
         showKeyframeTracks = false
         layerDockExpanded = false
+    }
+
+    private func updateTimelineLayer(_ id: UUID, mutation: (inout TimelineLayer) -> Void, refreshAudio: Bool = false) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        var updatedProject = project
+        guard TimelineWorkspaceCommandService.updateLayer(
+            project: &updatedProject,
+            compositionID: compositionID,
+            layerID: id,
+            mutation: mutation
+        ) else { return }
+        project = updatedProject
+        store.save(project)
+        if refreshAudio { refreshAudioMix() }
+        refreshCompositionPreview(idle: false)
+    }
+
+    private func setSelectedLayerVisible(_ isVisible: Bool) {
+        guard let selectedAssetID else { return }
+        setTimelineLayerVisible(selectedAssetID, isVisible)
+    }
+
+    private func setTimelineLayerVisible(_ id: UUID, _ isVisible: Bool) {
+        updateTimelineLayer(id, mutation: { $0.isVisible = isVisible }, refreshAudio: true)
+    }
+
+    private func setSelectedLayerSolo(_ isSolo: Bool) {
+        guard let selectedAssetID else { return }
+        setTimelineLayerSolo(selectedAssetID, isSolo)
+    }
+
+    private func setTimelineLayerSolo(_ id: UUID, _ isSolo: Bool) {
+        updateTimelineLayer(id, mutation: { $0.isSolo = isSolo ? true : nil }, refreshAudio: true)
+    }
+
+    private func setSelectedLayerLocked(_ isLocked: Bool) {
+        guard let selectedAssetID else { return }
+        setTimelineLayerLocked(selectedAssetID, isLocked)
+    }
+
+    private func setTimelineLayerLocked(_ id: UUID, _ isLocked: Bool) {
+        updateTimelineLayer(id) { $0.isLocked = isLocked }
+    }
+
+    private func setTimelineAudioMuted(_ id: UUID, _ isMuted: Bool) {
+        updateTimelineLayer(id, mutation: {
+            var settings = $0.audioSettings ?? TimelineAudioSettings()
+            settings.isMuted = isMuted
+            $0.audioSettings = settings
+        }, refreshAudio: true)
     }
 
     private func handleMediaChange(_ media: [MediaAsset]) {
@@ -879,7 +1048,7 @@ struct EditorWorkspaceView: View {
         let availableIDs = Set(timelineMedia.map(\.id))
         selectedAssetIDs = Set(selectedAssetIDs.filter { availableIDs.contains($0) })
         if let selectedAssetID = selectedAssetID, !availableIDs.contains(selectedAssetID) {
-            self.selectedAssetID = selectedAssetIDs.first
+            self.selectedAssetID = primarySelectedAssetID
         }
         inspectMediaDurations(media)
     }
@@ -890,6 +1059,13 @@ struct EditorWorkspaceView: View {
     }
 
     private func closeWorkspace() {
+        projectAutosaveTask?.cancel()
+        commitPendingHistoryTransaction()
+        historyCommitTask?.cancel()
+        projectAutosaveTask = nil
+        compositionSideEffectTask?.cancel()
+        compositionSideEffectTask = nil
+        store.save(project)
         MemoryPressureMonitor.shared.unregister(memoryPressureRegistration)
         memoryPressureRegistration = nil
         Task { await store.flushPendingSaves(project) }
@@ -967,8 +1143,33 @@ struct EditorWorkspaceView: View {
     }
 
     private func handleScenePhase(_ phase: ScenePhase) {
-        if phase == .background {
-            Task { await store.flushPendingSaves(project) }
+        if phase == .inactive {
+            commitPendingHistoryTransaction()
+            projectAutosaveTask?.cancel()
+            projectAutosaveTask = nil
+            compositionSideEffectTask?.cancel()
+            compositionSideEffectTask = nil
+            store.save(project)
+            Task { @MainActor in
+                await store.flushPendingSaves(project)
+            }
+        } else if phase == .background {
+            commitPendingHistoryTransaction()
+            projectAutosaveTask?.cancel()
+            projectAutosaveTask = nil
+            compositionSideEffectTask?.cancel()
+            compositionSideEffectTask = nil
+            store.save(project)
+            let backgroundTaskID = UIApplication.shared.beginBackgroundTask(
+                withName: "AstraProjectAutosave",
+                expirationHandler: nil
+            )
+            Task { @MainActor in
+                await store.flushPendingSaves(project)
+                if backgroundTaskID != .invalid {
+                    UIApplication.shared.endBackgroundTask(backgroundTaskID)
+                }
+            }
             playbackDriver.pause()
             compositionPreviewPump.cancelAll()
             frameCompositor.cancelActiveRender()
@@ -1032,12 +1233,22 @@ struct EditorWorkspaceView: View {
         let replacementTarget = oldAsset ?? pendingReplacementAsset
         if let replacementTarget { pendingReplacementAsset = replacementTarget }
         Task { @MainActor in
-            let previousIDs = Set(project.media.map(\.id))
-            let result = await store.importMedia(from: urls, into: project, duplicateDecisions: decisions) { progress in
+            let targetCompositionID = activeCompositionID ?? project.rootCompositionID
+            let result = await store.importMedia(
+                from: urls,
+                into: project,
+                duplicateDecisions: decisions,
+                startFrame: currentFrame,
+                compositionID: targetCompositionID
+            ) { progress in
                 importProgress = progress
             }
+            if let replacementTarget {
+                await previewCache.invalidateMediaFrames(projectID: project.id, mediaID: replacementTarget.id)
+                frameCompositor.invalidateMediaDimensions(for: replacementTarget.id)
+                frameCache.removeAll()
+            }
             project = result.project
-            attachNewMediaToActiveComposition(previousMediaIDs: previousIDs)
             if project.previewSettings.useVideoProxies { generateMissingPreviewProxies(for: result.importedAssets + result.reusedAssets) }
             if let replacementTarget, let replacement = result.importedAssets.first ?? result.reusedAssets.first {
                 if replacement.id != replacementTarget.id {
@@ -1124,12 +1335,26 @@ struct EditorWorkspaceView: View {
         temporaryImportDirectories.removeAll()
     }
 
+    private func setPreviewFullscreenMode(_ mode: CompositionPreviewFullscreenMode) {
+        previewFullscreenMode = mode
+        showingFullscreenComposition = mode != .off
+        let targetMask = mode.orientationMask ?? (UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait)
+        requestPreviewOrientation(targetMask)
+    }
+
+    private func requestPreviewOrientation(_ mask: UIInterfaceOrientationMask) {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+    }
+
     private var fullscreenCompositionPreview: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
-                    Button { showingFullscreenComposition = false } label: {
+                    Button { setPreviewFullscreenMode(.off) } label: {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white)
@@ -1142,7 +1367,7 @@ struct EditorWorkspaceView: View {
                     }
                     Spacer()
                     Menu {
-                        ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "1/16"], id: \.self) { quality in
+                        ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "Sixteenth"], id: \.self) { quality in
                             Button(quality) {
                                 previewQuality = quality
                                 project.previewSettings.quality = quality
@@ -1150,7 +1375,7 @@ struct EditorWorkspaceView: View {
                             }
                         }
                     } label: {
-                        Text(previewQuality.uppercased())
+                        Text(previewQualityDisplayName)
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundStyle(AstraTheme.accent)
                             .padding(.horizontal, 12).padding(.vertical, 9)
@@ -1170,14 +1395,15 @@ struct EditorWorkspaceView: View {
                     frameRate: activeComposition?.frameRate ?? project.frameRate,
                     jitterScenario: activeCompositionPreviewJitterScenario,
                     cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
-                    textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle,
-                    isIsolatedLayerMode: layerSolo && selectedAssetID != nil,
+                    textStyle: selectedTimelineLayer?.textStyle,
+                    isIsolatedLayerMode: false,
                     isolatedLayerName: selectedAsset?.originalName,
                     isCompositionRendering: activeComposition?.layers.isEmpty == false,
-                    fitScale: timelineExpanded ? 1 : 0.86,
+                    fitScale: 1,
                     scale: $compositionScale,
                     isScaleLocked: project.previewSettings.lockCompositionScale,
                     showGrid: showGrid,
+                    anchorPointCrosshair: anchorPointCrosshair,
                     motionPathPoints: selectedMotionPathPoints,
                     motionPathCurve: selectedMotionPathCurve,
                     motionPathCurrentPosition: selectedMotionPathCurrentPosition,
@@ -1239,7 +1465,7 @@ struct EditorWorkspaceView: View {
                 .onEnded { value in
                     if value.translation.height > 90 {
                         withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
-                            showingFullscreenComposition = false
+                            setPreviewFullscreenMode(.off)
                         }
                     }
                 }
@@ -1254,7 +1480,7 @@ struct EditorWorkspaceView: View {
 
     private var elementsSheet: some View {
         ElementsPanel(currentProjectID: project.id, onAdd: { source, name in
-            guard let id = TimelineGraphEngine.addElement(to: &project, source: source, name: name, compositionID: activeCompositionID) else { return }
+            guard let id = TimelineGraphEngine.addElement(to: &project, source: source, name: name, compositionID: activeCompositionID, atFrame: currentFrame) else { return }
             store.save(project)
             selectedAssetID = id
             selectedAssetIDs = [id]
@@ -1273,7 +1499,7 @@ struct EditorWorkspaceView: View {
 
     private var vectorDrawingSheet: some View {
         VectorDrawingPanel { points in
-            guard let id = TimelineGraphEngine.addVectorPath(to: &project, points: points, compositionID: activeCompositionID) else { return }
+            guard let id = TimelineGraphEngine.addVectorPath(to: &project, points: points, compositionID: activeCompositionID, atFrame: currentFrame) else { return }
             store.save(project)
             selectedAssetID = id
             selectedAssetIDs = [id]
@@ -1285,37 +1511,61 @@ struct EditorWorkspaceView: View {
     }
 
     private var effectsSheet: some View {
-        Group {
-            if let selectedAssetID,
-               let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-                EffectsPanel(
-                    effects: layer.effects ?? [],
-                    packageEffects: layer.packageEffects ?? [],
-                    currentFrame: currentFrame,
-                    frameRate: activeComposition?.frameRate ?? project.frameRate,
-                    layerStartFrame: layer.startFrame,
-                    autoKeyframeEnabled: autoKeyframeEnabled,
-                    onSeekFrame: { localFrame in
-                        let fps = activeComposition?.frameRate ?? project.frameRate
-                        seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
-                    },
-                    availableLayers: activeComposition?.layers ?? [],
-                    project: project,
-                    onChange: updateSelectedLayerEffects,
-                    onPackageChange: updateSelectedLayerPackageEffects,
-                    onPackageLibraryChanged: { frameCompositor.reloadInstalledEffectPackages() }
-                )
-                .presentationDetents([.large])
-                .presentationDragIndicator(.hidden)
+        GeometryReader { geometry in
+            ZStack {
+                if let layer = selectedTimelineLayer {
+                    EffectsPanel(
+                        effects: layer.effects ?? [],
+                        packageEffects: layer.packageEffects ?? [],
+                        currentFrame: currentFrame,
+                        frameRate: activeComposition?.frameRate ?? project.frameRate,
+                        layerStartFrame: layer.startFrame,
+                        viewport: $timelineViewport,
+                        autoKeyframeEnabled: autoKeyframeEnabled,
+                        onSeekFrame: { localFrame in
+                            let fps = activeComposition?.frameRate ?? project.frameRate
+                            seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: fps))
+                        },
+                        availableLayers: activeComposition?.layers ?? [],
+                        project: project,
+                        onChange: updateSelectedLayerEffects,
+                        onPackageChange: updateSelectedLayerPackageEffects,
+                        onPackageLibraryChanged: { frameCompositor.reloadInstalledEffectPackages() },
+                        onAnchorPointChange: { anchorPointCrosshair = $0 },
+                        onClose: {
+                            showingEffectsPanel = false
+                            anchorPointCrosshair = nil
+                        }
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "square.stack.3d.up")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                        Text("Select a layer to edit its effects.")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(AstraTheme.secondaryText)
+                    }
+                }
             }
+            .frame(width: min(max(geometry.size.width - 24, 280), 560), height: geometry.size.height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(AstraTheme.background.opacity(0.96))
         }
     }
 
     private var moreToolsSheet: some View {
-        MoreEditorToolsPanel { _ in
-            showingMore = false
-            showingVectorDrawing = true
-        }
+        MoreEditorToolsPanel(
+            onDrawPath: {
+                showingMore = false
+                showingVectorDrawing = true
+            },
+            onAddShape: { kind in
+                addShapeLayer(kind)
+                showingMore = false
+            }
+        )
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -1412,44 +1662,63 @@ struct EditorWorkspaceView: View {
     }
 
     private var compositionHeader: some View {
-        HStack(spacing: 10) {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold))
-                    .frame(width: 38, height: 38)
-                    .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AstraTheme.separator, lineWidth: 1))
+        HStack(spacing: 7) {
+            AstraCompactIconButton(symbol: "chevron.left", accessibilityLabel: "Back") {
+                dismiss()
             }
-            .accessibilityLabel("Back")
             Button {
                 renameValue = project.name
                 showingRename = true
             } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(project.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(project.name)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
                     Text("\(project.width) × \(project.height) · \(project.frameRate) FPS")
-                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .font(.system(size: 8, weight: .medium, design: .monospaced))
                         .foregroundStyle(AstraTheme.secondaryText)
                 }
-                .foregroundStyle(AstraTheme.primaryText).frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(AstraTheme.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Rename composition")
-            Button { showingSettings = true } label: {
-                Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .semibold))
-                    .frame(width: 38, height: 38).background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 12))
+            Menu {
+                Button {
+                    renameValue = project.name
+                    showingRename = true
+                } label: {
+                    Label("Rename Project", systemImage: "pencil")
+                }
+                Button {
+                    compositionScale = 1
+                } label: {
+                    Label("Reset Preview Zoom", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+                .disabled(project.previewSettings.lockCompositionScale)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(AstraTheme.primaryText)
+                    .frame(width: 36, height: 40)
+                    .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 8))
             }
-            .accessibilityLabel("Composition settings")
-            Button { showingExportSheet = true } label: {
-                Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(AstraTheme.background).frame(width: 40, height: 38)
-                    .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityLabel("Project actions")
+            AstraCompactIconButton(symbol: "gearshape", accessibilityLabel: "Project settings") {
+                showingSettings = true
             }
-            .accessibilityLabel("Render")
+            AstraCompactIconButton(symbol: "square.and.arrow.up", accessibilityLabel: "Render", isEmphasized: true) {
+                showingExportSheet = true
+            }
         }
-        .foregroundStyle(AstraTheme.primaryText).padding(.horizontal, 13).padding(.vertical, 8)
+        .foregroundStyle(AstraTheme.primaryText)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
         .background(AstraTheme.background)
-        .overlay(alignment: .bottom) { Rectangle().fill(AstraTheme.separator).frame(height: 1) }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(AstraTheme.separator).frame(height: 0.8)
+        }
     }
 
     private var layerHeader: some View {
@@ -1485,6 +1754,8 @@ struct EditorWorkspaceView: View {
             Menu {
                 Button { createNullParentForSelectedLayer() } label: { Label("Create Null and Parent", systemImage: "point.3.connected.trianglepath.dotted") }
                 Button { unparentSelectedLayers() } label: { Label("Unparent Layer", systemImage: "arrow.uturn.backward") }
+                Button { ungroupSelectedLayers() } label: { Label("Ungroup", systemImage: "square.stack.3d.down.right") }
+                    .disabled(selectedTimelineLayer?.source != .group)
             } label: {
                 Image(systemName: "point.3.connected.trianglepath.dotted").frame(width: 31, height: 34)
             }
@@ -1494,14 +1765,33 @@ struct EditorWorkspaceView: View {
             }
             .accessibilityLabel("Delete layer")
             Menu {
-                Toggle("Lock Layer", isOn: $layerLocked)
-                Toggle("Hide Layer", isOn: $layerHidden)
-                Toggle("Solo", isOn: $layerSolo)
+                Toggle("Lock Layer", isOn: Binding(
+                    get: { selectedTimelineLayer?.isLocked ?? false },
+                    set: setSelectedLayerLocked
+                ))
+                Toggle("Layer Visible", isOn: Binding(
+                    get: { selectedTimelineLayer?.isVisible ?? true },
+                    set: setSelectedLayerVisible
+                ))
+                Toggle("Preview Isolation", isOn: $layerHidden)
+                Toggle("Solo", isOn: Binding(
+                    get: { selectedTimelineLayer?.isSolo == true },
+                    set: setSelectedLayerSolo
+                ))
                 Toggle("Show Keyframe Tracks", isOn: $showKeyframeTracks)
-                Button { showingGraphEditor = true } label: { Label("Graph Editor", systemImage: "point.topleft.down.curvedto.point.bottomright.up") }
-                    .disabled(activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.keyframes.isEmpty != false)
-                Button { showingTimeRemapEditor = true } label: { Label("Time Remapping", systemImage: "clock.arrow.2.circlepath") }
-                    .disabled(activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.source != .media)
+                Button {
+                    closePropertyPanels()
+                    beginGraphKeyframeEdit()
+                    showingGraphEditor = true
+                } label: {
+                    Label("Graph Editor", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                }
+                .disabled(selectedTimelineLayer?.displayKeyframes.isEmpty != false)
+                Button {
+                    closePropertyPanels()
+                    showingTimeRemapEditor = true
+                } label: { Label("Time Remapping", systemImage: "clock.arrow.2.circlepath") }
+                    .disabled(selectedTimelineLayer?.source != .media)
                 Divider()
                 Button { duplicateSelectedLayer() } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
                 Button { copySelectedLayer() } label: { Label("Copy Layer", systemImage: "doc.on.doc") }
@@ -1526,7 +1816,12 @@ struct EditorWorkspaceView: View {
                 Divider()
                 Button { replaceSelectedMedia() } label: { Label("Replace Media", systemImage: "arrow.triangle.2.circlepath") }
                 Button { showMediaInformation() } label: { Label("Media Information", systemImage: "info.circle") }
-                Button { extractAudioFromSelectedVideo() } label: { Label("Extract Audio", systemImage: "waveform.badge.plus") }.disabled(selectedAsset?.kind != .video)
+                Button {
+                    if let selectedAsset { extractAudioFromSelectedVideo(selectedAsset) }
+                } label: {
+                    Label("Extract Audio", systemImage: "waveform.badge.plus")
+                }
+                .disabled(selectedAsset?.kind != .video)
                 Button { pullSelectedClipsToPlayhead(preserveSpacing: false) } label: { Label("Pull Layer to Playhead", systemImage: "arrow.down.to.line") }
                 Divider()
             } label: {
@@ -1545,41 +1840,180 @@ struct EditorWorkspaceView: View {
     }
 
     private var isPropertyPanelPresented: Bool {
-        showingTransformSettings || showingShapeSettings || showingTextSettings ||
-        showingAppearanceSettings || showingBlendSettings || showingGraphEditor
+        showingEffectsPanel || showingTransformSettings || showingShapeSettings || showingTextSettings ||
+        showingAppearanceSettings || showingBlendSettings || showingGraphEditor ||
+        showingAudioSettings || showingSpeedSettings || showingTimeRemapEditor
+    }
+
+    private func editorPanelHeight(for geometry: GeometryProxy) -> CGFloat {
+        let hasSelectedLayer = selectedAssetID.flatMap { id in
+            activeComposition?.layers.first(where: { $0.id == id })
+        } != nil
+        if !hasSelectedLayer {
+            return min(max(geometry.size.height * 0.2, 140), 180)
+        }
+        if showingGraphEditor {
+            return min(max(geometry.size.height * 0.54, 300), min(520, geometry.size.height * 0.70))
+        }
+        if showingEffectsPanel || showingTransformSettings {
+            return min(max(geometry.size.height * 0.60, 320), min(520, geometry.size.height * 0.72))
+        }
+        return min(max(geometry.size.height * 0.42, 240), min(380, geometry.size.height * 0.58))
+    }
+
+    private var propertyInspectorTitle: String {
+        if showingEffectsPanel { return "Effects" }
+        if showingTransformSettings { return "Transform" }
+        if showingShapeSettings { return "Shape" }
+        if showingTextSettings { return "Text" }
+        if showingAppearanceSettings || showingBlendSettings { return "Appearance" }
+        if showingAudioSettings { return "Audio" }
+        if showingSpeedSettings { return "Speed" }
+        if showingTimeRemapEditor { return "Time Remapping" }
+        if showingGraphEditor { return "Graph Editor" }
+        return "Inspector"
+    }
+
+    private var propertyPanelOverlay: some View {
+        VStack(spacing: 0) {
+            if !showingGraphEditor {
+                HStack(spacing: 8) {
+                    Text(propertyInspectorTitle.uppercased())
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .tracking(1.2)
+                        .foregroundStyle(AstraTheme.secondaryText)
+                    Spacer()
+                    Button(action: closePropertyPanels) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .frame(width: 28, height: 28)
+                            .background(AstraTheme.elevated, in: Circle())
+                    }
+                    .accessibilityLabel("Close inspector")
+                }
+                .padding(.horizontal, 13)
+                .padding(.vertical, 6)
+                .background(AstraTheme.surface)
+            }
+            AnyView(propertyPanelContent)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(AstraTheme.background)
+        .clipShape(RoundedRectangle(cornerRadius: showingGraphEditor ? 18 : 0, style: .continuous))
     }
 
     @ViewBuilder
-    private var propertyPanelOverlay: some View {
-        if showingTransformSettings,
-           let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
+    private var propertyPanelContent: some View {
+        if showingEffectsPanel {
+            effectsSheet
+        } else if showingAudioSettings {
+            AudioLayerSettingsPanel(
+                settings: selectedTimelineLayer?.audioSettings ?? TimelineAudioSettings(),
+                frameRate: activeComposition?.frameRate ?? project.frameRate,
+                currentFrame: TimelineKeyframeEditing.localFrame(
+                    compositionFrame: currentFrame,
+                    layerStartFrame: selectedTimelineLayer?.startFrame ?? 0
+                ),
+                layerStartFrame: selectedTimelineLayer?.startFrame ?? 0,
+                viewport: $timelineViewport,
+                onSeekFrame: { localFrame in
+                    let layerStart = selectedTimelineLayer?.startFrame ?? 0
+                    let fps = activeComposition?.frameRate ?? project.frameRate
+                    seekTimeline(to: TimelineTimebase.seconds(for: layerStart + localFrame, frameRate: fps))
+                },
+                onChange: updateSelectedLayerAudioSettings
+            )
+        } else if showingSpeedSettings {
+            if let clip = selectedTimelineClips.first(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
+                ?? selectedTimelineClips.first {
+                TimelineClipSpeedPanel(initialRate: clip.playbackRate, onChange: updateSelectedClipSpeed)
+            } else {
+                Text("Select a clip to edit playback speed.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else if showingTimeRemapEditor, let layer = selectedTimelineLayer {
+            let orderedClips = layer.clips.sorted { $0.startFrame < $1.startFrame }
+            let firstClip = orderedClips.first
+            let lastClip = orderedClips.last
+            let sourceDuration = orderedClips.compactMap(\.sourceDurationFrames).max() ?? layer.durationFrames
+            let startOffset = max(layer.startFrame - (firstClip?.startFrame ?? layer.startFrame), 0)
+            let endOffset = lastClip.map { clip in
+                let finalFrame = min(max(layer.endFrame - 1, clip.startFrame), clip.endFrame - 1)
+                return max(finalFrame - clip.startFrame, 0)
+            } ?? max(layer.durationFrames - 1, 0)
+            TimelineTimeRemapPanel(
+                durationFrames: max(layer.endFrame - layer.startFrame, layer.durationFrames),
+                frameRate: activeComposition?.frameRate ?? project.frameRate,
+                layerStartFrame: layer.startFrame,
+                viewport: $timelineViewport,
+                onSeekFrame: { localFrame in
+                    let fps = activeComposition?.frameRate ?? project.frameRate
+                    seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: fps))
+                },
+                currentOutputFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
+                currentSourceFrame: TimelineFrameScheduler.sourceFrame(for: layer, at: currentFrame) ?? 0,
+                sourceDurationFrames: sourceDuration,
+                defaultStartSourceFrame: firstClip?.sourceFrame(atDestinationOffset: startOffset) ?? 0,
+                defaultEndSourceFrame: lastClip?.sourceFrame(atDestinationOffset: endOffset) ?? max(sourceDuration - 1, 0),
+                keyframes: layer.timeRemapKeyframes,
+                interpolation: layer.timeRemapInterpolation,
+                onApply: updateSelectedTimeRemap
+            )
+        } else if showingTransformSettings,
+           let layer = selectedTimelineLayer,
            let composition = activeComposition {
             LayerTransformPanel(
                 transform: layer.transform,
                 keyframes: layer.keyframes,
-                currentFrame: max(currentFrame - layer.startFrame, 0),
+                currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
                 frameRate: composition.frameRate,
+                layerStartFrame: layer.startFrame,
+                viewport: $timelineViewport,
                 onSeekFrame: { localFrame in
-                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: composition.frameRate))
+                    seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: composition.frameRate))
                 },
                 compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
-                onPreviewChange: previewSelectedLayerTransform,
-                onCancel: { previewSelectedLayerTransform(layer.transform) },
+                layerName: layer.name,
+                sourceSize: layer.shape.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) }
+                    ?? frameCompositor.sourceSize(for: layer, project: project, repository: repository)
+                    ?? CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height)),
+                onPreviewChange: { updatedTransform, updatedKeyframes in
+                    previewSelectedLayerTransform(updatedTransform, keyframes: updatedKeyframes)
+                },
+                onAnchorPointChange: { anchorPointCrosshair = $0 },
+                anchorPointResolver: { updatedTransform, updatedKeyframes in
+                    var previewLayer = layer
+                    previewLayer.transform = updatedTransform
+                    previewLayer.keyframes = updatedKeyframes
+                    let resolved = frameCompositor.resolvedTransform(
+                        for: previewLayer,
+                        composition: composition,
+                        frame: currentFrame
+                    )
+                    return TimelineTransformOverlayGeometry.normalizedAnchorPoint(
+                        for: resolved,
+                        compositionSize: CGSize(width: CGFloat(composition.width), height: CGFloat(composition.height))
+                    )
+                },
                 onClose: { showingTransformSettings = false },
                 onApply: { updatedTransform, editedKeyframes in
-                    updateSelectedLayerTransform(updatedTransform, editedKeyframes, baseline: layer.transform)
+                    updateSelectedLayerTransform(updatedTransform, editedKeyframes)
                 }
             )
         } else if showingShapeSettings,
-                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }),
+                  let layer = selectedTimelineLayer,
                   let shape = layer.shape {
             ShapeSettingsPanel(
                 shape: shape,
-                currentFrame: max(currentFrame - layer.startFrame, 0),
+                currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
+                layerStartFrame: layer.startFrame,
+                viewport: $timelineViewport,
                 onSeekFrame: { localFrame in
                     let fps = activeComposition?.frameRate ?? project.frameRate
-                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
+                    seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: fps))
                 },
                 onPreviewChange: previewSelectedShape,
                 onCancel: { previewSelectedShape(shape) },
@@ -1587,16 +2021,18 @@ struct EditorWorkspaceView: View {
                 onApply: { updateSelectedShape($0, baseline: shape) }
             )
         } else if showingTextSettings,
-                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                  let layer = selectedTimelineLayer {
             TextLayerSettingsPanel(
                 text: layer.text ?? layer.name,
                 style: layer.textStyle ?? TimelineTextStyle(),
                 animators: layer.textAnimators ?? [],
-                currentFrame: max(currentFrame - layer.startFrame, 0),
+                currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
+                layerStartFrame: layer.startFrame,
+                viewport: $timelineViewport,
                 onSeekFrame: { localFrame in
                     let fps = activeComposition?.frameRate ?? project.frameRate
-                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + localFrame, frameRate: fps))
+                    seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: localFrame, layerStartFrame: layer.startFrame), frameRate: fps))
                 },
                 onPreviewChange: previewSelectedTextSettings,
                 onCancel: {
@@ -1608,7 +2044,7 @@ struct EditorWorkspaceView: View {
                 }
             )
         } else if (showingAppearanceSettings || showingBlendSettings),
-                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+                  let layer = selectedTimelineLayer {
             LayerAppearancePanel(
                 border: layer.border,
                 shadow: layer.shadow,
@@ -1626,22 +2062,68 @@ struct EditorWorkspaceView: View {
                 onApply: updateSelectedLayerAppearance
             )
         } else if showingGraphEditor,
-                  let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
-            TimelineGraphEditorPanel(
-                keyframes: layer.keyframes,
-                currentFrame: max(currentFrame - layer.startFrame, 0),
+                  let layer = selectedTimelineLayer {
+            AnyView(TimelineGraphEditorPanel(
+                keyframes: layer.displayKeyframes,
+                currentFrame: TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame),
                 frameRate: activeComposition?.frameRate ?? project.frameRate,
+                compositionDurationFrames: activeComposition.map { TimelineEngine.timelineDurationFrames(for: $0) } ?? 0,
+                initialProperty: selectedTimelineKeyframeProperty.isEmpty ? nil : selectedTimelineKeyframeProperty,
+                initialSelectedKeyframeIDs: selectedTimelineKeyframeIDs,
+                layerStartFrame: layer.startFrame,
+                viewport: $timelineViewport,
                 onSeekFrame: { frame in
                     let frameRate = activeComposition?.frameRate ?? project.frameRate
-                    seekTimeline(to: TimelineTimebase.seconds(for: layer.startFrame + frame, frameRate: frameRate))
+                    seekTimeline(to: TimelineTimebase.seconds(for: TimelineKeyframeEditing.compositionFrame(localFrame: frame, layerStartFrame: layer.startFrame), frameRate: frameRate))
                 },
                 onPreviewChange: previewSelectedKeyframes,
-                onClose: { showingGraphEditor = false },
-                onApply: updateSelectedKeyframes
-            )
+                onSelectionChange: { property, ids in
+                    selectedTimelineKeyframeProperty = property
+                    selectedTimelineKeyframeIDs = ids
+                },
+                onClose: {
+                    cancelGraphKeyframeEdit()
+                    showingGraphEditor = false
+                },
+                onApply: commitGraphKeyframeEdit
+            ))
         } else {
-            EmptyView()
+            VStack(spacing: 9) {
+                Image(systemName: "square.stack.3d.up")
+                    .font(.system(size: 23, weight: .medium))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                Text(selectedAssetID == nil
+                    ? "Select a layer to edit its properties."
+                    : "This panel is unavailable for the selected layer.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AstraTheme.secondaryText)
+                    .multilineTextAlignment(.center)
+                Button("Close Panel", action: closePropertyPanels)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AstraTheme.accent)
+                    .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(AstraTheme.background)
         }
+    }
+
+    private func closePropertyPanels() {
+        if isPropertyPanelPresented {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            store.save(project)
+        }
+        showingEffectsPanel = false
+        showingTransformSettings = false
+        showingShapeSettings = false
+        showingTextSettings = false
+        showingAppearanceSettings = false
+        showingBlendSettings = false
+        showingGraphEditor = false
+        showingAudioSettings = false
+        showingSpeedSettings = false
+        showingTimeRemapEditor = false
+        anchorPointCrosshair = nil
     }
 
     @ViewBuilder
@@ -1653,7 +2135,7 @@ struct EditorWorkspaceView: View {
                 onClear: clearLayerSelection,
                 onDone: {
                     isSelectionMode = false
-                    if selectedAssetIDs.count == 1 { selectedAssetID = selectedAssetIDs.first }
+                    if selectedAssetIDs.count == 1 { selectedAssetID = primarySelectedAssetID }
                 },
                 onPullTogether: { pullSelectedClipsToPlayhead(preserveSpacing: false) },
                 onPullPreservingSpacing: { pullSelectedClipsToPlayhead(preserveSpacing: true) },
@@ -1680,35 +2162,55 @@ struct EditorWorkspaceView: View {
     }
 
     private var timelinePanel: some View {
-        TimelinePanel(
+        return AnyView(TimelinePanel(
             media: timelineMedia,
             clips: timelineClips,
             selectedAssetID: $selectedAssetID,
+            selectedClipID: $selectedTimelineClipID,
+            selectedKeyframeIDs: $selectedTimelineKeyframeIDs,
+            selectedKeyframeProperty: $selectedTimelineKeyframeProperty,
+            copiedTimelineKeyframes: $copiedTimelineKeyframes,
             selectedAssetIDs: $selectedAssetIDs,
             isSelectionMode: $isSelectionMode,
             isSelectedLayerLocked: layerLocked,
+            lockedAssetIDs: timelineLockedAssetIDs,
+            visibleAssetIDs: timelineVisibleAssetIDs,
+            soloAssetIDs: timelineSoloAssetIDs,
+            mutedAudioAssetIDs: timelineMutedAudioAssetIDs,
+            onSetLayerVisible: setTimelineLayerVisible,
+            onSetLayerSolo: setTimelineLayerSolo,
+            onSetLayerLocked: setTimelineLayerLocked,
+            onSetAudioMuted: setTimelineAudioMuted,
+            layerStartFrames: timelineLayerStartFrames,
+            layerParentIDs: timelineLayerParentIDs,
+            onSelectMarker: { marker in editingMarker = marker },
             clipSnappingEnabled: project.editingSettings.clipSnapping,
             magneticTimelineEnabled: project.editingSettings.magneticTimeline,
             showKeyframeTracks: showKeyframeTracks,
             markers: project.markers,
-            keyframes: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.displayKeyframes ?? [],
-            layerKeyframes: Dictionary(
-                uniqueKeysWithValues: (activeComposition?.layers ?? []).map { ($0.id, $0.displayKeyframes) }
-            ),
+            keyframes: selectedTimelineLayer?.displayKeyframes ?? [],
+            layerKeyframes: (activeComposition?.layers ?? []).reduce(into: [:]) { result, layer in
+                result[layer.id] = layer.displayKeyframes
+                result[layer.sourceMediaID ?? layer.id] = layer.displayKeyframes
+            },
             waveforms: audioWaveforms,
             cacheCoverageStore: timelineCacheCoverageStore,
             currentTime: $currentTime,
             playbackState: playbackDriver.state,
+            viewport: $timelineViewport,
             duration: timelineDuration,
+            compositionName: activeComposition?.name ?? project.name,
             frameRate: activeComposition?.frameRate ?? project.frameRate,
             onSeek: { seekTimeline(to: $0) },
             onScrub: scrubTimeline,
             onMoveClip: moveTimelineClip,
             onTrimClip: trimTimelineClip,
-            onReorderLayer: reorderTimelineLayer
-        )
+            onReorderLayer: reorderTimelineLayer,
+            onEditLayerKeyframes: updateTimelineLayerKeyframes,
+            onBeginEditTransaction: beginTimelineHistoryTransaction,
+            onCommitEditTransaction: commitPendingHistoryTransaction
+        ))
     }
-
 
     private var activeCompositionPreviewJitterScenario: String {
         if previewScrubDirection == "backward-scrub" { return "backward-scrub" }
@@ -1769,14 +2271,11 @@ struct EditorWorkspaceView: View {
         let projectID = project.id
         let compositionID = initialComposition.id
         let revision = initialComposition.revision
-        var snapshot = initialComposition
-        snapshot.durationFrames = TimelineEngine.timelineDurationFrames(for: snapshot)
         var projectSnapshot = project
-        for index in projectSnapshot.compositions.indices {
-            projectSnapshot.compositions[index].durationFrames = TimelineEngine.timelineDurationFrames(for: projectSnapshot.compositions[index])
-        }
+        prepareCompositionDurations(in: &projectSnapshot, startingAt: initialComposition.id, includeAncestors: false)
+        var snapshot = initialComposition
         if let compositionIndex = projectSnapshot.compositions.firstIndex(where: { $0.id == snapshot.id }) {
-            projectSnapshot.compositions[compositionIndex].durationFrames = snapshot.durationFrames
+            snapshot.durationFrames = projectSnapshot.compositions[compositionIndex].durationFrames
         }
         let identityKey = activeCompositionPreviewIdentityKey
         let solo = soloLayerID
@@ -1923,53 +2422,93 @@ struct EditorWorkspaceView: View {
         }
     }
 
+    private var previewQualityControl: some View {
+        Menu {
+            ForEach(["Auto", "Full", "Half", "Quarter", "Eighth", "Sixteenth"], id: \.self) { quality in
+                Button {
+                    previewQuality = quality
+                    project.previewSettings.quality = quality
+                    store.save(project)
+                } label: {
+                    if previewQuality == quality || (quality == "Sixteenth" && previewQuality == "1/16") {
+                        Label(quality, systemImage: "checkmark")
+                    } else {
+                        Text(quality)
+                    }
+                }
+            }
+        } label: {
+            Text(previewQualityDisplayName)
+                .font(.system(size: 7, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .foregroundStyle(AstraTheme.accent)
+                .padding(.horizontal, 7)
+                .frame(height: 23)
+                .background(AstraTheme.background.opacity(0.86), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(AstraTheme.accent.opacity(0.45), lineWidth: 0.8))
+        }
+        .accessibilityLabel("Preview quality currently \(previewQualityDisplayName)")
+    }
+
     private var preview: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Label("COMPOSITION", systemImage: "circle.fill")
-                    .font(.system(size: 9, weight: .bold)).tracking(1.1)
-                    .foregroundStyle(AstraTheme.secondaryText)
-                Spacer()
-                Menu {
-                    ForEach(["Auto", "Full", "Half", "Quarter", "Eighth"], id: \.self) { quality in
-                        Button {
-                            previewQuality = quality
-                            project.previewSettings.quality = quality
-                            store.save(project)
-                        } label: {
-                            if previewQuality == quality { Label(quality, systemImage: "checkmark") }
-                            else { Text(quality) }
+        HStack(spacing: 5) {
+            Spacer(minLength: 0)
+            EditorPreviewCanvas(
+                project: project,
+                selectedAsset: layerHidden ? nil : selectedAsset,
+                mediaURL: selectedURL,
+                player: player,
+                previewFrameStore: previewFrameStore,
+                compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey,
+                frameRate: activeComposition?.frameRate ?? project.frameRate,
+                jitterScenario: activeCompositionPreviewJitterScenario,
+                cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame),
+                cachedImage: selectedAsset?.kind == .precomposition
+                    ? selectedAsset?.compositionID.flatMap { id in
+                        project.compositions.first(where: { $0.id == id }).flatMap {
+                            previewCache.cachedPrecompositionFrame(
+                                projectID: project.id,
+                                compositionID: id,
+                                revision: $0.revision,
+                                frame: TimelineKeyframeEditing.localFrame(
+                                    compositionFrame: currentFrame,
+                                    layerStartFrame: selectedTimelineLayer?.startFrame ?? 0
+                                ),
+                                cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)
+                            )
                         }
                     }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(previewQuality.uppercased())
-                        Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                    }
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(AstraTheme.accent)
-                    .padding(.horizontal, 10).padding(.vertical, 7)
-                    .background(AstraTheme.accent.opacity(0.10), in: Capsule())
-                    .overlay(Capsule().stroke(AstraTheme.accent.opacity(0.25), lineWidth: 1))
-                }
-                .accessibilityLabel("Preview quality: \(previewQuality)")
-            }
-            .padding(.horizontal, 16).padding(.top, 9)
-            EditorPreviewCanvas(project: project, selectedAsset: (layerHidden || (layerSolo && selectedAssetID == nil)) ? nil : selectedAsset, mediaURL: selectedURL, player: player, previewFrameStore: previewFrameStore, compositionPreviewIdentityKey: activeCompositionPreviewIdentityKey, frameRate: activeComposition?.frameRate ?? project.frameRate, jitterScenario: activeCompositionPreviewJitterScenario, cachedFrame: frameCache.pixelBuffer(for: frameCache.latestFrameIndex ?? currentFrame), cachedImage: selectedAsset?.kind == .precomposition ? selectedAsset?.compositionID.flatMap { id in project.compositions.first(where: { $0.id == id }).flatMap { previewCache.cachedPrecompositionFrame(projectID: project.id, compositionID: id, revision: $0.revision, frame: max(currentFrame - (activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.startFrame ?? 0), 0), cacheVariant: frameCompositor.activeCacheVariant(for: $0, project: project)) } } : nil, textStyle: activeComposition?.layers.first(where: { $0.id == selectedAssetID })?.textStyle, isIsolatedLayerMode: layerSolo && selectedAssetID != nil, isolatedLayerName: selectedAsset?.originalName, isCompositionRendering: activeComposition?.layers.isEmpty == false, scale: $compositionScale, isScaleLocked: project.previewSettings.lockCompositionScale, showGrid: showGrid)
-                .frame(maxWidth: 560, maxHeight: .infinity).padding(.horizontal, 12)
+                    : nil,
+                textStyle: selectedTimelineLayer?.textStyle,
+                isIsolatedLayerMode: false,
+                isolatedLayerName: selectedAsset?.originalName,
+                isCompositionRendering: activeComposition?.layers.isEmpty == false,
+                scale: $compositionScale,
+                isScaleLocked: project.previewSettings.lockCompositionScale,
+                showGrid: showGrid,
+                anchorPointCrosshair: anchorPointCrosshair
+            )
+            .frame(maxWidth: 560, maxHeight: .infinity)
+            .padding(.horizontal, 8)
+
+            Spacer(minLength: 0)
+        }
+        .overlay(alignment: .bottomLeading) {
             if let error = store.lastError {
-                Text(error).font(.system(size: 9)).foregroundStyle(.red)
-                    .lineLimit(2).padding(.horizontal, 12).padding(.vertical, 6)
+                Text(error)
+                    .font(.system(size: 9))
+                    .foregroundStyle(.red)
+                    .lineLimit(2)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(AstraTheme.background.opacity(0.9), in: RoundedRectangle(cornerRadius: 6))
+                    .padding(8)
             }
-            if selectedTool != .select {
-                HStack(spacing: 7) {
-                    Image(systemName: selectedTool.symbol).foregroundStyle(AstraTheme.accent)
-                    Text(selectedTool.title).font(.caption.weight(.semibold))
-                    Text("Tool selected").font(.caption).foregroundStyle(AstraTheme.secondaryText)
-                }
-                .padding(.horizontal, 11).padding(.vertical, 7)
-                .background(AstraTheme.elevated, in: Capsule())
-            }
+        }
+        .overlay(alignment: .topTrailing) {
+            previewQualityControl
+                .padding(.top, 7)
+                .padding(.trailing, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AstraTheme.background)
@@ -1977,40 +2516,94 @@ struct EditorWorkspaceView: View {
 
     private var transport: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 9) {
-                Button(action: undoTimelineEdit) { Image(systemName: "arrow.uturn.backward") }
-                    .disabled(!timelineHistory.canUndo)
-                    .accessibilityLabel("Undo")
-                Button(action: redoTimelineEdit) { Image(systemName: "arrow.uturn.forward") }
-                    .disabled(!timelineHistory.canRedo)
-                    .accessibilityLabel("Redo")
-                Button { showingFullscreenComposition = true } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+            HStack(spacing: 11) {
+                Button(action: undoTimelineEdit) {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(timelineHistory.canUndo ? AstraTheme.primaryText : AstraTheme.subtleText)
+                        .frame(width: 34, height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
+                }
+                .disabled(!timelineHistory.canUndo)
+                .accessibilityLabel("Undo")
+                Button(action: redoTimelineEdit) {
+                    Image(systemName: "arrow.uturn.forward")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(timelineHistory.canRedo ? AstraTheme.primaryText : AstraTheme.subtleText)
+                        .frame(width: 34, height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
+                }
+                .disabled(!timelineHistory.canRedo)
+                .accessibilityLabel("Redo")
+            }
+            .frame(width: 170, alignment: .leading)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 8) {
+                Button { stepFrame(-1) } label: {
+                    Image(systemName: "backward.frame.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .frame(width: 34, height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
+                }
+                .accessibilityLabel("Previous frame")
+
+                Button {
+                    togglePlayback()
+                } label: {
+                    TimelineView(.animation(minimumInterval: 0.2, paused: !isPlaying)) { context in
+                        let colors: [Color] = [AstraTheme.accent, .cyan, .mint, .orange, .pink, .yellow]
+                        let phase = UInt64(max(Int(context.date.timeIntervalSinceReferenceDate * 5), 0))
+                        let mixed = (phase &* 2_862_933_555_777_941_757 &+ 3_037_000_493) % UInt64(colors.count)
+                        let tint = isPlaying ? colors[Int(mixed)] : AstraTheme.accent
+                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(tint)
+                            .frame(width: 42, height: 38)
+                            .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(tint.opacity(0.7), lineWidth: 1))
+                    }
+                }
+                .disabled(activeComposition == nil)
+                .accessibilityLabel(isPlaying ? "Pause" : "Play")
+                .onLongPressGesture(minimumDuration: 0.45) {
+                    loopEnabled.toggle()
+                    playbackDriver.setLoopEnabled(loopEnabled)
+                    if loopEnabled {
+                        playbackDriver.seek(to: 0)
+                        playbackDriver.play()
+                    }
+                }
+
+                Button { stepFrame(1) } label: {
+                    Image(systemName: "forward.frame.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                        .frame(width: 34, height: 34)
+                        .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(AstraTheme.separator, lineWidth: 0.8))
+                }
+                .accessibilityLabel("Next frame")
+            }
+            .frame(width: 136)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 5) {
+                Button { addMarker() } label: {
+                    Image(systemName: hasMarkerAtPlayhead ? "bookmark.fill" : "bookmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(hasMarkerAtPlayhead ? AstraTheme.accent : AstraTheme.primaryText)
                         .frame(width: 30, height: 36)
                 }
-                .accessibilityLabel("Full screen composition")
-            }
-            .frame(width: 104, alignment: .leading)
-
-            Spacer(minLength: 0)
-
-            Spacer(minLength: 0)
-
-            HStack(spacing: 7) {
-                Button { addMarker() } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: hasMarkerAtPlayhead ? "bookmark.fill" : "bookmark")
-                            .font(.system(size: 12, weight: .bold))
-                        Text("MARK").font(.system(size: 7, weight: .heavy, design: .monospaced))
-                    }
-                    .foregroundStyle(hasMarkerAtPlayhead ? AstraTheme.accent : AstraTheme.secondaryText)
-                    .frame(width: 40, height: 38)
-                    .background((hasMarkerAtPlayhead ? AstraTheme.accent : AstraTheme.secondaryText).opacity(hasMarkerAtPlayhead ? 0.16 : 0.08), in: RoundedRectangle(cornerRadius: 9))
-                    .overlay(RoundedRectangle(cornerRadius: 9).stroke((hasMarkerAtPlayhead ? AstraTheme.accent : AstraTheme.secondaryText).opacity(0.32), lineWidth: 1))
-                    .shadow(color: hasMarkerAtPlayhead ? AstraTheme.accent.opacity(0.55) : .clear, radius: 7)
-                    
-                }
+                .buttonStyle(.plain)
                 .accessibilityLabel(hasMarkerAtPlayhead ? "Remove marker at frame \(currentFrame)" : "Add marker at frame \(currentFrame)")
+
                 Menu {
                     Button { selectedAssetID = project.media.first?.id; selectedAssetIDs = Set(project.media.first.map { [$0.id] } ?? []) } label: { Label("Select First Layer", systemImage: "square.stack") }
                     Button { duplicateSelectedLayer() } label: { Label("Duplicate Layer", systemImage: "plus.square.on.square") }.disabled(selectedAsset == nil)
@@ -2018,8 +2611,13 @@ struct EditorWorkspaceView: View {
                     Button { pasteLayer() } label: { Label("Paste Layer", systemImage: "doc.on.clipboard") }.disabled(copiedAsset == nil)
                     Button { copyStyle() } label: { Label("Copy Style", systemImage: "paintbrush.pointed") }.disabled(selectedAsset == nil)
                     Button { pasteStyle() } label: { Label("Paste Style", systemImage: "paintbrush") }.disabled(copiedStyleColor == nil || selectedAsset == nil)
-                } label: { Image(systemName: "square.stack.3d.up").frame(width: 30, height: 38) }
+                } label: {
+                    Image(systemName: "square.stack.3d.up")
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 30, height: 36)
+                }
                 .accessibilityLabel("Layer clipboard")
+
                 Menu {
                     Picker("Composition Scale", selection: $compositionScale) {
                         Text("25%").tag(0.25)
@@ -2034,47 +2632,27 @@ struct EditorWorkspaceView: View {
                     Divider()
                     Toggle("Grid", isOn: $showGrid)
                     Toggle("Loop Preview", isOn: $loopEnabled)
-                } label: { Image(systemName: "square.dashed").frame(width: 30, height: 38) }
+                    Divider()
+                    Button("Full Screen: Off") { setPreviewFullscreenMode(.off) }
+                    Button("Full Screen: Landscape") { setPreviewFullscreenMode(.landscape) }
+                    Button("Full Screen: Portrait") { setPreviewFullscreenMode(.portrait) }
+                } label: {
+                    Image(systemName: "square.dashed")
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 30, height: 36)
+                }
                 .accessibilityLabel("Composition view")
             }
-            .frame(width: 116, alignment: .trailing)
+            .frame(width: 170, alignment: .trailing)
         }
-        .overlay(alignment: .center) {
-            HStack(spacing: 13) {
-                Button { jumpToMarker(-1) } label: {
-                    Image(systemName: "backward.end.fill").frame(width: 26, height: 36)
-                }
-                .accessibilityLabel("Previous marker")
-                Button {
-                    togglePlayback()
-                } label: {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(AstraTheme.background)
-                        .frame(width: 40, height: 40)
-                        .background(AstraTheme.accent, in: Circle())
-                }
-                .disabled(activeComposition == nil)
-                .accessibilityLabel(isPlaying ? "Pause" : "Play")
-                .onLongPressGesture(minimumDuration: 0.45) {
-                    loopEnabled.toggle()
-                    playbackDriver.setLoopEnabled(loopEnabled)
-                    if loopEnabled {
-                        playbackDriver.seek(to: 0)
-                        playbackDriver.play()
-                    }
-                }
-                Button { jumpToMarker(1) } label: {
-                    Image(systemName: "forward.end.fill").frame(width: 26, height: 36)
-                }
-                .accessibilityLabel("Next marker")
-            }
-            .frame(width: 124)
-        }
-        .font(.system(size: 12, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-        .padding(.horizontal, 8).frame(height: 52)
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(AstraTheme.primaryText)
+        .padding(.horizontal, 7)
+        .frame(height: 44)
         .background(AstraTheme.surface)
-        .overlay(alignment: .top) { Rectangle().fill(AstraTheme.separator).frame(height: 1) }
+        .overlay(alignment: .top) {
+            Rectangle().fill(AstraTheme.separator).frame(height: 0.8)
+        }
     }
 
     private var timelineHeader: some View {
@@ -2096,12 +2674,30 @@ struct EditorWorkspaceView: View {
             PlaybackTimecodeView(currentTime: currentTime, playbackState: playbackDriver.state, frameRate: activeComposition?.frameRate ?? project.frameRate)
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.75))
-            Button { withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) { timelineExpanded.toggle() } } label: {
-                Image(systemName: timelineExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(AstraTheme.secondaryText)
-                    .frame(width: 26, height: 26)
+            Menu {
+                ForEach(TimelineWorkspaceMode.allCases, id: \.self) { mode in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            compactTimelineHeight = nil
+                            timelineWorkspaceMode = mode
+                        }
+                    } label: {
+                        if timelineWorkspaceMode == mode {
+                            Label(mode.rawValue, systemImage: "checkmark")
+                        } else {
+                            Text(mode.rawValue)
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: timelineWorkspaceMode == .fullScreen
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 28, height: 28)
+                    .background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 7))
             }
-            .accessibilityLabel("Resize timeline")
+            .accessibilityLabel("Timeline size: \(timelineWorkspaceMode.rawValue)")
         }
         .padding(.horizontal, 13).padding(.vertical, 6)
         .overlay(alignment: .top) { Capsule().fill(AstraTheme.secondaryText.opacity(0.32)).frame(width: 34, height: 3).padding(.top, 2) }
@@ -2127,73 +2723,39 @@ struct EditorWorkspaceView: View {
     private func invertLayerSelection() {
         let current = selectedAssetIDs
         selectedAssetIDs = Set(timelineMedia.map(\.id).filter { !current.contains($0) })
-        selectedAssetID = selectedAssetIDs.first
+        selectedAssetID = primarySelectedAssetID
         isSelectionMode = true
     }
 
     private func deleteSelectedLayers() {
-        for asset in selectedAssets {
-            if ![.video, .image, .audio, .unknown].contains(asset.kind) {
-                removeGraphLayer(asset.id)
-            } else {
-                removeGraphLayer(asset.id)
-                if let source = project.media.first(where: { $0.id == asset.id }) {
-                    project = store.removeMedia(source, from: project)
-                }
-            }
-        }
+        guard !selectedAssetIDs.isEmpty else { return }
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let composition = project.compositions.first(where: { $0.id == compositionID }) else { return }
+        let editableIDs = Set(composition.layers
+            .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
+            .filter { TimelineFrameScheduler.canEditLayer($0.id, in: composition) }
+            .map(\.id))
+        guard !editableIDs.isEmpty else { return }
+        project = store.removeTimelineLayers(editableIDs, from: project, compositionID: compositionID)
         clearLayerSelection()
     }
 
     private func duplicateSelectedLayers() {
-        let assets = selectedAssets
-        var duplicatedIDs: [UUID] = []
+        let historySnapshot = beginExplicitTimelineTransaction()
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
-
-        for asset in assets {
-            guard let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == asset.id }) else { continue }
-            var copy = project.compositions[compositionIndex].layers[layerIndex]
-            copy.id = UUID()
-            copy.name += " Copy"
-            copy.trackIndex = (project.compositions[compositionIndex].layers.map(\.trackIndex).max() ?? 0) + 1
-            copy.startFrame += max(project.frameRate, 1)
-
-            if copy.source == .media, let sourceID = copy.sourceMediaID,
-               let source = project.media.first(where: { $0.id == sourceID }) {
-                var duplicate = source
-                duplicate.id = UUID()
-                duplicate.originalName += " Copy"
-                project.media.append(duplicate)
-                copy.sourceMediaID = duplicate.id
-                copy.clips = copy.clips.map { clip in
-                    var segment = clip
-                    segment.id = UUID()
-                    segment.mediaID = duplicate.id
-                    segment.startFrame += max(project.frameRate, 1)
-                    return segment
-                }
-                if compositionID == project.rootCompositionID {
-                    project.clips.append(contentsOf: copy.clips)
-                }
-            } else {
-                copy.clips = copy.clips.map { clip in
-                    var segment = clip
-                    segment.id = UUID()
-                    segment.startFrame += max(project.frameRate, 1)
-                    return segment
-                }
-            }
-
-            project.compositions[compositionIndex].layers.append(copy)
-            duplicatedIDs.append(copy.id)
+        var updatedProject = project
+        let duplicatedIDs = TimelineWorkspaceCommandService.duplicateLayers(
+            project: &updatedProject,
+            assets: selectedAssets,
+            compositionID: compositionID
+        )
+        guard !duplicatedIDs.isEmpty else {
+            commitExplicitTimelineTransaction(from: historySnapshot)
+            return
         }
-
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        if compositionID == project.rootCompositionID {
-            TimelineGraphEngine.synchronizeRoot(project: &project)
-        }
-        store.save(project)
+        project = updatedProject
+        persistTimelineEdit(in: compositionID)
+        commitExplicitTimelineTransaction(from: historySnapshot)
         selectedAssetIDs = Set(duplicatedIDs)
         selectedAssetID = duplicatedIDs.first
         isSelectionMode = duplicatedIDs.count > 1
@@ -2202,40 +2764,20 @@ struct EditorWorkspaceView: View {
 
     private func applySelectedTimelineClips(_ operation: ([TimelineClip]) -> [TimelineClip]) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
-        let selectedLayers = project.compositions[compositionIndex].layers.filter { selectedAssetIDs.contains($0.id) }
-        let clips = selectedLayers.flatMap { layer -> [TimelineClip] in
-            if layer.clips.isEmpty {
-                return [TimelineClip(id: layer.id, mediaID: layer.id, trackIndex: layer.trackIndex, startFrame: layer.startFrame, durationFrames: layer.durationFrames)]
-            }
-            return layer.clips
+        let historySnapshot = beginExplicitTimelineTransaction()
+        var updatedProject = project
+        guard TimelineWorkspaceCommandService.applyClipOperation(
+            project: &updatedProject,
+            assetIDs: selectedAssetIDs,
+            compositionID: compositionID,
+            operation: operation
+        ) else {
+            commitExplicitTimelineTransaction(from: historySnapshot)
+            return
         }
-        let updated = operation(clips)
-        let updatedByID = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0) })
-
-        for layerIndex in project.compositions[compositionIndex].layers.indices where selectedAssetIDs.contains(project.compositions[compositionIndex].layers[layerIndex].id) {
-            let layerID = project.compositions[compositionIndex].layers[layerIndex].id
-            if project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
-                if let synthetic = updatedByID[layerID] {
-                    project.compositions[compositionIndex].layers[layerIndex].startFrame = synthetic.startFrame
-                }
-            } else {
-                project.compositions[compositionIndex].layers[layerIndex].clips = project.compositions[compositionIndex].layers[layerIndex].clips.map { updatedByID[$0.id] ?? $0 }
-            }
-            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
-            if !layerClips.isEmpty {
-                let first = layerClips.map(\.startFrame).min() ?? 0
-                let last = layerClips.map(\.endFrame).max() ?? first + 1
-                project.compositions[compositionIndex].layers[layerIndex].startFrame = first
-                project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
-            }
-        }
-
-        if compositionID == project.rootCompositionID {
-            project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
-        }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
+        project = updatedProject
+        persistTimelineEdit(in: compositionID)
+        commitExplicitTimelineTransaction(from: historySnapshot)
         refreshCompositionPreview(idle: false)
     }
 
@@ -2279,7 +2821,10 @@ struct EditorWorkspaceView: View {
                     for index in rootClips {
                         var clip = project.clips[index]
                         clip.sourceDurationFrames = rootMeasuredFrames
-                        clip.sourceStartFrame = min(clip.sourceStartFrame, rootMeasuredFrames - 1)
+                        if clip.sourceFrame(atDestinationOffset: 0) == nil {
+                            clip.sourceStartFrame = min(max(clip.sourceStartFrame, 0), rootMeasuredFrames - 1)
+                            clip.sourceFramePhase = 0
+                        }
                         let availableDuration = clip.maximumSourceBoundedDurationFrames
                         if clip.durationFrames == rootDefaultDurationFrames || clip.durationFrames > availableDuration {
                             clip.durationFrames = availableDuration
@@ -2309,7 +2854,10 @@ struct EditorWorkspaceView: View {
                             for clipIndex in project.compositions[compositionIndex].layers[layerIndex].clips.indices {
                                 var clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
                                 clip.sourceDurationFrames = compositionFrameDuration
-                                clip.sourceStartFrame = min(clip.sourceStartFrame, compositionFrameDuration - 1)
+                                if clip.sourceFrame(atDestinationOffset: 0) == nil {
+                                    clip.sourceStartFrame = min(max(clip.sourceStartFrame, 0), compositionFrameDuration - 1)
+                                    clip.sourceFramePhase = 0
+                                }
                                 let availableDuration = clip.maximumSourceBoundedDurationFrames
                                 if clip.durationFrames == compositionDefaultDuration || clip.durationFrames > availableDuration {
                                     clip.durationFrames = availableDuration
@@ -2339,10 +2887,14 @@ struct EditorWorkspaceView: View {
                     }
 
                     guard changed else { continue }
-                    TimelineGraphEngine.synchronizeRoot(project: &project)
-                    for compositionID in changedCompositionIDs {
-                        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+                    let rootBeforeSynchronization = project.compositions.first(where: { $0.id == project.rootCompositionID })
+                    TimelineGraphEngine.synchronizeRoot(project: &project, incrementRevision: false)
+                    var invalidatedIDs = Set(changedCompositionIDs)
+                    let rootAfterSynchronization = project.compositions.first(where: { $0.id == project.rootCompositionID })
+                    if rootBeforeSynchronization != rootAfterSynchronization {
+                        invalidatedIDs.insert(project.rootCompositionID)
                     }
+                    TimelineGraphEngine.invalidateCompositionsAndAncestors(project: &project, compositionIDs: invalidatedIDs)
                     store.save(project)
                 } catch {
                     continue
@@ -2352,49 +2904,53 @@ struct EditorWorkspaceView: View {
     }
 
     private func ensureTimelineClips() {
-        let durationFrames = TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
-        let nestedMediaIDs = Set(project.compositions.filter { $0.id != project.rootCompositionID }.flatMap { composition in
-            composition.layers.compactMap(\.sourceMediaID)
-        })
-        let rootMedia = project.media.filter { !nestedMediaIDs.contains($0.id) }
-        let clips = TimelineEngine.ensureClips(media: rootMedia, existing: project.clips, frameRate: project.frameRate, defaultDurationFrames: durationFrames)
+        let isLegacyTimeline = project.timelineSchemaVersion < 1
+        let root = project.compositions.first(where: { $0.id == project.rootCompositionID })
+        let nestedMediaIDs = Set(project.compositions
+            .filter { $0.id != project.rootCompositionID }
+            .flatMap { $0.layers.compactMap(\.sourceMediaID) })
+        let representedMediaIDs = Set(project.clips.map(\.mediaID))
+            .union(root?.layers.compactMap(\.sourceMediaID) ?? [])
+        let rootMedia = project.media.filter { asset in
+            if isLegacyTimeline {
+                return !nestedMediaIDs.contains(asset.id)
+            }
+            return representedMediaIDs.contains(asset.id)
+        }
+        var authoritativeRootClips = project.clips
+        for layer in root?.layers ?? [] where layer.source == .media {
+            guard let mediaID = layer.sourceMediaID, !layer.clips.isEmpty else { continue }
+            authoritativeRootClips.removeAll { $0.mediaID == mediaID }
+            authoritativeRootClips.append(contentsOf: layer.clips)
+        }
+        let clips = TimelineEngine.ensureClips(
+            media: rootMedia,
+            existing: authoritativeRootClips,
+            frameRate: project.frameRate,
+            defaultDurationFrames: TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate),
+            startFrame: currentFrame,
+            reservedTrackIndices: Set(root?.layers.map(\.trackIndex) ?? [])
+        )
         let previousClips = project.clips
         let previousCompositions = project.compositions
+        let previousSchemaVersion = project.timelineSchemaVersion
         project.clips = clips
+        project.timelineSchemaVersion = 1
         TimelineGraphEngine.synchronizeRoot(project: &project)
-        guard previousClips != project.clips || previousCompositions != project.compositions else { return }
+        guard previousClips != project.clips ||
+            previousCompositions != project.compositions ||
+            previousSchemaVersion != project.timelineSchemaVersion else { return }
         store.save(project)
     }
 
-    private func attachNewMediaToActiveComposition(previousMediaIDs: Set<UUID>) {
-        let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard compositionID != project.rootCompositionID,
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
-        let newAssets = project.media.filter { !previousMediaIDs.contains($0.id) }
-        guard !newAssets.isEmpty else { return }
-        for asset in newAssets {
-            let clip = project.clips.first(where: { $0.mediaID == asset.id }) ?? TimelineClip(
-                mediaID: asset.id,
-                trackIndex: project.compositions[compositionIndex].layers.count,
-                durationFrames: TimelineTimebase.frame(for: project.duration, frameRate: project.frameRate)
-            )
-            project.clips.removeAll { $0.mediaID == asset.id }
-            let track = (project.compositions[compositionIndex].layers.map(\.trackIndex).max() ?? -1) + 1
-            let layer = TimelineLayer(
-                id: asset.id,
-                name: asset.originalName,
-                trackIndex: track,
-                source: .media,
-                sourceMediaID: asset.id,
-                clips: [clip],
-                startFrame: clip.startFrame,
-                durationFrames: clip.durationFrames
-            )
-            project.compositions[compositionIndex].layers.append(layer)
+    private func persistTimelineEdit(in compositionID: UUID) {
+        if compositionID == project.rootCompositionID {
+            TimelineGraphEngine.synchronizeRoot(project: &project, incrementRevision: false)
         }
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
     }
+
 
     private func importPhotos(_ items: [PhotosPickerItem]) {
         Task { @MainActor in
@@ -2449,7 +3005,7 @@ struct EditorWorkspaceView: View {
     private func seekSelectedMedia(to frame: Int, resumePlayback: Bool) {
         let activeClip = selectedTimelineClips.first { frame >= $0.startFrame && frame < $0.endFrame }
         let sourceFrame: Int?
-        if let layer = activeComposition?.layers.first(where: { $0.id == selectedAssetID }) {
+        if let layer = selectedTimelineLayer {
             sourceFrame = TimelineFrameScheduler.sourceFrame(for: layer, at: frame)
         } else if let activeClip {
             let offset = max(frame - activeClip.startFrame, 0)
@@ -2486,27 +3042,49 @@ struct EditorWorkspaceView: View {
             player?.isMuted = false
             return
         }
-        let signature = TimelineAudioScheduler.signature(
+        let unsupportedAudio = TimelineAudioScheduler.unsupportedAudioClipDescriptions(
             in: composition,
-            project: project,
-            soloLayerID: soloLayerID,
-            hiddenLayerID: hiddenLayerID
+            project: project
         )
-        guard signature != audioMixSignature, signature != audioMixPendingSignature else { return }
+        let warningSignature = unsupportedAudio.joined(separator: "|")
+        if warningSignature != audioUnsupportedWarningSignature {
+            audioUnsupportedWarningSignature = warningSignature
+            if !unsupportedAudio.isEmpty {
+                notice = "Some clip audio is unavailable. " + unsupportedAudio.joined(separator: " ")
+                showingNotice = true
+            }
+        }
         audioMixTask?.cancel()
         let generation = UUID()
         audioMixGeneration = generation
-        audioMixPendingSignature = signature
+        audioMixPendingSignature = "pending:\(generation.uuidString)"
         let projectSnapshot = project
+        let compositionSnapshot = composition
         let repositorySnapshot = repository
+        let soloSnapshot = soloLayerID
+        let hiddenSnapshot = hiddenLayerID
         audioMixTask = Task { @MainActor in
             do {
+                let signature = await Task.detached(priority: .utility) {
+                    TimelineAudioScheduler.signature(
+                        in: compositionSnapshot,
+                        project: projectSnapshot,
+                        soloLayerID: soloSnapshot,
+                        hiddenLayerID: hiddenSnapshot
+                    )
+                }.value
+                guard !Task.isCancelled, audioMixGeneration == generation else { return }
+                if signature == audioMixSignature {
+                    audioMixPendingSignature = nil
+                    return
+                }
+                audioMixPendingSignature = signature
                 let item = try await TimelineAudioMixer().makePlayerItem(
                     project: projectSnapshot,
-                    composition: composition,
+                    composition: compositionSnapshot,
                     repository: repositorySnapshot,
-                    soloLayerID: soloLayerID,
-                    hiddenLayerID: hiddenLayerID
+                    soloLayerID: soloSnapshot,
+                    hiddenLayerID: hiddenSnapshot
                 )
                 guard !Task.isCancelled, audioMixGeneration == generation else { return }
                 audioMixSignature = signature
@@ -2645,26 +3223,32 @@ struct EditorWorkspaceView: View {
     }
 
     private func scrubTimeline(to seconds: Double) {
+        if !isScrubbingPreview {
+            compositionPreviewPump.cancelAll()
+            frameCompositor.cancelActiveRender()
+            playbackDriver.pause()
+            player?.pause()
+            isPlaying = false
+        }
         isScrubbingPreview = true
-        compositionPreviewPump.cancelAll()
-        frameCompositor.cancelActiveRender()
-        playbackDriver.pause()
-        player?.pause()
-        isPlaying = false
         let frameRate = activeComposition?.frameRate ?? project.frameRate
-        let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
         let maxFrame = max(TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate) - 1, 0)
-        let boundedFrame = min(max(frame, 0), maxFrame)
+        let frame = min(max(TimelineTimebase.frame(for: seconds, frameRate: frameRate), 0), maxFrame)
+        let boundedTime = TimelineTimebase.seconds(for: frame, frameRate: frameRate)
         if let previousPreviewScrubFrame {
-            previewScrubDirection = boundedFrame < previousPreviewScrubFrame ? "backward-scrub" : "forward-scrub"
+            previewScrubDirection = frame < previousPreviewScrubFrame ? "backward-scrub" : "forward-scrub"
         } else {
             previewScrubDirection = "forward-scrub"
         }
-        previousPreviewScrubFrame = boundedFrame
-        currentTime = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
-        playbackDriver.seek(to: boundedFrame)
-        audioMixPlayer?.seek(to: CMTime(seconds: currentTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        seekSelectedMedia(to: boundedFrame, resumePlayback: false)
+        previousPreviewScrubFrame = frame
+        currentTime = boundedTime
+        playbackDriver.seek(to: frame)
+    }
+
+    private func stepFrame(_ delta: Int) {
+        let frameRate = max(activeComposition?.frameRate ?? project.frameRate, 1)
+        let targetFrame = max(currentFrame + delta, 0)
+        seekTimeline(to: TimelineTimebase.seconds(for: targetFrame, frameRate: frameRate))
     }
 
     private func seekTimeline(to seconds: Double) {
@@ -2678,6 +3262,15 @@ struct EditorWorkspaceView: View {
         let frame = TimelineTimebase.frame(for: seconds, frameRate: frameRate)
         let boundedFrame = min(frame, max(TimelineTimebase.frame(for: timelineDuration, frameRate: frameRate) - 1, 0))
         let bounded = TimelineTimebase.seconds(for: boundedFrame, frameRate: frameRate)
+        timelineViewport.seek(to: boundedFrame)
+        if timelineViewport.isConfigured {
+            if timelineViewport.followMode == .off {
+                let horizontalDelta = (timelineViewport.centerTime - bounded) * timelineViewport.pointsPerSecond
+                timelineViewport.pan(horizontalPoints: horizontalDelta)
+            } else {
+                timelineViewport.setFollowMode(timelineViewport.followMode, frameRate: frameRate)
+            }
+        }
         currentTime = bounded
         playbackDriver.seek(to: boundedFrame)
         audioMixPlayer?.seek(to: CMTime(seconds: bounded, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -2767,138 +3360,49 @@ struct EditorWorkspaceView: View {
 
     private func trimTimelineClip(_ id: UUID, edge: TimelineTrimEdge, to frame: Int) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
-                  $0.id == id || $0.clips.contains(where: { $0.id == id })
-              }) else { return }
-
-        if project.compositions[compositionIndex].layers[layerIndex].id == id,
-           project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
-            var layer = project.compositions[compositionIndex].layers[layerIndex]
-            let originalEnd = layer.endFrame
-            switch edge {
-            case .leading:
-                layer.startFrame = min(max(frame, 0), max(originalEnd - 1, 0))
-                layer.durationFrames = max(originalEnd - layer.startFrame, 1)
-            case .trailing:
-                layer.durationFrames = max(frame - layer.startFrame, 1)
-            }
-            project.compositions[compositionIndex].layers[layerIndex] = layer
-        } else if let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: { $0.id == id }) {
-            let clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
-            let trimmed: TimelineClip?
-            switch edge {
-            case .leading: trimmed = TimelineEngine.trimStart(clip, to: frame)
-            case .trailing: trimmed = TimelineEngine.trimEnd(clip, to: frame)
-            }
-            guard let trimmed else { return }
-            project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = trimmed
-            if compositionID == project.rootCompositionID,
-               let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
-                project.clips[projectClipIndex] = trimmed
-            }
-            let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
-            let first = layerClips.map(\.startFrame).min() ?? 0
-            let last = layerClips.map(\.endFrame).max() ?? first + 1
-            project.compositions[compositionIndex].layers[layerIndex].startFrame = first
-            project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
-        }
-
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
+        var updatedProject = project
+        guard TimelineWorkspaceCommandService.trimClip(
+            project: &updatedProject,
+            compositionID: compositionID,
+            id: id,
+            edge: edge,
+            to: frame
+        ) else { return }
+        project = updatedProject
+        persistTimelineEdit(in: compositionID)
         refreshAudioMix()
         refreshCompositionPreview(idle: false)
     }
 
     private func moveTimelineClip(_ id: UUID, to startFrame: Int, commit: Bool) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
-                  $0.id == id || $0.clips.contains(where: { $0.id == id })
-              }) else { return }
-
-        if project.compositions[compositionIndex].layers[layerIndex].id == id,
-           project.compositions[compositionIndex].layers[layerIndex].clips.isEmpty {
-            project.compositions[compositionIndex].layers[layerIndex].startFrame = max(startFrame, 0)
-        } else if let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: { $0.id == id }) {
-            var clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
-            clip = TimelineEngine.move(clip, to: startFrame)
-            project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = clip
-            if compositionID == project.rootCompositionID,
-               let projectClipIndex = project.clips.firstIndex(where: { $0.id == id }) {
-                project.clips[projectClipIndex] = clip
-            }
-        }
-
-        let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
-        if !layerClips.isEmpty {
-            let first = layerClips.map(\.startFrame).min() ?? 0
-            let last = layerClips.map(\.endFrame).max() ?? first + 1
-            project.compositions[compositionIndex].layers[layerIndex].startFrame = first
-            project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
-        }
-        let maximumLayerEnd = project.compositions[compositionIndex].layers.map(\.endFrame).max() ?? 1
-        if maximumLayerEnd > project.compositions[compositionIndex].durationFrames {
-            project.compositions[compositionIndex].durationFrames = maximumLayerEnd
-            if compositionID == project.rootCompositionID {
-                project.duration = max(project.duration, TimelineTimebase.seconds(for: maximumLayerEnd, frameRate: project.compositions[compositionIndex].frameRate))
-            }
-        }
+        var updatedProject = project
+        guard TimelineWorkspaceCommandService.moveClip(
+            project: &updatedProject,
+            compositionID: compositionID,
+            id: id,
+            to: startFrame
+        ) else { return }
+        project = updatedProject
         if commit {
-            TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-            store.save(project)
+            persistTimelineEdit(in: compositionID)
             refreshCompositionPreview(idle: false)
         }
     }
 
     private func reorderTimelineLayer(_ sourceID: UUID, before targetID: UUID) {
-        guard sourceID != targetID else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }) else { return }
-
-        let composition = project.compositions[compositionIndex]
-        let isAudioLayer: (TimelineLayer) -> Bool = { layer in
-            guard let mediaID = layer.sourceMediaID,
-                  let asset = project.media.first(where: { $0.id == mediaID }) else { return false }
-            return asset.kind == .audio
-        }
-        guard let sourceLayer = composition.layers.first(where: { $0.id == sourceID }),
-              let targetLayer = composition.layers.first(where: { $0.id == targetID }),
-              isAudioLayer(sourceLayer) == isAudioLayer(targetLayer) else { return }
-
-        let visualOrder = composition.layers.filter { !isAudioLayer($0) }
-            .sorted { $0.trackIndex == $1.trackIndex ? $0.id.uuidString < $1.id.uuidString : $0.trackIndex > $1.trackIndex }
-            .map(\.id)
-        let audioOrder = composition.layers.filter(isAudioLayer)
-            .sorted { $0.trackIndex == $1.trackIndex ? $0.id.uuidString < $1.id.uuidString : $0.trackIndex > $1.trackIndex }
-            .map(\.id)
-        let displayOrder = visualOrder + audioOrder
-        let groupOrder = isAudioLayer(sourceLayer) ? audioOrder : visualOrder
-        guard let targetIndex = groupOrder.firstIndex(of: targetID) else { return }
-        let destinationIndex = isAudioLayer(sourceLayer) ? visualOrder.count + targetIndex : targetIndex
-        let reordered = TimelineEngine.reorderLayers(
-            composition.layers,
-            displayOrder: displayOrder,
-            movingLayerID: sourceID,
-            toIndex: destinationIndex
-        )
-        project.compositions[compositionIndex].layers = reordered
-
-        if compositionID == project.rootCompositionID {
-            let clipTrackIndices = Dictionary(
-                uniqueKeysWithValues: reordered.flatMap(\.clips).map { ($0.id, $0.trackIndex) }
-            )
-            project.clips = project.clips.map { clip in
-                var updated = clip
-                updated.trackIndex = clipTrackIndices[clip.id] ?? clip.trackIndex
-                return updated
-            }
-        }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
+        var updatedProject = project
+        guard TimelineWorkspaceCommandService.reorderLayer(
+            project: &updatedProject,
+            compositionID: compositionID,
+            sourceID: sourceID,
+            before: targetID
+        ) else { return }
+        project = updatedProject
+        persistTimelineEdit(in: compositionID)
         refreshCompositionPreview(idle: false)
     }
-
 
     private func returnToParentComposition() {
         guard let childID = activeCompositionID,
@@ -2918,13 +3422,19 @@ struct EditorWorkspaceView: View {
 
 
     private func parentSelectedLayers() {
-        guard let parentID = selectedAssetID, selectedAssetIDs.count > 1 else {
+        guard let composition = activeComposition,
+              let selectedParentID = selectedAssetID,
+              let parentLayer = composition.layers.first(where: { $0.id == selectedParentID || $0.sourceMediaID == selectedParentID }),
+              selectedAssetIDs.count > 1 else {
             showNotice("Select at least two layers. The primary selected layer becomes the parent.")
             return
         }
-        let children = selectedAssetIDs.subtracting([parentID])
-        guard TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: children, to: parentID, compositionID: activeCompositionID) else {
-            showNotice("That parenting relationship would create a hierarchy cycle.")
+        let children = Set(composition.layers
+            .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
+            .map(\.id)
+            .filter { $0 != parentLayer.id })
+        guard TimelineWorkspaceCommandService.parentLayers(project: &project, childLayerIDs: children, parentLayerID: parentLayer.id, compositionID: activeCompositionID) else {
+            showNotice("Parenting failed: check locks, parent type and hierarchy validity.")
             return
         }
         store.save(project)
@@ -2933,8 +3443,10 @@ struct EditorWorkspaceView: View {
 
     private func createNullParentForSelectedLayer() {
         guard let childID = selectedAssetID,
-              let nullID = TimelineGraphEngine.addElement(to: &project, source: .null, name: "Null Object", compositionID: activeCompositionID),
-              TimelineGraphEngine.parentLayers(in: &project, childLayerIDs: [childID], to: nullID, compositionID: activeCompositionID) else { return }
+              let active = activeComposition,
+              TimelineFrameScheduler.canEditLayer(childID, in: active),
+              let nullID = TimelineWorkspaceCommandService.addElement(project: &project, source: .null, name: "Null Object", compositionID: activeCompositionID, atFrame: currentFrame),
+              TimelineWorkspaceCommandService.parentLayers(project: &project, childLayerIDs: [childID], parentLayerID: nullID, compositionID: activeCompositionID) else { return }
         store.save(project)
         selectedAssetID = nullID
         selectedAssetIDs = [nullID]
@@ -2942,17 +3454,39 @@ struct EditorWorkspaceView: View {
     }
 
     private func unparentSelectedLayers() {
-        guard !selectedAssetIDs.isEmpty else { return }
-        TimelineGraphEngine.unparentLayers(in: &project, layerIDs: selectedAssetIDs, compositionID: activeCompositionID)
+        guard !selectedAssetIDs.isEmpty, let active = activeComposition else { return }
+        let selectedLayerIDs = Set(active.layers
+            .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
+            .map(\.id))
+        guard TimelineFrameScheduler.canEditLayers(selectedLayerIDs, in: active) else { return }
+        TimelineWorkspaceCommandService.unparentLayers(project: &project, layerIDs: selectedLayerIDs, compositionID: activeCompositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
     }
 
+    private func ungroupSelectedLayers() {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let selectedID = selectedAssetID,
+              TimelineWorkspaceCommandService.ungroupLayer(project: &project, layerID: selectedID, compositionID: compositionID) else {
+            showNotice("Select an editable group to ungroup.")
+            return
+        }
+        store.save(project)
+        selectedAssetID = nil
+        selectedAssetIDs.removeAll()
+        refreshCompositionPreview(idle: false)
+    }
+
     private func groupSelectedLayers() {
-        guard let groupID = TimelineGraphEngine.groupLayers(in: &project, selectedLayerIDs: selectedAssetIDs, compositionID: activeCompositionID) else {
+        let layerIDs = Set((activeComposition?.layers ?? [])
+            .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
+            .map(\.id))
+        let historySnapshot = beginExplicitTimelineTransaction()
+        guard let groupID = TimelineWorkspaceCommandService.groupLayers(project: &project, layerIDs: layerIDs, compositionID: activeCompositionID) else {
             showNotice("Select at least two layers to create a group.")
             return
         }
+        commitExplicitTimelineTransaction(from: historySnapshot)
         store.save(project)
         selectedAssetID = groupID
         selectedAssetIDs = [groupID]
@@ -2961,14 +3495,25 @@ struct EditorWorkspaceView: View {
     }
 
     private func precomposeSelected(matteMode: TimelineMatteMode?, excludeTopLayer: Bool) {
+        guard let composition = activeComposition,
+              TimelineFrameScheduler.canEditLayers(
+                Set(composition.layers.filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }.map(\.id)),
+                in: composition
+              ) else {
+            showNotice("Unlock the selected layers before precomposing.")
+            return
+        }
         guard selectedAssetIDs.count >= 2 else {
             showNotice("Select at least two layers to precompose.")
             return
         }
         let name = "Precomp \(project.compositions.count)"
-        guard let compositionID = TimelineGraphEngine.precomposeProject(
-            &project,
-            selectedLayerIDs: selectedAssetIDs,
+        let historySnapshot = beginExplicitTimelineTransaction()
+        guard let compositionID = TimelineWorkspaceCommandService.precomposeLayers(
+            project: &project,
+            layerIDs: Set((activeComposition?.layers ?? [])
+                .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
+                .map(\.id)),
             name: name,
             compositionID: activeCompositionID,
             matteMode: matteMode,
@@ -2977,32 +3522,26 @@ struct EditorWorkspaceView: View {
             showNotice("The selected layers could not be precomposed.")
             return
         }
+        commitExplicitTimelineTransaction(from: historySnapshot)
         store.save(project)
         let newRevision = project.compositions.first(where: { $0.id == compositionID })?.revision ?? 0
         previewCache.invalidatePrecomposition(projectID: project.id, compositionID: compositionID, keeping: newRevision)
         let parentID = activeCompositionID ?? project.rootCompositionID
         selectedAssetIDs = Set(project.compositions.first(where: { $0.id == parentID })?.layers.filter { $0.precompositionID == compositionID }.map(\.id) ?? [])
-        selectedAssetID = selectedAssetIDs.first
+        selectedAssetID = primarySelectedAssetID
         isSelectionMode = false
         refreshCompositionPreview(idle: false)
     }
 
     private func removeGraphLayer(_ id: UUID) {
-        let activeID = activeCompositionID ?? project.rootCompositionID
-        guard let rootIndex = project.compositions.firstIndex(where: { $0.id == activeID }),
-              let layer = project.compositions[rootIndex].layers.first(where: { $0.id == id }) else { return }
-        project.compositions[rootIndex].layers.removeAll { $0.id == id }
-        project.compositions[rootIndex].revision += 1
-        if let compositionID = layer.precompositionID {
-            let stillReferenced = project.compositions.contains { composition in
-                composition.layers.contains { $0.precompositionID == compositionID }
-            }
-            if !stillReferenced { project.compositions.removeAll { $0.id == compositionID } }
-        }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: activeID)
-        store.save(project)
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let composition = project.compositions.first(where: { $0.id == compositionID }),
+              let layer = composition.layers.first(where: { $0.id == id || $0.sourceMediaID == id }),
+              TimelineFrameScheduler.canEditLayer(layer.id, in: composition) else { return }
+        project = store.removeTimelineLayers([id], from: project, compositionID: compositionID)
         refreshCompositionPreview(idle: false)
     }
+
 
     private func refreshCompositionPreview(idle: Bool = true) {
         os_signpost(
@@ -3027,6 +3566,57 @@ struct EditorWorkspaceView: View {
         pendingCompositionPrefetchFrame = nil
     }
 
+    private func refreshLiveCompositionPreview() {
+        os_signpost(
+            .event,
+            log: Self.previewDisplayLog,
+            name: "CompositionPreviewLiveEditRefresh",
+            "frame=%d revision=%d",
+            currentFrame,
+            activeComposition?.revision ?? -1
+        )
+        pendingCompositionPrefetchFrame = currentFrame
+        scheduleActiveCompositionPreviewFrameLoad()
+        if compositionPrefetchTask == nil {
+            schedulePrecompositionPrefetch(idle: false)
+        }
+    }
+
+
+
+    private func prepareCompositionDurations(
+        in snapshot: inout EditorProject,
+        startingAt compositionID: UUID,
+        includeAncestors: Bool
+    ) {
+        var requiredIDs: Set<UUID> = [compositionID]
+        if includeAncestors {
+            var childID = compositionID
+            while childID != snapshot.rootCompositionID {
+                guard let parent = snapshot.compositions.first(where: { composition in
+                    composition.layers.contains(where: { $0.precompositionID == childID })
+                }), requiredIDs.insert(parent.id).inserted else { break }
+                childID = parent.id
+            }
+        }
+
+        var queue = Array(requiredIDs)
+        while let requiredID = queue.popLast() {
+            guard let index = snapshot.compositions.firstIndex(where: { $0.id == requiredID }) else { continue }
+            let composition = snapshot.compositions[index]
+            for nestedID in composition.layers.compactMap(\.precompositionID) {
+                if requiredIDs.insert(nestedID).inserted {
+                    queue.append(nestedID)
+                }
+            }
+        }
+
+        for index in snapshot.compositions.indices where requiredIDs.contains(snapshot.compositions[index].id) {
+            let composition = snapshot.compositions[index]
+            snapshot.compositions[index].durationFrames = TimelineEngine.timelineDurationFrames(for: composition)
+        }
+    }
+
     private func schedulePrecompositionPrefetch(idle: Bool = true) {
         guard let active = activeComposition else { return }
         guard compositionPrefetchTask == nil else {
@@ -3039,9 +3629,7 @@ struct EditorWorkspaceView: View {
             return
         }
         var snapshot = project
-        for index in snapshot.compositions.indices {
-            snapshot.compositions[index].durationFrames = TimelineEngine.timelineDurationFrames(for: snapshot.compositions[index])
-        }
+        prepareCompositionDurations(in: &snapshot, startingAt: active.id, includeAncestors: true)
         guard let active = snapshot.compositions.first(where: { $0.id == active.id }) else { return }
         let projectID = project.id
         let rootID = project.rootCompositionID
@@ -3053,8 +3641,8 @@ struct EditorWorkspaceView: View {
         let prefetchGeneration = UUID()
         compositionPrefetchGeneration = prefetchGeneration
 
-        compositionPrefetchTask = Task(priority: .utility) { @MainActor in
-            let coalescingDelay: UInt64 = idle && cacheEnabled ? 120_000_000 : (playbackDriver.isPlaying ? 0 : 40_000_000)
+        compositionPrefetchTask = Task(priority: idle ? .utility : .userInitiated) { @MainActor in
+            let coalescingDelay: UInt64 = idle && cacheEnabled ? 120_000_000 : 0
             try? await Task.sleep(nanoseconds: coalescingDelay)
             guard !Task.isCancelled, compositionPrefetchGeneration == prefetchGeneration, project.id == projectID else {
                 if compositionPrefetchGeneration == prefetchGeneration { compositionPrefetchTask = nil }
@@ -3064,8 +3652,12 @@ struct EditorWorkspaceView: View {
             var targets: [UUID: (TimelineComposition, Int, UUID?, UUID?)] = [
                 active.id: (active, activeFrame, soloLayerID, hiddenLayerID)
             ]
+            let hiddenLayerIDs = hiddenLayerID.map {
+                TimelineFrameScheduler.descendantLayerIDs(in: active, of: [$0])
+            } ?? []
             for layer in active.layers where
-                (soloLayerID == nil || layer.id == soloLayerID) && layer.id != hiddenLayerID {
+                (TimelineFrameScheduler.soloIncludedLayerIDs(in: active, soloLayerID: soloLayerID)?.contains(layer.id) ?? true) &&
+                !hiddenLayerIDs.contains(layer.id) {
                 guard let childID = layer.precompositionID,
                       let child = snapshot.compositions.first(where: { $0.id == childID }) else { continue }
                 let parentLocalFrame = max(activeFrame - layer.startFrame, 0)
@@ -3135,6 +3727,9 @@ struct EditorWorkspaceView: View {
                     hiddenLayerID: target.3,
                     isRealTimePlayback: playbackDriver.isPlaying
                 )
+                if pendingCompositionPrefetchFrame != nil {
+                    break
+                }
             }
             guard compositionPrefetchGeneration == prefetchGeneration else { return }
             refreshTimelineCacheCoverage()
@@ -3194,31 +3789,149 @@ struct EditorWorkspaceView: View {
     private func handleProjectHistoryChange(_ updatedProject: EditorProject) {
         if isApplyingHistory {
             isApplyingHistory = false
-        } else {
-            timelineHistory.record(lastHistoryProject)
+        } else if !isPreviewingGraphKeyframeEdit {
+            if pendingHistorySnapshot == nil {
+                pendingHistorySnapshot = lastHistoryProject
+            }
+            historyCommitTask?.cancel()
+            historyCommitTask = Task { @MainActor in
+                do {
+                    try await Task.sleep(nanoseconds: 400_000_000)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                commitPendingHistoryTransaction()
+            }
         }
         lastHistoryProject = updatedProject
     }
 
+    private func beginTimelineHistoryTransaction() {
+        historyCommitTask?.cancel()
+        historyCommitTask = nil
+        if pendingHistorySnapshot == nil {
+            pendingHistorySnapshot = project
+        }
+    }
+
+    private func beginExplicitTimelineTransaction() -> EditorProject {
+        commitPendingHistoryTransaction()
+        return project
+    }
+
+    private func commitExplicitTimelineTransaction(from snapshot: EditorProject) {
+        guard snapshot != project else { return }
+        historyCommitTask?.cancel()
+        historyCommitTask = nil
+        pendingHistorySnapshot = nil
+        timelineHistory.recordTransaction(before: snapshot, after: project)
+        lastHistoryProject = project
+        isApplyingHistory = true
+    }
+
+    private func commitPendingHistoryTransaction() {
+        historyCommitTask?.cancel()
+        historyCommitTask = nil
+        guard let snapshot = pendingHistorySnapshot else { return }
+        pendingHistorySnapshot = nil
+        let changeNotYetObserved = lastHistoryProject != project
+        timelineHistory.recordTransaction(before: snapshot, after: project)
+        lastHistoryProject = project
+        if changeNotYetObserved {
+            isApplyingHistory = true
+        }
+    }
+
+    private func reconcileSelectionAfterHistoryRestore() {
+        let layers = activeComposition?.layers ?? []
+        let validAssetIDs = Set(layers.flatMap { layer in
+            [layer.id, layer.sourceMediaID].compactMap { $0 }
+        })
+        let validClipIDs = Set(layers.flatMap { $0.clips.map(\.id) })
+        let validKeyframeIDs = Set(layers.flatMap { $0.displayKeyframes.map(\.id) })
+
+        selectedAssetIDs.formIntersection(validAssetIDs)
+        if let selectedAssetID, !validAssetIDs.contains(selectedAssetID) {
+            self.selectedAssetID = selectedAssetIDs.first
+        }
+        if selectedAssetIDs.isEmpty {
+            isSelectionMode = false
+        }
+        selectedTimelineKeyframeIDs.formIntersection(validKeyframeIDs)
+        if selectedTimelineKeyframeIDs.isEmpty {
+            selectedTimelineKeyframeProperty = ""
+        }
+        if let selectedTimelineClipID, !validClipIDs.contains(selectedTimelineClipID) {
+            self.selectedTimelineClipID = nil
+        }
+    }
+
+    private func beginGraphKeyframeEdit() {
+        guard graphKeyframeEditSnapshot == nil else { return }
+        commitPendingHistoryTransaction()
+        graphKeyframeEditSnapshot = project
+        isPreviewingGraphKeyframeEdit = true
+    }
+
+    private func cancelGraphKeyframeEdit() {
+        guard let snapshot = graphKeyframeEditSnapshot else {
+            isPreviewingGraphKeyframeEdit = false
+            return
+        }
+        graphKeyframeEditSnapshot = nil
+        isPreviewingGraphKeyframeEdit = false
+        if project != snapshot {
+            isApplyingHistory = true
+            project = snapshot
+            store.save(project)
+            refreshAudioMix()
+            refreshCompositionPreview(idle: false)
+        } else {
+            lastHistoryProject = snapshot
+        }
+    }
+
+    private func commitGraphKeyframeEdit(_ keyframes: [TimelineKeyframe]) {
+        let canonicalKeyframes = TimelineKeyframeEditing.canonicalized(
+            keyframes,
+            preferring: selectedTimelineKeyframeIDs
+        )
+        if let currentKeyframes = selectedTimelineLayer?.displayKeyframes,
+           currentKeyframes != canonicalKeyframes {
+            isApplyingHistory = true
+            updateSelectedKeyframes(canonicalKeyframes)
+        }
+        if let snapshot = graphKeyframeEditSnapshot, snapshot != project {
+            timelineHistory.recordTransaction(before: snapshot, after: project)
+        }
+        graphKeyframeEditSnapshot = nil
+        isPreviewingGraphKeyframeEdit = false
+        lastHistoryProject = project
+        store.save(project)
+        showingGraphEditor = false
+        refreshCompositionPreview(idle: false)
+    }
+
     private func undoTimelineEdit() {
+        commitPendingHistoryTransaction()
         guard let snapshot = timelineHistory.undo(current: project) else { return }
         isApplyingHistory = true
         project = snapshot
-        selectedAssetID = nil
-        selectedAssetIDs.removeAll()
-        isSelectionMode = false
+        reconcileSelectionAfterHistoryRestore()
+        lastHistoryProject = snapshot
         store.save(project)
         refreshAudioMix()
         refreshCompositionPreview(idle: false)
     }
 
     private func redoTimelineEdit() {
+        commitPendingHistoryTransaction()
         guard let snapshot = timelineHistory.redo(current: project) else { return }
         isApplyingHistory = true
         project = snapshot
-        selectedAssetID = nil
-        selectedAssetIDs.removeAll()
-        isSelectionMode = false
+        reconcileSelectionAfterHistoryRestore()
+        lastHistoryProject = snapshot
         store.save(project)
         refreshAudioMix()
         refreshCompositionPreview(idle: false)
@@ -3227,7 +3940,8 @@ struct EditorWorkspaceView: View {
     private func editSelectedClip(_ action: String) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]),
               let clipIndex = project.compositions[compositionIndex].layers[layerIndex].clips.firstIndex(where: {
                   currentFrame >= $0.startFrame && currentFrame <= $0.endFrame
               }) else {
@@ -3235,16 +3949,18 @@ struct EditorWorkspaceView: View {
             return
         }
 
-        let clip = project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex]
+        let historySnapshot = beginExplicitTimelineTransaction()
+        let layerClips = project.compositions[compositionIndex].layers[layerIndex].clips
+        let clip = layerClips[clipIndex]
         switch action {
         case "Cut From Left":
-            guard let trimmed = TimelineEngine.trimStart(clip, to: currentFrame) else {
+            guard let trimmed = TimelineEngine.trimStart(clip, to: currentFrame, adjacentClips: layerClips) else {
                 showNotice("The playhead must be inside the clip to trim its start.")
                 return
             }
             project.compositions[compositionIndex].layers[layerIndex].clips[clipIndex] = trimmed
         case "Cut From Right":
-            guard let trimmed = TimelineEngine.trimEnd(clip, to: currentFrame) else {
+            guard let trimmed = TimelineEngine.trimEnd(clip, to: currentFrame, adjacentClips: layerClips) else {
                 showNotice("The playhead must be after the clip's first frame.")
                 return
             }
@@ -3274,8 +3990,8 @@ struct EditorWorkspaceView: View {
             selectedAssetID = splitLayerID
             selectedAssetIDs = [splitLayerID]
             isSelectionMode = false
-            TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-            store.save(project)
+            persistTimelineEdit(in: compositionID)
+            commitExplicitTimelineTransaction(from: historySnapshot)
             refreshAudioMix()
             refreshCompositionPreview(idle: false)
             return
@@ -3283,19 +3999,22 @@ struct EditorWorkspaceView: View {
             return
         }
 
-        let clips = project.compositions[compositionIndex].layers[layerIndex].clips
+        var updatedLayer = project.compositions[compositionIndex].layers[layerIndex]
+        let oldStartFrame = updatedLayer.startFrame
+        let clips = updatedLayer.clips
         let first = clips.map(\.startFrame).min() ?? 0
         let last = clips.map(\.endFrame).max() ?? first + 1
-        project.compositions[compositionIndex].layers[layerIndex].startFrame = first
-        project.compositions[compositionIndex].layers[layerIndex].durationFrames = max(last - first, 1)
+        updatedLayer.rebaseKeyframes(from: oldStartFrame, to: first)
+        updatedLayer.startFrame = first
+        updatedLayer.durationFrames = max(last - first, 1)
+        project.compositions[compositionIndex].layers[layerIndex] = updatedLayer
         if compositionID == project.rootCompositionID {
             let updatedByID = Dictionary(uniqueKeysWithValues: clips.map { ($0.id, $0) })
             project.clips.removeAll { $0.mediaID == project.compositions[compositionIndex].layers[layerIndex].sourceMediaID && !updatedByID.keys.contains($0.id) }
             project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
             project.clips.append(contentsOf: clips.filter { clip in !project.clips.contains(where: { $0.id == clip.id }) })
         }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
+        persistTimelineEdit(in: compositionID)
         refreshCompositionPreview(idle: false)
     }
 
@@ -3304,30 +4023,35 @@ struct EditorWorkspaceView: View {
         guard let layerID = selectedAssetID,
               let compositionIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }) else { return }
         var composition = project.compositions[compositionIndex]
-        let frame = TimelineTimebase.frame(for: currentTime, frameRate: composition.frameRate)
+        let compositionFrame = TimelineTimebase.frame(for: currentTime, frameRate: composition.frameRate)
         let targetLayerIDs: Set<UUID>
         if project.editingSettings.keyframeAllLayers {
-            targetLayerIDs = Set(composition.layers.filter { !$0.isLocked }.map(\.id))
+            targetLayerIDs = Set(composition.layers
+                .filter { TimelineFrameScheduler.canEditLayer($0.id, in: composition) }
+                .map(\.id))
         } else {
-            guard let selectedLayer = composition.layers.first(where: { $0.id == layerID }),
-                  !selectedLayer.isLocked else {
+            guard let selectedLayer = composition.layers.first(where: { $0.id == layerID || $0.sourceMediaID == layerID }),
+                  TimelineFrameScheduler.canEditLayer(selectedLayer.id, in: composition) else {
                 showNotice("Unlock the selected layer before adding keyframes.")
                 return
             }
-            targetLayerIDs = [layerID]
+            targetLayerIDs = [selectedLayer.id]
         }
         guard !targetLayerIDs.isEmpty else {
             showNotice("There are no unlocked layers to keyframe.")
             return
         }
         for index in composition.layers.indices where targetLayerIDs.contains(composition.layers[index].id) {
+            let localFrame = TimelineKeyframeEditing.localFrame(
+                compositionFrame: compositionFrame,
+                layerStartFrame: composition.layers[index].startFrame
+            )
             composition.layers[index] = TimelineEngine.addTransformKeyframes(
                 to: composition.layers[index],
-                at: frame,
+                at: localFrame,
                 interpolation: interpolation
             )
         }
-        composition.revision += 1
         project.compositions[compositionIndex] = composition
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: composition.id)
         store.save(project)
@@ -3336,8 +4060,33 @@ struct EditorWorkspaceView: View {
     }
 
     private func addMarker() {
-        project.markers = TimelineEngine.toggleMarker(project.markers, at: currentFrame)
-        store.save(project)
+        if project.markers.contains(where: { $0.frame == currentFrame }) {
+            project.markers.removeAll { $0.frame == currentFrame }
+        } else {
+            let marker = TimelineMarker(
+                frame: currentFrame,
+                title: "Marker \(project.markers.count + 1)",
+                color: "Orange"
+            )
+            project.markers.append(marker)
+            project.markers.sort { $0.frame < $1.frame }
+        }
+    }
+
+    private func saveMarker(_ marker: TimelineMarker) {
+        guard let index = project.markers.firstIndex(where: { $0.id == marker.id }) else { return }
+        project.markers[index] = marker
+        project.markers.sort { $0.frame < $1.frame }
+    }
+
+    private func pasteMarker() {
+        guard let copied = markerClipboard else { return }
+        var pasted = copied
+        pasted.id = UUID()
+        pasted.frame = currentFrame
+        project.markers.append(pasted)
+        project.markers.sort { $0.frame < $1.frame }
+        editingMarker = pasted
     }
 
     private func jumpToMarker(_ direction: Int) {
@@ -3348,6 +4097,7 @@ struct EditorWorkspaceView: View {
     }
 
     private func handleLayerAction(_ action: String) {
+        closePropertyPanels()
         switch action {
         case "Speed":
             showingSpeedSettings = true
@@ -3390,14 +4140,27 @@ struct EditorWorkspaceView: View {
             return
         }
         let compositionID = activeCompositionID ?? project.rootCompositionID
-        let selectedNames = activeComposition?.layers
-            .filter { selectedAssetIDs.contains($0.id) }
-            .sorted { $0.trackIndex < $1.trackIndex }
-            .map(\.name) ?? []
+        let selectedNames = activeComposition?.layers.enumerated()
+            .filter { selectedAssetIDs.contains($0.element.id) || $0.element.sourceMediaID.map(selectedAssetIDs.contains) == true }
+            .sorted {
+                if $0.element.trackIndex != $1.element.trackIndex {
+                    return $0.element.trackIndex < $1.element.trackIndex
+                }
+                return $0.offset < $1.offset
+            }
+            .map { $0.element.name } ?? []
         let name = selectedNames.first.map { "\($0) Precomp" } ?? "Precomposition"
-        guard let nestedID = TimelineGraphEngine.precomposeProject(
-            &project,
-            selectedLayerIDs: selectedAssetIDs,
+        let historySnapshot = beginExplicitTimelineTransaction()
+        guard let composition = activeComposition,
+              TimelineFrameScheduler.canEditLayers(
+                Set(composition.layers.filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }.map(\.id)),
+                in: composition
+              ),
+              let nestedID = TimelineWorkspaceCommandService.precomposeLayers(
+            project: &project,
+            layerIDs: Set(composition.layers
+                .filter { selectedAssetIDs.contains($0.id) || $0.sourceMediaID.map(selectedAssetIDs.contains) == true }
+                .map(\.id)),
             name: name,
             compositionID: compositionID
         ) else {
@@ -3406,12 +4169,15 @@ struct EditorWorkspaceView: View {
         }
         guard let replacement = project.compositions.first(where: { $0.id == compositionID })?
             .layers.first(where: { $0.precompositionID == nestedID }) else {
+            commitExplicitTimelineTransaction(from: historySnapshot)
+            store.save(project)
             showNotice("The precomposition was created, but its parent layer could not be selected.")
             return
         }
         selectedAssetID = replacement.id
         selectedAssetIDs = [replacement.id]
         isSelectionMode = false
+        commitExplicitTimelineTransaction(from: historySnapshot)
         store.save(project)
         refreshCompositionPreview(idle: false)
     }
@@ -3452,31 +4218,34 @@ struct EditorWorkspaceView: View {
 
     private func moveSelectedLayer(by direction: Int) {
         guard let id = selectedAssetID,
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }),
-              let index = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == id }) else { return }
-        let target = direction > 0 ? index - 1 : index + 1
-        guard project.compositions[compositionIndex].layers.indices.contains(target) else { return }
-        project.compositions[compositionIndex].layers.swapAt(index, target)
-        for index in project.compositions[compositionIndex].layers.indices {
-            project.compositions[compositionIndex].layers[index].trackIndex = index
+              let composition = activeComposition else { return }
+        let orderedLayers = composition.layers.enumerated().sorted {
+            if $0.element.trackIndex != $1.element.trackIndex {
+                return $0.element.trackIndex > $1.element.trackIndex
+            }
+            return $0.offset < $1.offset
+        }.map(\.element)
+        guard let index = orderedLayers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }) else { return }
+        let sourceLayerID = orderedLayers[index].id
+        let targetIndex = direction > 0 ? index - 1 : index + 1
+        guard orderedLayers.indices.contains(targetIndex) else { return }
+        if direction > 0 {
+            reorderTimelineLayer(sourceLayerID, before: orderedLayers[targetIndex].id)
+        } else {
+            reorderTimelineLayer(orderedLayers[targetIndex].id, before: sourceLayerID)
         }
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: project.compositions[compositionIndex].id)
-        store.save(project)
     }
 
     private func deleteSelectedLayer() {
-        guard let asset = selectedAsset else { return }
+        guard let asset = selectedAsset, !layerLocked else { return }
         if [.precomposition, .shape, .text].contains(asset.kind) {
             removeGraphLayer(asset.id)
         } else if let source = project.media.first(where: { $0.id == asset.id }) {
             if copiedAsset?.relativePath == source.relativePath { copiedAsset = nil }
-            removeGraphLayer(asset.id)
             project = store.removeMedia(source, from: project)
         }
         selectedAssetID = nil
         layerHidden = false
-        layerSolo = false
-        layerLocked = false
     }
 
     private func replaceSelectedMedia() {
@@ -3525,103 +4294,50 @@ struct EditorWorkspaceView: View {
         }
     }
 
-    private func extractAudioFromSelectedVideo() {
-        guard let videoAsset = selectedAsset, videoAsset.kind == .video,
-              let mediaRecord = project.media.first(where: { $0.id == videoAsset.id }),
-              let sourceURL = try? repository.mediaURL(for: mediaRecord, projectID: project.id),
-              let compositionIndex = project.compositions.firstIndex(where: { $0.id == (activeCompositionID ?? project.rootCompositionID) }),
-              let videoLayerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == videoAsset.id }) else {
-            showNotice("Select a video layer with an available source file.")
-            return
-        }
-
-        let compositionID = project.compositions[compositionIndex].id
+    private func extractAudioFromSelectedVideo(_ videoAsset: MediaAsset) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let videoLayerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.sourceMediaID == videoAsset.id }) else { return }
         let videoLayer = project.compositions[compositionIndex].layers[videoLayerIndex]
-        let mediaDirectory: URL
-        do {
-            mediaDirectory = try repository.mediaDirectory(for: project.id)
-        } catch {
-            showNotice("Audio extraction could not prepare project storage: \(error.localizedDescription)")
-            return
-        }
-        let fileName = UUID().uuidString + ".m4a"
-        let outputURL = mediaDirectory.appendingPathComponent(fileName)
-        audioExtractionTask?.cancel()
-        audioExtractionGeneration = UUID()
-        let extractionGeneration = audioExtractionGeneration
-        audioExtractionTask = Task { @MainActor in
-            do {
-                try await AudioExtractionService().extractAudio(from: sourceURL, to: outputURL)
-                guard !Task.isCancelled,
-                      extractionGeneration == audioExtractionGeneration,
-                      let currentCompositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-                      let currentVideoLayerIndex = project.compositions[currentCompositionIndex].layers.firstIndex(where: { $0.id == videoLayer.id }) else {
-                    try? FileManager.default.removeItem(at: outputURL)
-                    return
-                }
 
-                let audioAsset = MediaAsset(
-                    originalName: URL(fileURLWithPath: videoAsset.originalName).deletingPathExtension().lastPathComponent + " Audio.m4a",
-                    relativePath: "Media/\(fileName)",
-                    kind: .audio,
-                    labelColor: videoAsset.labelColor
-                )
-                let sourceClips = videoLayer.clips.isEmpty
-                    ? [TimelineClip(mediaID: videoAsset.id, trackIndex: videoLayer.trackIndex,
-                        startFrame: videoLayer.startFrame, durationFrames: videoLayer.durationFrames)]
-                    : videoLayer.clips
-                let nextTrack = (project.compositions[currentCompositionIndex].layers.map(\.trackIndex).max() ?? -1) + 1
-                let audioClips = sourceClips.map { source -> TimelineClip in
-                    var clip = source
-                    clip.id = UUID()
-                    clip.mediaID = audioAsset.id
-                    clip.trackIndex = nextTrack
-                    return clip
-                }
-                let audioStart = audioClips.map(\.startFrame).min() ?? videoLayer.startFrame
-                let audioEnd = audioClips.map(\.endFrame).max() ?? videoLayer.endFrame
-                let originalAudioSettings = videoLayer.audioSettings ?? TimelineAudioSettings()
-                project.compositions[currentCompositionIndex].layers[currentVideoLayerIndex].audioSettings = TimelineAudioSettings(
-                    volume: originalAudioSettings.volume,
-                    isMuted: true,
-                    fadeInFrames: originalAudioSettings.fadeInFrames,
-                    fadeOutFrames: originalAudioSettings.fadeOutFrames
-                )
-                let audioLayer = TimelineLayer(
-                    id: audioAsset.id,
-                    name: audioAsset.originalName,
-                    trackIndex: nextTrack,
-                    source: .media,
-                    sourceMediaID: audioAsset.id,
-                    clips: audioClips,
-                    startFrame: audioStart,
-                    durationFrames: max(audioEnd - audioStart, 1),
-                    audioSettings: originalAudioSettings
-                )
-                project.media.append(audioAsset)
-                project.compositions[currentCompositionIndex].layers.append(audioLayer)
-                if compositionID == project.rootCompositionID {
-                    project.clips.append(contentsOf: audioClips)
-                }
-                TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-                selectedAssetID = audioAsset.id
-                selectedAssetIDs = [audioAsset.id]
-                isSelectionMode = false
-                store.save(project)
-                refreshAudioMix()
-                loadAudioWaveforms()
-                refreshCompositionPreview(idle: false)
-                showNotice("Audio extracted to a new track. The original video layer's audio has been muted to prevent duplicate playback.")
-            } catch {
-                try? FileManager.default.removeItem(at: outputURL)
-                if extractionGeneration == audioExtractionGeneration, !Task.isCancelled {
-                    showNotice(error.localizedDescription)
-                }
-            }
-            if extractionGeneration == audioExtractionGeneration {
-                audioExtractionTask = nil
+        let originalAudioSettings = videoLayer.audioSettings ?? TimelineAudioSettings()
+        var mutedVideo = project.compositions[compositionIndex].layers[videoLayerIndex]
+        mutedVideo.audioSettings = originalAudioSettings
+        mutedVideo.audioSettings?.isMuted = true
+        project.compositions[compositionIndex].layers[videoLayerIndex] = mutedVideo
+
+        var audioAsset = videoAsset
+        audioAsset.id = UUID()
+        audioAsset.originalName = (videoAsset.originalName as NSString).deletingPathExtension + " Audio.m4a"
+        audioAsset.kind = .audio
+        audioAsset.relativePath = videoAsset.relativePath
+        project.media.append(audioAsset)
+
+        let sourceClips = videoLayer.clips.isEmpty
+            ? [TimelineClip(mediaID: videoAsset.id, trackIndex: videoLayer.trackIndex, startFrame: videoLayer.startFrame, durationFrames: videoLayer.durationFrames)]
+            : videoLayer.clips
+        for sourceClip in sourceClips {
+            var audioClip = sourceClip
+            audioClip.id = UUID()
+            audioClip.mediaID = audioAsset.id
+            audioClip.trackIndex = 0
+            guard TimelineGraphEngine.insertMediaClip(
+                audioClip,
+                for: audioAsset,
+                into: &project,
+                compositionID: compositionID
+            ) else {
+                project.media.removeAll { $0.id == audioAsset.id }
+                return
             }
         }
+
+        if let audioLayerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.sourceMediaID == audioAsset.id }) {
+            project.compositions[compositionIndex].layers[audioLayerIndex].audioSettings = originalAudioSettings
+        }
+        persistTimelineEdit(in: compositionID)
+        selectedAssetID = audioAsset.id
+        refreshAudioMix()
     }
 
     private func showMediaInformation() {
@@ -3640,16 +4356,25 @@ struct EditorWorkspaceView: View {
             break
         case .elements:
             showingElementsPanel = true
-        case .effects:
+        case .presets:
+            if selectedTimelineLayer != nil {
+                showingPresetSettings = true
+            } else {
+                showNotice("Select a layer before opening presets.")
+            }
+        case .vector:
             showingMore = true
+        case .captions, .threeD, .drawing:
+            showNotice("\(tool.title) is unavailable because its engine is not implemented.")
         }
     }
 
     private func updateSelectedLayerBlendSettings(_ mode: TimelineBlendMode, _ opacity: Double) {
+        guard selectedLayerCanEdit else { return }
         guard let id = selectedAssetID else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }) else { return }
         project.compositions[index].layers[layerIndex].blendMode = mode
         project.compositions[index].layers[layerIndex].transform.opacity = min(max(opacity.isFinite ? opacity : 100, 0), 100)
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
@@ -3658,11 +4383,12 @@ struct EditorWorkspaceView: View {
     }
 
     private func updateSelectedClipSpeed(_ requestedRate: Double) {
+        guard selectedLayerCanEdit else { return }
         let rate = min(max(requestedRate.isFinite ? requestedRate : 1, 0.25), 4)
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
               let layerID = selectedAssetID,
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID }) else { return }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == layerID || $0.sourceMediaID == layerID }) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
         guard let clipIndex = layer.clips.firstIndex(where: { currentFrame >= $0.startFrame && currentFrame < $0.endFrame })
                 ?? layer.clips.indices.first else { return }
@@ -3685,15 +4411,13 @@ struct EditorWorkspaceView: View {
         layer.startFrame = firstFrame
         layer.durationFrames = max(lastFrame - firstFrame, 1)
         project.compositions[compositionIndex].layers[layerIndex] = layer
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-
         if compositionID == project.rootCompositionID, let mediaID = layer.sourceMediaID {
             let updatedByID = Dictionary(uniqueKeysWithValues: layer.clips.map { ($0.id, $0) })
             project.clips.removeAll { $0.mediaID == mediaID && !updatedByID.keys.contains($0.id) }
             project.clips = project.clips.map { updatedByID[$0.id] ?? $0 }
             project.clips.append(contentsOf: layer.clips.filter { clip in !project.clips.contains(where: { $0.id == clip.id }) })
         }
-        store.save(project)
+        persistTimelineEdit(in: compositionID)
         refreshAudioMix()
         refreshCompositionPreview(idle: false)
         if playbackDriver.isPlaying {
@@ -3702,14 +4426,15 @@ struct EditorWorkspaceView: View {
     }
 
     private func updateSelectedLayerAudioSettings(_ settings: TimelineAudioSettings) {
+        guard selectedLayerCanEdit else { return }
         guard let id = selectedAssetID else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }) else { return }
         var layer = project.compositions[index].layers[layerIndex]
         let previous = layer.audioSettings ?? TimelineAudioSettings()
         var updated = settings
-        let localFrame = max(currentFrame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame)
         if previous.volume != settings.volume,
            autoKeyframeEnabled || (updated.volumeKeyframes ?? []).contains(where: { $0.property == "audioVolume" }) {
             updated.volumeKeyframes = TimelineGraphEngine.addKeyframe(
@@ -3730,11 +4455,12 @@ struct EditorWorkspaceView: View {
         guard let id = selectedAssetID else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[index].layers[layerIndex].id, in: project.compositions[index]) else { return }
         var layer = project.compositions[index].layers[layerIndex]
         let previousEffects = layer.packageEffects ?? []
         var updatedEffects = effects
-        let localFrame = max(currentFrame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame)
         for effectIndex in updatedEffects.indices {
             guard let previous = previousEffects.first(where: { $0.id == updatedEffects[effectIndex].id }) else { continue }
             let changedParameters = updatedEffects[effectIndex].parameters.filter { name, value in
@@ -3756,8 +4482,7 @@ struct EditorWorkspaceView: View {
         layer.packageEffects = updatedEffects
         project.compositions[index].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
-        refreshCompositionPreview(idle: false)
+        refreshLiveCompositionPreview()
     }
 
     private func updateSelectedLayerEffects(_ effects: [TimelineEffect]) {
@@ -3765,37 +4490,38 @@ struct EditorWorkspaceView: View {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard
               let index = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id }) else { return }
+              let layerIndex = project.compositions[index].layers.firstIndex(where: { $0.id == id || $0.sourceMediaID == id }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[index].layers[layerIndex].id, in: project.compositions[index]) else { return }
         project.compositions[index].layers[layerIndex].effects = effects
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        store.save(project)
-        refreshCompositionPreview(idle: false)
+        refreshLiveCompositionPreview()
     }
 
     private func addShapeLayer(_ kind: TimelineShapeKind) {
-        guard let id = TimelineGraphEngine.addShape(to: &project, kind: kind, name: kind.title, compositionID: activeCompositionID) else { return }
+        guard let id = TimelineGraphEngine.addShape(to: &project, kind: kind, name: kind.title, compositionID: activeCompositionID, atFrame: currentFrame) else { return }
         store.save(project)
         selectedAssetID = id
         selectedAssetIDs = [id]
         isSelectionMode = false
         refreshCompositionPreview(idle: false)
         layerHidden = false
-        layerSolo = false
     }
 
     private func addTextLayer() {
-        guard let id = TimelineGraphEngine.addTextLayer(to: &project, text: "Text", compositionID: activeCompositionID) else { return }
+        guard let id = TimelineGraphEngine.addTextLayer(to: &project, text: "Text", compositionID: activeCompositionID, atFrame: currentFrame) else { return }
         store.save(project)
         selectedAssetID = id
         selectedAssetIDs = [id]
         isSelectionMode = false
+        closePropertyPanels()
         showingTextSettings = true
     }
 
     private func applyLayerPreset(_ preset: TimelineLayerPreset) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
         layer.transform = preset.transform
         layer.border = preset.border
@@ -3822,15 +4548,16 @@ struct EditorWorkspaceView: View {
         _ blendMode: TimelineBlendMode,
         _ opacity: Double
     ) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }) else { return }
         project.compositions[compositionIndex].layers[layerIndex].border = border
         project.compositions[compositionIndex].layers[layerIndex].shadow = shadow
         project.compositions[compositionIndex].layers[layerIndex].blendMode = blendMode
         project.compositions[compositionIndex].layers[layerIndex].transform.opacity = min(max(opacity.isFinite ? opacity : 100, 0), 100)
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreview(idle: false)
+        refreshLiveCompositionPreview()
     }
 
     private func updateSelectedLayerAppearance(
@@ -3844,22 +4571,24 @@ struct EditorWorkspaceView: View {
     }
 
     private func previewSelectedShape(_ shape: TimelineShape) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }) else { return }
         project.compositions[compositionIndex].layers[layerIndex].shape = shape
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreview(idle: false)
+        refreshLiveCompositionPreview()
     }
 
     private func updateSelectedShape(_ shape: TimelineShape, baseline: TimelineShape? = nil) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
         var updatedShape = shape
         let previousOperators = baseline?.operators ?? layer.shape?.operators ?? []
-        let localFrame = max(currentFrame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame)
         if var operators = updatedShape.operators {
             for operatorIndex in operators.indices {
                 guard let previous = previousOperators.first(where: { $0.id == operators[operatorIndex].id }) else { continue }
@@ -3892,9 +4621,10 @@ struct EditorWorkspaceView: View {
         _ keyframes: [TimelineKeyframe]?,
         _ interpolation: TimelineTimeRemapInterpolation
     ) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }) else { return }
         let normalized = keyframes?.map { keyframe -> TimelineKeyframe in
             var updated = keyframe
             updated.property = "timeRemap"
@@ -3907,85 +4637,69 @@ struct EditorWorkspaceView: View {
         refreshCompositionPreview(idle: false)
     }
 
-    private func previewSelectedKeyframes(_ keyframes: [TimelineKeyframe]) {
+    private func updateTimelineLayerKeyframes(_ assetID: UUID, _ keyframes: [TimelineKeyframe]) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
-        project.compositions[compositionIndex].layers[layerIndex].keyframes = keyframes
-        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreview(idle: false)
-    }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: {
+                  $0.id == assetID || $0.sourceMediaID == assetID
+              }) else { return }
+        let layerID = project.compositions[compositionIndex].layers[layerIndex].id
+        guard TimelineFrameScheduler.canEditLayer(layerID, in: project.compositions[compositionIndex]) else { return }
 
-    private func updateSelectedKeyframes(_ keyframes: [TimelineKeyframe]) {
-        let compositionID = activeCompositionID ?? project.rootCompositionID
-        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
-        project.compositions[compositionIndex].layers[layerIndex].keyframes = keyframes.sorted {
-            $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame
-        }
+        let preferredIDs = Set(keyframes.map(\.id))
+        project.compositions[compositionIndex].layers[layerIndex].applyDisplayKeyframes(
+            TimelineKeyframeEditing.canonicalized(keyframes, preferring: preferredIDs)
+        )
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
         store.save(project)
         refreshCompositionPreview(idle: false)
     }
 
-    private func previewSelectedLayerTransform(_ transform: TimelineTransform) {
+    private func previewSelectedKeyframes(_ keyframes: [TimelineKeyframe]) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
-        project.compositions[compositionIndex].layers[layerIndex].transform = transform
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]) else { return }
+        project.compositions[compositionIndex].layers[layerIndex].applyDisplayKeyframes(keyframes)
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        refreshLiveCompositionPreview()
+    }
+
+    private func updateSelectedKeyframes(_ keyframes: [TimelineKeyframe]) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]) else { return }
+        project.compositions[compositionIndex].layers[layerIndex].applyDisplayKeyframes(
+            TimelineKeyframeEditing.canonicalized(keyframes, preferring: Set(keyframes.map(\.id)))
+        )
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        store.save(project)
         refreshCompositionPreview(idle: false)
+    }
+
+    private func previewSelectedLayerTransform(_ transform: TimelineTransform, keyframes: [TimelineKeyframe]) {
+        let compositionID = activeCompositionID ?? project.rootCompositionID
+        guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]) else { return }
+        project.compositions[compositionIndex].layers[layerIndex].transform = transform
+        project.compositions[compositionIndex].layers[layerIndex].keyframes = keyframes
+        TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
+        refreshLiveCompositionPreview()
     }
 
     private func updateSelectedLayerTransform(
         _ transform: TimelineTransform,
-        _ editedKeyframes: [TimelineKeyframe],
-        baseline: TimelineTransform? = nil
+        _ editedKeyframes: [TimelineKeyframe]
     ) {
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }),
+              TimelineFrameScheduler.canEditLayer(project.compositions[compositionIndex].layers[layerIndex].id, in: project.compositions[compositionIndex]) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
-        let previous = baseline ?? layer.transform
-        let localFrame = max(currentFrame - layer.startFrame, 0)
-        var keyframes = editedKeyframes
-
-        func shouldKeyframe(_ property: String, changed: Bool) -> Bool {
-            changed && (autoKeyframeEnabled || keyframes.contains(where: { $0.property == property }))
-        }
-        if shouldKeyframe("anchor", changed: previous.anchorX != transform.anchorX || previous.anchorY != transform.anchorY) {
-            keyframes = TimelineGraphEngine.addKeyframe(
-                keyframes, property: "anchor", frame: localFrame,
-                values: [transform.anchorX, transform.anchorY], interpolation: .easeInOut
-            )
-        }
-        if shouldKeyframe("position", changed: previous.positionX != transform.positionX || previous.positionY != transform.positionY) {
-            keyframes = TimelineGraphEngine.addKeyframe(
-                keyframes, property: "position", frame: localFrame,
-                values: [transform.positionX, transform.positionY], interpolation: .easeInOut
-            )
-        }
-        if shouldKeyframe("scale", changed: previous.scaleX != transform.scaleX || previous.scaleY != transform.scaleY) {
-            keyframes = TimelineGraphEngine.addKeyframe(
-                keyframes, property: "scale", frame: localFrame,
-                values: [transform.scaleX, transform.scaleY], interpolation: .easeInOut
-            )
-        }
-        if shouldKeyframe("rotation", changed: previous.rotation != transform.rotation) {
-            keyframes = TimelineGraphEngine.addKeyframe(
-                keyframes, property: "rotation", frame: localFrame,
-                values: [transform.rotation], interpolation: .easeInOut
-            )
-        }
-        if shouldKeyframe("opacity", changed: previous.opacity != transform.opacity) {
-            keyframes = TimelineGraphEngine.addKeyframe(
-                keyframes, property: "opacity", frame: localFrame,
-                values: [transform.opacity], interpolation: .easeInOut
-            )
-        }
-
         layer.transform = transform
-        layer.keyframes = keyframes.sorted {
+        layer.keyframes = editedKeyframes.sorted {
             $0.frame == $1.frame ? $0.property < $1.property : $0.frame < $1.frame
         }
         project.compositions[compositionIndex].layers[layerIndex] = layer
@@ -3995,9 +4709,10 @@ struct EditorWorkspaceView: View {
     }
 
     private func previewSelectedTextSettings(_ text: String, _ style: TimelineTextStyle, _ animators: [TimelineTextAnimator]) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
         let value = text.trimmingCharacters(in: .newlines)
         layer.text = value
@@ -4006,7 +4721,7 @@ struct EditorWorkspaceView: View {
         layer.textAnimators = animators.isEmpty ? nil : animators
         project.compositions[compositionIndex].layers[layerIndex] = layer
         TimelineGraphEngine.invalidateCompositionAndAncestors(project: &project, compositionID: compositionID)
-        refreshCompositionPreview(idle: false)
+        refreshLiveCompositionPreview()
     }
 
     private func updateSelectedTextSettings(
@@ -4015,14 +4730,15 @@ struct EditorWorkspaceView: View {
         _ animators: [TimelineTextAnimator],
         baselineAnimators: [TimelineTextAnimator]? = nil
     ) {
+        guard selectedLayerCanEdit else { return }
         let compositionID = activeCompositionID ?? project.rootCompositionID
         guard let compositionIndex = project.compositions.firstIndex(where: { $0.id == compositionID }),
-              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID }) else { return }
+              let layerIndex = project.compositions[compositionIndex].layers.firstIndex(where: { $0.id == selectedAssetID || $0.sourceMediaID == selectedAssetID }) else { return }
         var layer = project.compositions[compositionIndex].layers[layerIndex]
         let value = text.trimmingCharacters(in: .newlines)
         let previousAnimators = baselineAnimators ?? layer.textAnimators ?? []
         var updatedAnimators = animators
-        let localFrame = max(currentFrame - layer.startFrame, 0)
+        let localFrame = TimelineKeyframeEditing.localFrame(compositionFrame: currentFrame, layerStartFrame: layer.startFrame)
         for animatorIndex in updatedAnimators.indices {
             guard let previous = previousAnimators.first(where: { $0.id == updatedAnimators[animatorIndex].id }) else { continue }
             let current = updatedAnimators[animatorIndex]
@@ -4074,36 +4790,203 @@ struct EditorWorkspaceView: View {
 }
 
 private struct MoreEditorToolsPanel: View {
-    let onSelect: (String) -> Void
+    let onDrawPath: () -> Void
+    let onAddShape: (TimelineShapeKind) -> Void
     @Environment(\.dismiss) private var dismiss
-    private let tools: [(String, String)] = [
-        ("Vector Drawing", "point.topleft.down.to.point.bottomright.curvepath")
+
+    private let tools: [(String, String, TimelineShapeKind?)] = [
+        ("Rectangle", "rectangle", .rectangle),
+        ("Ellipse", "circle", .ellipse),
+        ("Polygon", "pentagon", .polygon),
+        ("Star", "star", .star)
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Capsule().fill(Color.white.opacity(0.2)).frame(width: 38, height: 4).frame(maxWidth: .infinity).padding(.top, 10)
-            Text("More Tools").font(.system(size: 18, weight: .bold)).padding(.horizontal, 18)
-            Text("Create editable vector paths on the composition canvas.").font(.system(size: 11)).foregroundStyle(AstraTheme.secondaryText).padding(.horizontal, 18)
+        NavigationStack {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
-                    ForEach(tools, id: \.0) { item in
-                        Button { dismiss(); onSelect(item.0) } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: item.1).font(.system(size: 17)).foregroundStyle(AstraTheme.accent)
-                                Text(item.0).font(.system(size: 11, weight: .semibold)).foregroundStyle(AstraTheme.primaryText)
-                                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 12) {
+                    AstraSectionLabel(title: "Vector Tools")
+                    Button {
+                        onDrawPath()
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                                .font(.system(size: 18, weight: .medium))
+                                .foregroundStyle(AstraTheme.accent)
+                                .frame(width: 34, height: 34)
+                                .background(AstraTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Draw with Points")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(AstraTheme.primaryText)
+                                Text("Create an editable point-defined path")
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(AstraTheme.secondaryText)
                             }
-                            .padding(13).background(AstraTheme.elevated, in: RoundedRectangle(cornerRadius: 11))
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(AstraTheme.subtleText)
                         }
-                        .buttonStyle(.plain)
+                        .padding(9)
+                        .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.8))
+                    }
+                    .buttonStyle(.plain)
+
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                        ForEach(tools, id: \.0) { item in
+                            Button {
+                                if let kind = item.2 { onAddShape(kind) }
+                                dismiss()
+                            } label: {
+                                VStack(spacing: 6) {
+                                    Image(systemName: item.1)
+                                        .font(.system(size: 19, weight: .medium))
+                                        .foregroundStyle(AstraTheme.accent)
+                                    Text(item.0)
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(AstraTheme.primaryText)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 66)
+                                .background(AstraTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(AstraTheme.separator, lineWidth: 0.8))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    AstraUnavailableFeatureRow(
+                        title: "Import SVG",
+                        detail: "SVG parsing and conversion to editable Astra paths are not implemented.",
+                        symbol: "doc.badge.arrow.up"
+                    )
+                    AstraUnavailableFeatureRow(
+                        title: "Import Layered PSD",
+                        detail: "Layer extraction and PSD-to-composition mapping are not implemented.",
+                        symbol: "square.3.layers.3d"
+                    )
+                }
+                .padding(12)
+            }
+            .background(AstraTheme.background)
+            .navigationTitle("Vector")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AstraTheme.accent)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct TimelineMarkerEditorPanel: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var marker: TimelineMarker
+    @State private var frameText: String
+    let frameRate: Int
+    let currentFrame: Int
+    let onSave: (TimelineMarker) -> Void
+    let onCopy: (TimelineMarker) -> Void
+    let onPaste: () -> Void
+    let canPaste: Bool
+
+    init(
+        marker: TimelineMarker,
+        frameRate: Int,
+        currentFrame: Int,
+        onSave: @escaping (TimelineMarker) -> Void,
+        onCopy: @escaping (TimelineMarker) -> Void,
+        onPaste: @escaping () -> Void,
+        canPaste: Bool
+    ) {
+        _marker = State(initialValue: marker)
+        _frameText = State(initialValue: String(marker.frame))
+        self.frameRate = frameRate
+        self.currentFrame = currentFrame
+        self.onSave = onSave
+        self.onCopy = onCopy
+        self.onPaste = onPaste
+        self.canPaste = canPaste
+    }
+
+    private var editingFrame: Int {
+        max(Int(frameText) ?? marker.frame, 0)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Marker") {
+                    TextField("Marker name", text: $marker.title)
+                    HStack {
+                        Label("Current Frame", systemImage: "film")
+                        Spacer()
+                        Text("\(editingFrame)")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Label("Time", systemImage: "clock")
+                        Spacer()
+                        Text(TimelineTimebase.timecode(for: editingFrame, frameRate: frameRate))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Label("Position (frames)", systemImage: "arrow.left.and.right")
+                        Spacer()
+                        TextField("Frame", text: $frameText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 110)
+                            .monospacedDigit()
+                    }
+                    Picker("Color", selection: $marker.color) {
+                        ForEach(["Orange", "Yellow", "Green", "Blue", "Purple", "Red", "White"], id: \.self) { color in
+                            Text(color).tag(color)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+
+                Section {
+                    Button {
+                        onCopy(marker)
+                    } label: {
+                        Label("Copy Marker", systemImage: "doc.on.doc")
+                    }
+                    Button {
+                        onPaste()
+                    } label: {
+                        Label("Paste Marker at Playhead (Frame \(currentFrame))", systemImage: "doc.on.clipboard")
+                    }
+                    .disabled(!canPaste)
+                }
+            }
+            .navigationTitle("Marker Details")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let frame = Int(frameText), frame >= 0 {
+                            marker.frame = frame
+                        }
+                        onSave(marker)
+                        dismiss()
                     }
                 }
-                .padding(.horizontal, 18)
             }
-            Spacer(minLength: 0)
         }
-        .background(AstraTheme.surface).preferredColorScheme(.dark)
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -4113,5 +4996,93 @@ private struct EditorProjectChangeObserver: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onChange(of: project, perform: action)
+    }
+}
+
+
+private struct TimelineResizableWorkspace<Preview: View, Transport: View, Header: View, Timeline: View>: View {
+    let initialHeight: CGFloat
+    let minimumHeight: CGFloat
+    let maximumHeight: CGFloat
+    let previewMinimumHeight: CGFloat
+    let onHeightCommit: (CGFloat) -> Void
+    let preview: Preview
+    let transport: Transport
+    let header: Header
+    let timeline: Timeline
+
+    @State private var height: CGFloat
+    @State private var dragStartHeight: CGFloat?
+
+    init(
+        initialHeight: CGFloat,
+        minimumHeight: CGFloat,
+        maximumHeight: CGFloat,
+        previewMinimumHeight: CGFloat,
+        onHeightCommit: @escaping (CGFloat) -> Void,
+        @ViewBuilder preview: () -> Preview,
+        @ViewBuilder transport: () -> Transport,
+        @ViewBuilder header: () -> Header,
+        @ViewBuilder timeline: () -> Timeline
+    ) {
+        self.initialHeight = initialHeight
+        self.minimumHeight = minimumHeight
+        self.maximumHeight = maximumHeight
+        self.previewMinimumHeight = previewMinimumHeight
+        self.onHeightCommit = onHeightCommit
+        self.preview = preview()
+        self.transport = transport()
+        self.header = header()
+        self.timeline = timeline()
+        _height = State(initialValue: initialHeight)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            preview
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minHeight: previewMinimumHeight)
+            transport
+            resizeHandle
+            header
+            timeline
+                .frame(height: height)
+                .transaction { $0.animation = nil }
+        }
+        .onChange(of: initialHeight) { updatedHeight in
+            guard dragStartHeight == nil else { return }
+            height = min(max(updatedHeight, minimumHeight), maximumHeight)
+        }
+        .onChange(of: maximumHeight) { updatedMaximum in
+            guard dragStartHeight == nil else { return }
+            height = min(max(height, minimumHeight), updatedMaximum)
+        }
+    }
+
+    private var resizeHandle: some View {
+        Capsule()
+            .fill(AstraTheme.secondaryText.opacity(0.55))
+            .frame(width: 38, height: 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: 16)
+            .background(AstraTheme.surface)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 2)
+                    .onChanged { value in
+                        if dragStartHeight == nil { dragStartHeight = height }
+                        let start = dragStartHeight ?? height
+                        let updated = min(max(start - value.translation.height, minimumHeight), maximumHeight)
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) { height = updated }
+                    }
+                    .onEnded { _ in
+                        dragStartHeight = nil
+                        onHeightCommit(height)
+                    }
+            )
+            .accessibilityLabel("Resize timeline")
+            .accessibilityHint("Drag vertically to change the timeline height")
     }
 }

@@ -3,7 +3,7 @@
 Read this file before every implementation task.
 
 ## Repository workflow
-- The long-lived development branch is `test-flight`; the only project PR targets `main`.
+- The long-lived development branch is `rebranding`; continue using the existing Astra redesign PR targeting `main`.
 - Keep all work on the existing branch and update the existing PR. Do not create branches or PRs unless the owner explicitly requests a restart.
 - Never reset, force-push, or rewrite `main`.
 - Do not merge the PR without explicit owner approval.
@@ -32,7 +32,7 @@ Read this file before every implementation task.
 - Vanta Studio is a technical reference for media importing, file handling, storage and CI only. Do not copy Vanta source code.
 - Do not port Vanta's compressor, compression UI, or encoding engine.
 - Astra must have its own editor, timeline, composition, rendering and effects architecture.
-- Use an original professional dark interface with a restrained green accent.
+- Use the approved Astra technical-mobile design language: near-black and charcoal surfaces, restrained electric-blue accent, compact contextual controls, and adaptive iPhone/iPad layouts. Treat docs/References as normative visual and interaction specifications. Keep every visible action connected to a real engine; unavailable features must be documented in docs/UI-ENGINE-COVERAGE.md and must not be presented as functional.
 
 ## Engineering standards
 - Inspect relevant code and docs before editing.

@@ -6,30 +6,35 @@ struct AppRootView: View {
     @EnvironmentObject private var projectStore: ProjectStore
     @AppStorage("astra.app.language") private var appLanguage = "system"
     @AppStorage("astra.theme") private var activeTheme = "Astra Default"
-    @AppStorage("astra.theme.background") private var customThemeBackground = "#080B0C"
-    @AppStorage("astra.theme.surface") private var customThemeSurface = "#131719"
-    @AppStorage("astra.theme.elevated") private var customThemeElevated = "#1B2022"
-    @AppStorage("astra.theme.accent") private var customThemeAccent = "#57E99A"
+    @AppStorage("astra.theme.background") private var customThemeBackground = "#090B0F"
+    @AppStorage("astra.theme.surface") private var customThemeSurface = "#10141B"
+    @AppStorage("astra.theme.elevated") private var customThemeElevated = "#171D26"
+    @AppStorage("astra.theme.accent") private var customThemeAccent = "#3185FF"
     @State private var selectedSection: AppSection = .home
     @State private var showingNewProject = false
     @State private var activeProject: EditorProject?
     @State private var selectedProjectIDs: Set<UUID> = []
     @State private var showingBulkDeleteConfirmation = false
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         NavigationStack {
+            AnyView(
             ZStack {
                 AstraTheme.background.ignoresSafeArea()
-                Group {
+                VStack(spacing: 0) {
+                    AstraBrandHeader().id(activeTheme)
+                    Group {
                     switch selectedSection {
-                    case .home: HomeView(onCreate: presentNewProject, onOpen: openProject)
+                    case .home: HomeView(onCreate: presentNewProject, onOpen: openProject, onOpenAI: { selectedSection = .ai }, onOpenProjects: { selectedSection = .projects })
                     case .projects: ProjectsView(onOpen: openProject, selectedProjectIDs: $selectedProjectIDs)
                     case .ai: AIFeaturesView()
                     case .settings: SettingsView()
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .id(activeTheme)
+                .id(activeTheme)
+                }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { navigationDock }
             .toolbar(.hidden, for: .navigationBar)
@@ -37,7 +42,7 @@ struct AppRootView: View {
                 get: { activeProject != nil },
                 set: { if !$0 { activeProject = nil } }
             )) {
-                if let project = activeProject { EditorWorkspaceView(project: project) }
+                AnyView(activeProject.map { AnyView(EditorWorkspaceView(project: $0)) } ?? AnyView(EmptyView()))
             }
             .sheet(isPresented: $showingNewProject) {
                 NewProjectPanel { project in
@@ -57,6 +62,7 @@ struct AppRootView: View {
             } message: {
                 Text("This permanently deletes the selected project files and imported media. This action cannot be undone.")
             }
+            )
         }
         .tint(AstraTheme.accent)
         .preferredColorScheme(activeTheme == "White Theme" || activeTheme == "Eye Protection" ? .light : .dark)
@@ -67,7 +73,16 @@ struct AppRootView: View {
         .onChange(of: projectStore.projects.map(\.id)) { ids in
             selectedProjectIDs.formIntersection(Set(ids))
         }
-        .onAppear { migrateLegacyPreferences() }
+        .onChange(of: activeProject?.id) { projectID in
+            if projectID != nil { AppFeedbackCenter.shared.dismiss() }
+        }
+        .onAppear { migratePreviewPreferences() }
+        .overlay(alignment: .topLeading) {
+            AppToastOverlay()
+                .padding(.top, 8)
+                .padding(.leading, 12)
+                .zIndex(100)
+        }
     }
 
     private var navigationDock: some View {
@@ -78,17 +93,16 @@ struct AppRootView: View {
                     dockButton("Projects", symbol: "square.stack.3d.up.fill", section: .projects)
                     Button(action: presentNewProject) {
                         Image(systemName: "plus")
-                            .font(.system(size: 19, weight: .bold))
-                            .foregroundStyle(AstraTheme.background)
-                            .frame(width: 48, height: 48)
-                            .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .shadow(color: AstraTheme.accent.opacity(0.2), radius: 10, y: 3)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 42, height: 42)
+                            .background(AstraTheme.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .frame(maxWidth: .infinity)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("New project")
-                    dockButton("AI Features", symbol: "sparkles", section: .ai)
+                    dockButton("AI", symbol: "sparkles", section: .ai)
                     dockButton("Settings", symbol: "gearshape.fill", section: .settings)
                 }
                 .padding(.horizontal, 9)
@@ -128,9 +142,9 @@ struct AppRootView: View {
                 .padding(.vertical, 8)
             }
         }
-        .frame(maxWidth: 430)
+        .frame(maxWidth: verticalSizeClass == .compact ? 760 : 520)
         .background {
-            RoundedRectangle(cornerRadius: 23, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(AstraTheme.surface)
                 .overlay {
                     RoundedRectangle(cornerRadius: 23, style: .continuous)
@@ -138,9 +152,9 @@ struct AppRootView: View {
                 }
                 .shadow(color: .black.opacity(0.22), radius: 18, y: 7)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 7)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 12)
+        .padding(.top, 5)
+        .padding(.bottom, 5)
         .frame(maxWidth: .infinity)
         .background(Color.clear)
         .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -149,62 +163,100 @@ struct AppRootView: View {
     private func dockButton(_ title: String, symbol: String, section: AppSection) -> some View {
         let selected = selectedSection == section
         return Button { selectedSection = section } label: {
-            VStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: selected ? .semibold : .medium))
-                    .frame(height: 19)
-                Text(title)
-                    .font(.system(size: 8, weight: selected ? .bold : .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-                Capsule()
-                    .fill(selected ? AstraTheme.accent : Color.clear)
-                    .frame(width: selected ? 12 : 4, height: 3)
+            Group {
+                if verticalSizeClass == .compact {
+                    HStack(spacing: 7) {
+                        Image(systemName: symbol).font(.system(size: 14, weight: selected ? .semibold : .medium))
+                        Text(title).font(.system(size: 10, weight: selected ? .bold : .medium)).lineLimit(1)
+                    }
+                } else {
+                    VStack(spacing: 4) {
+                        Image(systemName: symbol).font(.system(size: 16, weight: selected ? .semibold : .medium)).frame(height: 19)
+                        Text(title).font(.system(size: 8, weight: selected ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.78)
+                        Capsule().fill(selected ? AstraTheme.accent : Color.clear).frame(width: selected ? 12 : 4, height: 3)
+                    }
+                }
             }
             .foregroundStyle(selected ? AstraTheme.accent : AstraTheme.secondaryText)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .frame(height: verticalSizeClass == .compact ? 38 : 52)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func migrateLegacyPreferences() {
+    private func migratePreviewPreferences() {
         let defaults = UserDefaults.standard
-        let keys = ["app.language", "theme", "theme.background", "theme.surface", "theme.elevated", "theme.accent", "defaults.aspect", "defaults.resolution", "defaults.fps", "defaults.background", "preview.cacheWhenIdle", "preview.diskCacheEnabled", "editing.showAllLayersWhenSelected"]
-        for suffix in keys {
-            let legacyKey = "aether.\(suffix)"
-            let currentKey = "astra.\(suffix)"
-            if defaults.object(forKey: currentKey) == nil, let value = defaults.object(forKey: legacyKey) {
-                defaults.set(value, forKey: currentKey)
+        for suffix in ["preview.cacheWhenIdle", "preview.diskCacheEnabled", "defaults.aspect", "defaults.resolution", "defaults.fps", "defaults.background", "editing.showAllLayersWhenSelected"] {
+            let sourceKey = "aether.\(suffix)"
+            let destinationKey = "astra.\(suffix)"
+            if defaults.object(forKey: destinationKey) == nil,
+               let value = defaults.object(forKey: sourceKey) {
+                defaults.set(value, forKey: destinationKey)
             }
-        }
-        if defaults.string(forKey: "astra.theme") == "Aether Default" {
-            defaults.set("Astra Default", forKey: "astra.theme")
         }
     }
 
     private func presentNewProject() { showingNewProject = true }
-    private func openProject(_ project: EditorProject) { activeProject = project }
+    private func openProject(_ project: EditorProject) {
+        AppFeedbackCenter.shared.dismiss()
+        activeProject = project
+    }
 }
 
 private struct AIFeaturesView: View {
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 34, weight: .light)).foregroundStyle(AstraTheme.accent)
-                .frame(width: 76, height: 76)
-                .background(AstraTheme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 24))
-            Text("AI Features").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(AstraTheme.primaryText)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 9) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(AstraTheme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(AstraTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("AI Features")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(AstraTheme.primaryText)
+                    Text("CREATIVE ASSISTANCE")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .tracking(1)
+                        .foregroundStyle(AstraTheme.secondaryText)
+                }
+            }
             Text("Intelligent editing tools are being developed for Astra Editor.")
-                .font(.system(size: 13)).foregroundStyle(AstraTheme.secondaryText)
-                .multilineTextAlignment(.center).frame(maxWidth: 280)
-            Text("COMING SOON").font(.system(size: 10, weight: .bold)).tracking(1.5)
-                .foregroundStyle(AstraTheme.accent).padding(.horizontal, 14).padding(.vertical, 8)
-                .background(AstraTheme.accent.opacity(0.12), in: Capsule())
+                .font(.system(size: 11))
+                .foregroundStyle(AstraTheme.secondaryText)
+            Text("COMING SOON")
+                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                .tracking(1)
+                .foregroundStyle(AstraTheme.accent)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(AstraTheme.accent.opacity(0.10), in: Capsule())
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(AstraTheme.background)
+    }
+}
+
+
+private struct AstraBrandHeader: View {
+    var body: some View {
+        HStack(spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(AstraTheme.accent).frame(width: 30, height: 30)
+                Image(systemName: "a.square.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("ASTRA").font(.custom("AvenirNext-DemiBold", size: 15)).tracking(2.1).foregroundStyle(AstraTheme.primaryText)
+                Text("MOTION DESIGN").font(.system(size: 8, weight: .semibold, design: .monospaced)).tracking(1.2).foregroundStyle(AstraTheme.secondaryText)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
+        .frame(maxWidth: 920).frame(maxWidth: .infinity, alignment: .leading)
         .background(AstraTheme.background)
     }
 }
